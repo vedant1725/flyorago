@@ -75,7 +75,7 @@ const FAQSection: React.FC = () => {
   return (
     <section
       ref={sectionRef}
-      className="relative py-20 lg:py-24 bg-slate-50/60 overflow-hidden"
+      className="relative py-14 lg:py-24 bg-slate-50/60 overflow-hidden"
       id="faq"
       aria-label="Frequently Asked Questions"
     >
@@ -252,8 +252,8 @@ const FAQSection: React.FC = () => {
                 transition: 'all 0.75s cubic-bezier(0.34,1.56,0.64,1) 200ms',
               }}
             >
-              {/* FAQ Custom Image */}
-              <div className="relative p-3 bg-gradient-to-b from-teal-50/50 via-white to-indigo-50/30">
+              {/* FAQ Custom Image (Desktop only to keep mobile ultra-clean) */}
+              <div className="hidden lg:block relative p-3 bg-gradient-to-b from-teal-50/50 via-white to-indigo-50/30">
                 <img
                   src="/images/faq-section.webp"
                   alt="Flyorago Global Support Team"

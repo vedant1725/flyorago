@@ -485,3 +485,80 @@ select:focus {
 .animate-plane-gentle {
   animation: planeGentle 2.8s ease-in-out infinite;
 }
+
+/* ─── Mobile Parcel & Traveler Trip Animations ──────────────────────────────── */
+@keyframes parcelGlide {
+  0% {
+    left: 14%;
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+    left: 20%;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+    left: 80%;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    left: 86%;
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes trackBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes arcPlane {
+  0% {
+    left: 10%;
+    top: 56%;
+    transform: translate(-50%, -50%) rotate(-18deg) scale(0.9);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    left: 50%;
+    top: 18%;
+    transform: translate(-50%, -50%) rotate(0deg) scale(1.05);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: 88%;
+    top: 56%;
+    transform: translate(-50%, -50%) rotate(18deg) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.animate-parcel-glide {
+  animation: parcelGlide 3.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.animate-track-beam {
+  animation: trackBeam 2.4s linear infinite;
+}
+
+.animate-arc-plane {
+  animation: arcPlane 4.2s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
