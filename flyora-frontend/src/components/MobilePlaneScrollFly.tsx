@@ -22,14 +22,14 @@ const MobilePlaneScrollFly: React.FC = () => {
     const ease = 1 - Math.pow(1 - t, 3);
     xVw = 110 * (1 - ease);
     yPx = 28 * (1 - ease);
-    rotDeg = -4 * (1 - ease);
+    rotDeg = 5 * (1 - ease) + 2;
     scaleVal = 0.82 + 0.18 * ease;
     opacityVal = Math.min(1, t * 1.5);
   } else if (p <= 0.62) {
     const t = (p - 0.36) / 0.26;
     xVw = -8 * (t - 0.5);
     yPx = -6 * (t - 0.5);
-    rotDeg = -1.5;
+    rotDeg = 2;
     scaleVal = 1.03;
     opacityVal = 1;
   } else {
@@ -37,7 +37,7 @@ const MobilePlaneScrollFly: React.FC = () => {
     const ease = t * t * t;
     xVw = -4 - 115 * ease;
     yPx = -3 - 34 * ease;
-    rotDeg = -1.5 - 7 * ease;
+    rotDeg = 2 + 7 * ease;
     scaleVal = 1.03 - 0.18 * ease;
     opacityVal = Math.max(0, 1 - t * 0.9);
   }
@@ -70,7 +70,7 @@ const MobilePlaneScrollFly: React.FC = () => {
           />
         </svg>
 
-        {/* Scroll-Driven 3D Flyorago Airplane PNG */}
+        {/* Scroll-Driven 3D Flyorago Airplane PNG (Mirrored left so nose flies forward Right -> Left) */}
         <div
           className="relative z-10 flex items-center justify-center will-change-transform"
           style={{
@@ -78,13 +78,15 @@ const MobilePlaneScrollFly: React.FC = () => {
             opacity: opacityVal,
           }}
         >
-          {/* Subtle Teal Slipstream Behind Plane */}
+          {/* Subtle Teal Slipstream Behind Tail (on the right) */}
           <div className="absolute -right-8 top-1/2 -translate-y-1/2 w-24 h-1 bg-gradient-to-l from-transparent via-flyora-teal/40 to-transparent blur-[2px] rounded-full" />
-          <img
-            src="/images/flyorago-plane-3d.png"
-            alt="Flyorago international flight"
-            className="w-64 sm:w-72 h-auto object-contain animate-float-slow drop-shadow-[0_24px_28px_rgba(10,22,40,0.16)]"
-          />
+          <div className="animate-float-slow">
+            <img
+              src="/images/flyorago-plane-3d.png"
+              alt="Flyorago international flight"
+              className="w-64 sm:w-72 h-auto object-contain -scale-x-100 drop-shadow-[0_24px_28px_rgba(10,22,40,0.16)]"
+            />
+          </div>
         </div>
       </div>
     </div>
