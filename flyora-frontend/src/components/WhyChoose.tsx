@@ -6,6 +6,8 @@ import {
   Check, ArrowRight, Sparkles, Zap
 } from 'lucide-react';
 
+import MobilePlaneScrollFly from './MobilePlaneScrollFly';
+
 const FEATURES = [
   {
     icon: UserCheck,
@@ -104,70 +106,41 @@ const WhyChoose: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Clean 2x2 Truthful Grid + Live Route Pulse
+            MOBILE VIEW ONLY (lg:hidden): Open Scroll 3D Airplane + Box-Free Editorial Trust Rows
         ════════════════════════════════════════════════════════════════════════ */}
-        <div className="lg:hidden max-w-[440px] mx-auto space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+        <div className="lg:hidden max-w-[440px] mx-auto">
+          <MobilePlaneScrollFly />
+
+          {/* Open Borderless 2x2 Feature Layout (Zero Box Cards) */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-7 pt-4">
             {MOBILE_TRUST_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
-                <div
-                  key={idx}
-                  className="bg-white p-4 rounded-2xl border border-slate-200/85 shadow-[0_6px_20px_rgba(10,22,40,0.04)] flex flex-col justify-between"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal mb-3">
-                    <Icon size={15} strokeWidth={2.2} />
+                <div key={idx} className="flex flex-col items-start">
+                  <div className="text-flyora-teal mb-2">
+                    <Icon size={20} strokeWidth={2} />
                   </div>
-                  <div>
-                    <h3 className="text-[13px] font-extrabold text-flyora-navy leading-snug mb-1">
-                      {card.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 leading-relaxed font-normal">
-                      {card.desc}
-                    </p>
-                  </div>
+                  <h3 className="text-[13.5px] font-extrabold text-flyora-navy leading-snug mb-1">
+                    {card.title}
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 leading-relaxed font-normal">
+                    {card.desc}
+                  </p>
                 </div>
               );
             })}
           </div>
 
-          {/* Compact Animated Shipment Status Strip */}
-          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-[0_8px_24px_rgba(10,22,40,0.05)] p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <img
-                  src="/images/flyorago-header-icon.png"
-                  alt="Flyorago"
-                  className="w-5 h-5 object-contain"
-                />
-                <span className="text-xs font-extrabold text-flyora-navy">Live Milestone Track</span>
-              </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Protected
-              </span>
+          {/* Open Hairline Route Progress Strip (No Box) */}
+          <div className="mt-8 pt-5 border-t border-slate-200/70">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-2">
+              <span className="text-flyora-navy">KYC Verified</span>
+              <span className="text-flyora-navy">Escrow Held</span>
+              <span className="text-flyora-teal">In Flight</span>
+              <span>OTP Release</span>
             </div>
-
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              {[
-                { label: 'KYC', done: true },
-                { label: 'Escrow', done: true },
-                { label: 'Flight', active: true },
-                { label: 'OTP', done: false },
-              ].map((step) => (
-                <div
-                  key={step.label}
-                  className={`py-2 px-1 rounded-xl border text-[10.5px] font-bold ${
-                    step.active
-                      ? 'bg-teal-50 border-flyora-teal/50 text-flyora-teal-dark animate-pulse'
-                      : step.done
-                      ? 'bg-slate-50 border-slate-200 text-flyora-navy'
-                      : 'bg-white border-slate-100 text-slate-400'
-                  }`}
-                >
-                  {step.label}
-                </div>
-              ))}
+            <div className="h-[2px] w-full bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-full w-3/4 bg-gradient-to-r from-flyora-teal to-sky-500 rounded-full" />
             </div>
           </div>
         </div>

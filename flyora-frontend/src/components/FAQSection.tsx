@@ -153,8 +153,8 @@ const FAQSection: React.FC = () => {
               </div>
             </div>
 
-            {/* Accordion List */}
-            <div className="space-y-3.5">
+            {/* Accordion List (Plain hairline dividers on mobile, clean cards on desktop) */}
+            <div className="divide-y divide-slate-200/80 border-y border-slate-200/80 lg:divide-y-0 lg:border-y-0 lg:space-y-3.5">
               {filteredFaqs.map((faq, idx) => {
                 const isOpen = openIndex === idx;
                 const Icon = faq.icon;
@@ -162,22 +162,20 @@ const FAQSection: React.FC = () => {
                 return (
                   <div
                     key={idx}
-                    className="group rounded-2xl border transition-all duration-300 overflow-hidden cursor-pointer relative"
+                    className={`group lg:rounded-2xl lg:border lg:bg-white transition-all duration-300 overflow-hidden cursor-pointer relative ${
+                      isOpen ? 'lg:shadow-[0_12px_32px_rgba(15,23,42,0.06)]' : 'lg:shadow-[0_2px_8px_rgba(15,23,42,0.02)]'
+                    }`}
                     style={{
                       opacity: inView ? 1 : 0,
                       transform: inView ? 'translateY(0)' : 'translateY(20px)',
                       transition: `opacity 0.5s cubic-bezier(0.4,0,0.2,1) ${idx * 80}ms, transform 0.5s cubic-bezier(0.34,1.56,0.64,1) ${idx * 80}ms, border-color 0.3s, box-shadow 0.3s`,
-                      background: '#ffffff',
-                      borderColor: isOpen ? faq.color : 'rgba(226,232,240,0.9)',
-                      boxShadow: isOpen
-                        ? `0 12px 32px rgba(15,23,42,0.06), 0 2px 8px ${faq.color}15`
-                        : '0 2px 8px rgba(15,23,42,0.02)',
+                      borderColor: isOpen ? faq.color : undefined,
                     }}
                     onClick={() => setOpenIndex(isOpen ? -1 : idx)}
                   >
-                    {/* Left Accent Color Bar when open */}
+                    {/* Left Accent Color Bar when open (Desktop only) */}
                     <div
-                      className="absolute top-0 bottom-0 left-0 w-1 transition-all duration-300"
+                      className="hidden lg:block absolute top-0 bottom-0 left-0 w-1 transition-all duration-300"
                       style={{
                         background: faq.color,
                         opacity: isOpen ? 1 : 0,
@@ -185,35 +183,35 @@ const FAQSection: React.FC = () => {
                     />
 
                     {/* Question Row */}
-                    <div className="p-5 flex items-center justify-between gap-4 select-none">
-                      <div className="flex items-center gap-3.5">
+                    <div className="py-4 px-1 lg:p-5 flex items-center justify-between gap-4 select-none">
+                      <div className="flex items-center gap-3 lg:gap-3.5">
                         <div
-                          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300"
+                          className="w-8 h-8 lg:w-9 lg:h-9 rounded-full lg:rounded-xl flex items-center justify-center shrink-0 transition-all duration-300"
                           style={{
                             background: isOpen ? faq.color : `${faq.color}12`,
                             color: isOpen ? '#ffffff' : faq.color,
                           }}
                         >
-                          <Icon size={18} />
+                          <Icon size={16} />
                         </div>
                         <div>
                           <span
-                            className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-1 inline-block"
+                            className="hidden lg:inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-1"
                             style={{ background: `${faq.color}12`, color: faq.color }}
                           >
                             {faq.catLabel}
                           </span>
-                          <h3 className="font-extrabold text-[15px] text-slate-900 leading-snug">
+                          <h3 className="font-extrabold text-sm lg:text-[15px] text-slate-900 leading-snug">
                             {faq.question}
                           </h3>
                         </div>
                       </div>
 
                       <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-300 bg-slate-100"
+                        className="w-7 h-7 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-300"
                         style={{
                           transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                          background: isOpen ? `${faq.color}15` : '#f1f5f9',
+                          background: isOpen ? `${faq.color}15` : 'transparent',
                           color: isOpen ? faq.color : '#64748b',
                         }}
                       >
@@ -224,11 +222,11 @@ const FAQSection: React.FC = () => {
                     {/* Answer Collapsible Body */}
                     <div
                       className={`grid transition-all duration-300 ease-in-out ${
-                        isOpen ? 'grid-rows-[1fr] opacity-100 pb-5' : 'grid-rows-[0fr] opacity-0 pb-0'
+                        isOpen ? 'grid-rows-[1fr] opacity-100 pb-4 lg:pb-5' : 'grid-rows-[0fr] opacity-0 pb-0'
                       }`}
                     >
-                      <div className="overflow-hidden px-5 pl-[60px]">
-                        <p className="text-[13.5px] text-slate-600 font-medium leading-relaxed border-t border-slate-100 pt-3.5">
+                      <div className="overflow-hidden px-1 pl-11 lg:px-5 lg:pl-[60px]">
+                        <p className="text-xs lg:text-[13.5px] text-slate-600 font-medium leading-relaxed lg:border-t lg:border-slate-100 lg:pt-3.5">
                           {faq.answer}
                         </p>
                       </div>

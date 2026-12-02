@@ -178,13 +178,13 @@ const HowItWorks: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Clean Parcel + Traveler Animations + Concise Steps
+            MOBILE VIEW ONLY (lg:hidden): Box-Free Scroll 3D Parcel + Open Timeline
         ════════════════════════════════════════════════════════════════════════ */}
         <div className="lg:hidden">
           <MobileLogisticsFlow />
 
-          {/* Clean Full-Text Pill Tabs (Zero truncation) */}
-          <div className="grid grid-cols-4 gap-1.5 max-w-[440px] mx-auto mb-4">
+          {/* Open Apple/Google-Style Hairline Timeline (Zero Boxes) */}
+          <div className="max-w-[440px] mx-auto mt-2 divide-y divide-slate-200/70 border-t border-b border-slate-200/70">
             {MOBILE_STEPS.map((st, idx) => {
               const isSelected = activeStep === idx;
               return (
@@ -192,82 +192,76 @@ const HowItWorks: React.FC = () => {
                   key={st.label}
                   type="button"
                   onClick={() => handleStepSelect(idx)}
-                  className={`relative py-2 px-1 rounded-xl text-[11px] font-bold transition-all overflow-hidden border ${
-                    isSelected
-                      ? 'bg-flyora-navy text-white border-flyora-navy shadow-sm'
-                      : 'bg-white text-slate-600 border-slate-200/80'
-                  }`}
+                  className="w-full text-left py-4 px-1 relative transition-colors focus:outline-none"
                 >
-                  {isSelected && (
-                    <span
-                      className="absolute bottom-0 left-0 h-0.5 bg-flyora-teal-bright transition-all ease-linear"
-                      style={{ width: `${progress}%` }}
-                    />
-                  )}
-                  {st.label}
+                  {/* Active Left Accent Hairline */}
+                  <span
+                    className={`absolute left-0 top-3 bottom-3 w-[2.5px] rounded-full transition-all duration-300 ${
+                      isSelected ? 'bg-flyora-teal opacity-100' : 'opacity-0'
+                    }`}
+                  />
+
+                  <div className={`pl-3.5 transition-all duration-300`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`text-xs font-black tracking-widest ${
+                            isSelected ? 'text-flyora-teal' : 'text-slate-400'
+                          }`}
+                        >
+                          0{idx + 1}
+                        </span>
+                        <h3
+                          className={`text-[15px] font-extrabold tracking-tight transition-colors ${
+                            isSelected ? 'text-flyora-navy' : 'text-slate-500'
+                          }`}
+                        >
+                          {st.title}
+                        </h3>
+                      </div>
+
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider ${
+                          isSelected ? 'text-flyora-teal-dark' : 'text-slate-400'
+                        }`}
+                      >
+                        {st.label.split(' ')[1]}
+                      </span>
+                    </div>
+
+                    {/* Smooth Collapsible Open Detail */}
+                    <div
+                      className={`grid transition-all duration-300 ease-out ${
+                        isSelected ? 'grid-rows-[1fr] opacity-100 mt-2' : 'grid-rows-[0fr] opacity-0 mt-0'
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        <p className="text-xs text-slate-600 leading-relaxed pl-7">
+                          {st.desc}
+                        </p>
+                        {/* Subtle Animated Underline Progress */}
+                        <div className="ml-7 mt-2.5 h-[2px] w-28 bg-slate-200/70 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-flyora-teal transition-all ease-linear"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Focused Concise Active Step Card */}
-          <div className="max-w-[440px] mx-auto bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_36px_rgba(10,22,40,0.05)] p-5">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal">
-                  <CurrentIcon size={17} strokeWidth={2.2} />
-                </div>
-                <h3 className="text-base font-black text-flyora-navy tracking-tight">
-                  {mobileCurrent.title}
-                </h3>
-              </div>
-              <span className="text-[10px] font-bold text-slate-400">
-                {activeStep + 1}/4
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              {mobileCurrent.desc}
-            </p>
-
-            <div className="space-y-2 mb-4">
-              {mobileCurrent.checks.map((chk, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-slate-700 font-semibold">
-                  <div className="w-4 h-4 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center text-flyora-teal shrink-0">
-                    <Check size={10} strokeWidth={3} />
-                  </div>
-                  <span>{chk}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <Link
-                to="/how-it-works"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-flyora-teal hover:text-flyora-navy transition-colors"
-              >
-                <span>Learn how it works</span>
-                <ArrowRight size={13} />
-              </Link>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleStepSelect((activeStep - 1 + STEPS.length) % STEPS.length)}
-                  aria-label="Previous step"
-                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 text-xs"
-                >
-                  ←
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStepSelect((activeStep + 1) % STEPS.length)}
-                  aria-label="Next step"
-                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 text-xs"
-                >
-                  →
-                </button>
-              </div>
-            </div>
+          <div className="max-w-[440px] mx-auto mt-5 flex justify-center">
+            <Link
+              to="/how-it-works"
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-flyora-teal hover:text-flyora-navy transition-colors"
+            >
+              <span>Read full walkthrough</span>
+              <ArrowRight size={13} />
+            </Link>
           </div>
         </div>
 

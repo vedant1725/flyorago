@@ -56,8 +56,8 @@ const ChooseRole: React.FC = () => {
             ))}
           </div>
 
-          {/* Mobile Single-Focus Role Toggle (Zero Bloated Duplicate Scroll) */}
-          <div className="lg:hidden mt-5 inline-flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200/80">
+          {/* Mobile Apple-Style Underline Role Switcher (No Box) */}
+          <div className="lg:hidden mt-6 flex items-center justify-center gap-8 border-b border-slate-200/80 max-w-[300px] mx-auto">
             {[
               { id: 'sender', label: 'For Senders' },
               { id: 'traveller', label: 'For Travellers' },
@@ -66,51 +66,46 @@ const ChooseRole: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setMobileRole(tab.id as 'traveller' | 'sender')}
-                className={`px-5 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                  mobileRole === tab.id
-                    ? 'bg-flyora-navy text-white shadow-sm'
-                    : 'text-slate-500'
+                className={`relative pb-3 text-sm font-extrabold transition-colors ${
+                  mobileRole === tab.id ? 'text-flyora-navy' : 'text-slate-400'
                 }`}
               >
                 {tab.label}
+                {mobileRole === tab.id && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-flyora-teal rounded-full" />
+                )}
               </button>
             ))}
           </div>
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Focused Single Card with Clean Animations
+            MOBILE VIEW ONLY (lg:hidden): Plain Open Editorial Flow (Zero Boxes)
         ════════════════════════════════════════════════════════════════════════ */}
         <div className="lg:hidden max-w-[440px] mx-auto">
           {mobileRole === 'sender' ? (
-            <div className="animate-fade-in-fast bg-[#F8FAFC] rounded-3xl p-5 border border-slate-200/90 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal">
-                  <Package size={19} />
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-white border border-teal-200/80 text-flyora-teal-dark font-bold text-[10px] uppercase tracking-wider">
-                  Escrow & OTP Safe
+            <div key="mob-sender" className="animate-fade-in-fast">
+              <div className="flex items-center gap-2.5 mb-2">
+                <Package size={18} className="text-flyora-teal" />
+                <span className="text-[11px] font-extrabold uppercase tracking-widest text-flyora-teal-dark">
+                  Escrow & OTP Protected
                 </span>
               </div>
-
-              <h3 className="text-lg font-black text-flyora-navy mb-1.5">For Senders</h3>
-              <p className="text-xs text-slate-500 leading-relaxed mb-5">
-                Send documents and personal parcels with verified travelers flying your route.
+              <p className="text-sm text-slate-600 leading-relaxed mb-5">
+                Send documents and personal parcels safely with KYC-verified travelers flying your route.
               </p>
 
-              <div className="space-y-2.5 mb-5">
+              <div className="divide-y divide-slate-200/70 border-y border-slate-200/70 mb-6">
                 {[
-                  { title: 'Post Package Details', desc: 'Add weight, route, and delivery date.' },
-                  { title: 'Match Verified Flyer', desc: 'Choose a KYC-verified traveler.' },
-                  { title: 'Confirm via OTP', desc: 'Payment stays in escrow until handover.' },
+                  { title: 'Post Package Details', desc: 'Share weight, corridor, and preferred date.' },
+                  { title: 'Match Verified Flyer', desc: 'Connect with a traveler heading there.' },
+                  { title: 'Confirm via 6-Digit OTP', desc: 'Escrow unlocks only after receiver confirms.' },
                 ].map((st, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-100">
-                    <div className="w-6 h-6 rounded-full bg-teal-50 border border-teal-200 text-flyora-teal flex items-center justify-center text-[11px] font-black shrink-0">
-                      {i + 1}
-                    </div>
+                  <div key={i} className="flex items-start gap-3.5 py-3.5">
+                    <span className="text-xs font-black text-flyora-teal pt-0.5">0{i + 1}</span>
                     <div>
-                      <h4 className="text-xs font-bold text-flyora-navy">{st.title}</h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{st.desc}</p>
+                      <h4 className="text-xs font-extrabold text-flyora-navy">{st.title}</h4>
+                      <p className="text-xs text-slate-500 mt-0.5">{st.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -118,42 +113,35 @@ const ChooseRole: React.FC = () => {
 
               <Link
                 to="/sender"
-                className="w-full py-3.5 px-5 rounded-2xl bg-flyora-teal text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform"
+                className="w-full py-3.5 px-6 rounded-full bg-flyora-teal text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform"
               >
                 <span>Post a Package Request</span>
                 <ArrowRight size={14} />
               </Link>
             </div>
           ) : (
-            <div className="animate-fade-in-fast bg-[#F8FAFC] rounded-3xl p-5 border border-slate-200/90 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal">
-                  <Plane size={19} className="-rotate-45" />
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-white border border-teal-200/80 text-flyora-teal-dark font-bold text-[10px] uppercase tracking-wider flex items-center gap-1">
-                  <TrendingUp size={11} />
-                  Earn on Flights
+            <div key="mob-traveller" className="animate-fade-in-fast">
+              <div className="flex items-center gap-2.5 mb-2">
+                <Plane size={18} className="text-flyora-teal -rotate-45" />
+                <span className="text-[11px] font-extrabold uppercase tracking-widest text-flyora-teal-dark">
+                  Share Spare Luggage
                 </span>
               </div>
-
-              <h3 className="text-lg font-black text-flyora-navy mb-1.5">For Travellers</h3>
-              <p className="text-xs text-slate-500 leading-relaxed mb-5">
-                Share spare luggage space on your upcoming trip and get rewarded after delivery.
+              <p className="text-sm text-slate-600 leading-relaxed mb-5">
+                Share extra luggage capacity on your upcoming trip and receive payout after handover.
               </p>
 
-              <div className="space-y-2.5 mb-5">
+              <div className="divide-y divide-slate-200/70 border-y border-slate-200/70 mb-6">
                 {[
-                  { title: 'Add Upcoming Trip', desc: 'Share departure, arrival, and spare kg.' },
-                  { title: 'Inspect Before Pickup', desc: 'Accept verified items you are comfortable carrying.' },
-                  { title: 'Deliver & Get Paid', desc: 'Enter recipient OTP for direct payout.' },
+                  { title: 'Add Upcoming Trip', desc: 'List route, flight date, and spare weight.' },
+                  { title: 'Inspect Before Pickup', desc: 'Review open contents before carrying.' },
+                  { title: 'Deliver & Receive Payout', desc: 'Verify receiver OTP for direct release.' },
                 ].map((st, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-100">
-                    <div className="w-6 h-6 rounded-full bg-teal-50 border border-teal-200 text-flyora-teal flex items-center justify-center text-[11px] font-black shrink-0">
-                      {i + 1}
-                    </div>
+                  <div key={i} className="flex items-start gap-3.5 py-3.5">
+                    <span className="text-xs font-black text-flyora-teal pt-0.5">0{i + 1}</span>
                     <div>
-                      <h4 className="text-xs font-bold text-flyora-navy">{st.title}</h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{st.desc}</p>
+                      <h4 className="text-xs font-extrabold text-flyora-navy">{st.title}</h4>
+                      <p className="text-xs text-slate-500 mt-0.5">{st.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -161,7 +149,7 @@ const ChooseRole: React.FC = () => {
 
               <Link
                 to="/traveler"
-                className="w-full py-3.5 px-5 rounded-2xl bg-flyora-navy text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform"
+                className="w-full py-3.5 px-6 rounded-full bg-flyora-navy text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform"
               >
                 <span>Register as a Traveller</span>
                 <ArrowRight size={14} />
