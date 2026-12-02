@@ -16,6 +16,8 @@
 
 .fly-dashboard-shell {
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100vw;
   background:
     radial-gradient(circle at top left, rgba(0, 142, 138, 0.06), transparent 28%),
     radial-gradient(circle at top right, rgba(0, 169, 157, 0.05), transparent 24%),
@@ -3577,4 +3579,38 @@ textarea.dash-input {
   vertical-align: middle;
   font-size: 13px;
   color: var(--flyora-text);
+}
+
+/* ─── Global Mobile & Tablet Dashboard Responsiveness (Clear Bottom Dock + No Overflow) ─── */
+@media (max-width: 1023px) {
+  .fly-dashboard-layout {
+    padding: 14px !important;
+    padding-bottom: 96px !important;
+    gap: 16px !important;
+  }
+
+  .fly-main-panel {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .trips-header,
+  .shipments-header,
+  .bookings-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 14px;
+    padding: 18px !important;
+  }
+
+  .trips-header__cta,
+  .shipments-header__cta,
+  .bookings-header__cta {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .fly-section-card.col-span-2 {
+    grid-column: span 1 !important;
+  }
 }

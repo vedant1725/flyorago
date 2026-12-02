@@ -114,7 +114,7 @@ const ReportsPage: React.FC = () => {
                 </select>
               </label>
 
-              <div className="flex gap-2.5 items-end">
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
                 <button type="button" className="fly-btn fly-btn-secondary flex-1 py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold" onClick={() => triggerExport('csv')}>
                   <Download size={14} /> Export CSV
                 </button>
@@ -136,17 +136,17 @@ const ReportsPage: React.FC = () => {
                 { label: 'Annual 2024 Traveler Performance Summary', date: '31 Dec, 2024', size: '4.8 MB' },
                 { label: 'Q4 2024 Financial Statements Ledger', date: '31 Dec, 2024', size: '1.2 MB' }
               ].map((doc, idx) => (
-                <div key={idx} className="p-4 border border-slate-100 rounded-2xl flex justify-between items-center hover:border-flyora-teal transition-all duration-300">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center">
+                <div key={idx} className="p-4 border border-slate-100 rounded-2xl flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 hover:border-flyora-teal transition-all duration-300">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0">
                       <FileText size={16} />
                     </div>
-                    <div>
-                      <div className="text-xs font-extrabold text-flyora-navy">{doc.label}</div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-flyora-navy truncate">{doc.label}</div>
                       <div className="text-[10px] text-gray-400 font-bold mt-1">Generated: {doc.date} • Size: {doc.size}</div>
                     </div>
                   </div>
-                  <button type="button" className="text-xs font-bold text-flyora-teal hover:underline flex items-center gap-0.5" onClick={() => alert(`Downloading ${doc.label}`)}>
+                  <button type="button" className="text-xs font-bold text-flyora-teal hover:underline flex items-center gap-0.5 self-end sm:self-auto shrink-0" onClick={() => alert(`Downloading ${doc.label}`)}>
                     Download <ChevronRight size={14} />
                   </button>
                 </div>

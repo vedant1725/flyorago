@@ -263,15 +263,15 @@ const SupportPage: React.FC = () => {
             </button>
           </section>
 
-          {/* Tab Selector */}
-          <div className="flex gap-2 p-1 bg-slate-100 rounded-2xl w-fit mb-6">
-            <button type="button" onClick={() => setActiveTab('faq')} className={`px-5 py-2 rounded-xl text-xs font-black transition-all ${
+          {/* Tab Selector (Scrollable single-row on mobile) */}
+          <div className="flex gap-2 p-1 bg-slate-100 rounded-2xl w-full sm:w-fit overflow-x-auto no-scrollbar mb-6">
+            <button type="button" onClick={() => setActiveTab('faq')} className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap shrink-0 ${
               activeTab === 'faq' ? 'bg-white text-flyora-navy shadow-sm' : 'text-slate-500 hover:text-flyora-navy'
             }`}>FAQs & Knowledge Base</button>
-            <button type="button" onClick={() => setActiveTab('tickets')} className={`px-5 py-2 rounded-xl text-xs font-black transition-all ${
+            <button type="button" onClick={() => setActiveTab('tickets')} className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap shrink-0 ${
               activeTab === 'tickets' ? 'bg-white text-flyora-navy shadow-sm' : 'text-slate-500 hover:text-flyora-navy'
             }`}>My Support Tickets ({tickets.length})</button>
-            <button type="button" onClick={() => setActiveTab('contact')} className={`px-5 py-2 rounded-xl text-xs font-black transition-all ${
+            <button type="button" onClick={() => setActiveTab('contact')} className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap shrink-0 ${
               activeTab === 'contact' ? 'bg-white text-flyora-navy shadow-sm' : 'text-slate-500 hover:text-flyora-navy'
             }`}>Contact Support Agent</button>
           </div>

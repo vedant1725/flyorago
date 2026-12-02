@@ -90,7 +90,7 @@ const CreateSenderRequestPage: React.FC = () => {
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans relative overflow-x-hidden">
       <Sidebar activeItem="Sender" />
 
-      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-20 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
         {/* Subtle Ambient Flyora Teal Background Wave */}
         <div className="absolute top-0 right-0 w-full h-[400px] overflow-hidden pointer-events-none -z-0">
           <svg className="w-full h-full" viewBox="0 0 1440 400" fill="none" preserveAspectRatio="none">
@@ -108,7 +108,7 @@ const CreateSenderRequestPage: React.FC = () => {
         </div>
 
         {/* Top Header - Aligned with Dashboard Layout */}
-        <header className="flex h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 relative z-30">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               onClick={() => navigate(-1)}
