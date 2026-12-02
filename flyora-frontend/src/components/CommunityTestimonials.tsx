@@ -79,8 +79,39 @@ const TRUST_BADGES = [
   { label: 'Secure Deliveries', icon: CheckCircle2, color: '#0284c7', bg: 'rgba(2,132,199,0.08)' },
 ];
 
+const MOBILE_SPOTLIGHTS = [
+  {
+    title: 'Urgent Documents & Essentials',
+    route: 'India ➔ UK / Canada',
+    note: 'Send official paperwork or personal essentials reliably through verified travelers.',
+    tag: 'OTP Verified Handover',
+  },
+  {
+    title: 'Gifts & Family Care Packages',
+    route: 'India ➔ USA / UAE',
+    note: 'Share festival gifts or home items across borders with open safety checks.',
+    tag: 'Open Safety Inspection',
+  },
+  {
+    title: 'Spare Baggage Sharing',
+    route: 'International Flights',
+    note: 'Flyers turn unused luggage space into extra travel value with escrow release.',
+    tag: 'Protected Escrow Payout',
+  },
+];
+
 const CommunityTestimonials: React.FC = () => {
   const [sectionRef, inView] = useInView(0.1);
+  const [mobileSpotlightIdx, setMobileSpotlightIdx] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setMobileSpotlightIdx((prev) => (prev + 1) % MOBILE_SPOTLIGHTS.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const activeSpotlight = MOBILE_SPOTLIGHTS[mobileSpotlightIdx];
 
   return (
     <section
@@ -155,51 +186,43 @@ const CommunityTestimonials: React.FC = () => {
       </div>
 
       {/* ════════════════════════════════════════════════════════════════════════
-          MOBILE VIEW ONLY (lg:hidden): Plain Hairline Editorial Use-Case List (Zero Boxes)
+          MOBILE VIEW ONLY (lg:hidden): Sweeping Box-Free Editorial Use-Case Spotlight
       ════════════════════════════════════════════════════════════════════════ */}
-      <div className="lg:hidden max-w-[440px] mx-auto px-4 divide-y divide-slate-200/75 border-y border-slate-200/75">
-        {[
-          {
-            title: 'Urgent Documents & Keys',
-            route: 'India ➔ UK / Canada',
-            note: 'Send official paperwork or essentials safely with verified flyers.',
-            tag: 'OTP Verified',
-          },
-          {
-            title: 'Gifts & Family Packages',
-            route: 'India ➔ USA / UAE',
-            note: 'Share festival gifts or personal care items without courier delays.',
-            tag: 'Open Inspection',
-          },
-          {
-            title: 'Spare Baggage Sharing',
-            route: 'International Flights',
-            note: 'Offset travel expenses by safely carrying verified personal parcels.',
-            tag: 'Escrow Payout',
-          },
-        ].map((useCase, idx) => (
-          <div
-            key={useCase.title}
-            className="py-4"
-            style={{
-              opacity: inView ? 1 : 0,
-              transform: inView ? 'translateY(0)' : 'translateY(14px)',
-              transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 80}ms`,
-            }}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10.5px] font-bold text-slate-500 flex items-center gap-1">
-                <Plane size={11} className="text-flyora-teal" />
-                {useCase.route}
-              </span>
-              <span className="text-[10px] font-bold text-flyora-teal-dark uppercase tracking-wider">
-                {useCase.tag}
-              </span>
-            </div>
-            <h3 className="text-sm font-black text-flyora-navy mb-0.5">{useCase.title}</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">{useCase.note}</p>
+      <div className="lg:hidden max-w-[440px] mx-auto px-5 relative z-10">
+        <div
+          key={activeSpotlight.title}
+          className="animate-fade-in-fast py-4 border-y border-slate-200/75 text-center"
+        >
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-flyora-teal-dark uppercase tracking-widest mb-2">
+            <Plane size={12} className="text-flyora-teal" />
+            <span>{activeSpotlight.route}</span>
+            <span className="text-slate-300">•</span>
+            <span>{activeSpotlight.tag}</span>
           </div>
-        ))}
+          <h3 className="text-xl font-black text-flyora-navy tracking-tight mb-2">
+            {activeSpotlight.title}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed max-w-xs mx-auto">
+            {activeSpotlight.note}
+          </p>
+        </div>
+
+        {/* Minimal Dot Switcher */}
+        <div className="flex items-center justify-center gap-2 mt-4">
+          {MOBILE_SPOTLIGHTS.map((item, idx) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => setMobileSpotlightIdx(idx)}
+              aria-label={`View ${item.title}`}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                mobileSpotlightIdx === idx
+                  ? 'w-7 bg-flyora-teal'
+                  : 'w-1.5 bg-slate-300'
+              }`}
+            />
+          ))}
+        </div>
       </div>
 
       {/* ── Marquee Track Container (Desktop Only) ── */}

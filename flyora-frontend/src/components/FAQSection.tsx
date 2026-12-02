@@ -129,8 +129,36 @@ const FAQSection: React.FC = () => {
                 Everything you need to know about shipping, earning, and escrow protection with Flyorago.
               </p>
 
-              {/* Category Filter Pills */}
-              <div className="flex items-center gap-2 flex-wrap mb-8">
+              {/* Mobile Underline Filter Rail (Single-line Scrollable, Zero Box Wrap) */}
+              <div className="lg:hidden flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-slate-200/80 mb-6">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'verification', label: 'Verification' },
+                  { id: 'payments', label: 'Payments' },
+                  { id: 'items', label: 'Allowed Items' },
+                  { id: 'delivery', label: 'OTP & Delivery' },
+                ].map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={`mob-faq-${tab.id}`}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative pb-3 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors ${
+                        active ? 'text-flyora-navy' : 'text-slate-400'
+                      }`}
+                    >
+                      {tab.label}
+                      {active && (
+                        <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-flyora-teal rounded-full" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Category Filter Pills (Preserved Unchanged) */}
+              <div className="hidden lg:flex items-center gap-2 flex-wrap mb-8">
                 {[
                   { id: 'all', label: 'All Questions' },
                   { id: 'verification', label: 'Verification' },
@@ -243,7 +271,7 @@ const FAQSection: React.FC = () => {
           ══════════════════════════════════════════════════════════ */}
           <div className="w-full lg:w-[42%] lg:pt-12">
             <div
-              className="relative rounded-3xl overflow-hidden border border-slate-200/90 bg-white shadow-[0_16px_50px_rgba(15,23,42,0.06)] group"
+              className="relative lg:rounded-3xl overflow-hidden lg:border lg:border-slate-200/90 lg:bg-white lg:shadow-[0_16px_50px_rgba(15,23,42,0.06)] group"
               style={{
                 opacity: inView ? 1 : 0,
                 transform: inView ? 'translateX(0)' : 'translateX(30px)',
@@ -263,8 +291,8 @@ const FAQSection: React.FC = () => {
                 />
               </div>
 
-              {/* Live Support Help Box inside Card */}
-              <div className="p-5 border-t border-slate-100 bg-slate-50/90 flex items-center justify-between gap-4">
+              {/* Live Support Help Strip (Open on Mobile, Card on Desktop) */}
+              <div className="py-4 px-1 lg:p-5 border-t border-slate-200/75 lg:border-slate-100 bg-transparent lg:bg-slate-50/90 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-xs shrink-0">
                     <MessageSquare size={18} />

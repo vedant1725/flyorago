@@ -98,25 +98,48 @@ const MobileAppShowcase: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ─── Section Header (Apple / Google Top MNC Editorial Style) ─── */}
-        <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-teal-200/80 shadow-xs mb-4">
+        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-16">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3.5">
             <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
             <span className="text-[11px] sm:text-xs font-bold text-flyora-teal-dark tracking-wide uppercase">
               Native Mobile Experience
             </span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-4">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-3 lg:mb-4">
             Flyorago Mobile App — <span className="bg-gradient-to-r from-flyora-teal via-cyan-600 to-indigo-600 bg-clip-text text-transparent">Coming Soon</span>
           </h2>
 
-          <p className="text-slate-500 text-sm sm:text-base lg:text-lg leading-relaxed font-normal max-w-2xl mx-auto">
-            Experience real-time flight tracking, instant passenger baggage matching, and automated escrow payouts directly on your phone.
+          <p className="text-slate-500 text-xs sm:text-base lg:text-lg leading-relaxed font-normal max-w-2xl mx-auto">
+            <span className="lg:hidden">Live flight alerts, verified matching, and escrow tracking in your pocket.</span>
+            <span className="hidden lg:inline">Experience real-time flight tracking, instant passenger baggage matching, and automated escrow payouts directly on your phone.</span>
           </p>
         </div>
 
-        {/* ─── Interactive Screen Switcher Navigation ─── */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap mb-10 sm:mb-14">
+        {/* ─── Mobile Underline Screen Tabs (Single-Line Scrollable, Zero Box Wrap) ─── */}
+        <div className="lg:hidden flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-slate-200/80 mb-8 px-1">
+          {APP_SCREENS.map((screen, idx) => {
+            const isActive = activeTab === idx;
+            return (
+              <button
+                key={`mob-tab-${screen.id}`}
+                type="button"
+                onClick={() => setActiveTab(idx)}
+                className={`relative pb-3 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0 ${
+                  isActive ? 'text-flyora-navy' : 'text-slate-400'
+                }`}
+              >
+                {screen.name}
+                {isActive && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-flyora-teal rounded-full" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ─── Desktop Interactive Screen Switcher Navigation (Preserved Unchanged) ─── */}
+        <div className="hidden lg:flex items-center justify-center gap-3 flex-wrap mb-14">
           {APP_SCREENS.map((screen, idx) => {
             const isActive = activeTab === idx;
             return (
@@ -124,7 +147,7 @@ const MobileAppShowcase: React.FC = () => {
                 key={screen.id}
                 type="button"
                 onClick={() => setActiveTab(idx)}
-                className={`px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-[13px] font-bold transition-all duration-300 flex items-center gap-2 ${
+                className={`px-5 py-2.5 rounded-full text-[13px] font-bold transition-all duration-300 flex items-center gap-2 ${
                   isActive
                     ? 'bg-flyora-navy text-white shadow-md shadow-slate-900/15 scale-102'
                     : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200/80 hover:border-slate-300 shadow-xs'
@@ -143,9 +166,9 @@ const MobileAppShowcase: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
 
           {/* ══════════════════════════════════════════════════════════
-              LEFT: Real High-Definition Smartphone Display
+              LEFT: Real High-Definition Smartphone Display (First on Mobile!)
           ══════════════════════════════════════════════════════════ */}
-          <div className="lg:col-span-5 flex justify-center order-2 lg:order-1 relative">
+          <div className="lg:col-span-5 flex justify-center order-1 relative">
             
             {/* Ambient Device Backdrop Glow */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[600px] bg-gradient-to-tr from-flyora-teal/10 via-sky-400/5 to-transparent rounded-[44px] blur-2xl pointer-events-none" />
@@ -181,7 +204,7 @@ const MobileAppShowcase: React.FC = () => {
           {/* ══════════════════════════════════════════════════════════
               RIGHT: Clean Executive Details, Store Badges & Notification
           ══════════════════════════════════════════════════════════ */}
-          <div className="lg:col-span-7 flex flex-col justify-center order-1 lg:order-2">
+          <div className="lg:col-span-7 flex flex-col justify-center order-2">
             
             <div className="max-w-xl">
               
@@ -221,31 +244,31 @@ const MobileAppShowcase: React.FC = () => {
                 ))}
               </div>
 
-              {/* ─── Apple App Store & Google Play Badges (Clean, Large, Bold MNC Standard) ─── */}
-              <div className="mb-10">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* ─── Apple App Store & Google Play Badges (Side-by-side compact on Mobile, Large on Desktop) ─── */}
+              <div className="mb-8 lg:mb-10">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
                   {/* Apple App Store */}
-                  <div className="group flex items-center gap-4 px-6 py-4 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5">
-                    <svg className="w-8 h-8 fill-white shrink-0 group-hover:scale-105 transition-transform" viewBox="0 0 24 24">
+                  <div className="group flex items-center gap-2.5 sm:gap-4 px-3.5 sm:px-6 py-3 sm:py-4 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5">
+                    <svg className="w-6 h-6 sm:w-8 sm:h-8 fill-white shrink-0 group-hover:scale-105 transition-transform" viewBox="0 0 24 24">
                       <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.99.6-2.64 1.35-.57.65-1.07 1.72-.94 2.74 1 .08 2.04-.49 2.66-1.24z"/>
                     </svg>
-                    <div className="flex flex-col text-left leading-tight">
-                      <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Download on the</span>
-                      <span className="text-base sm:text-lg font-bold tracking-tight text-white">Apple App Store</span>
+                    <div className="flex flex-col text-left leading-tight min-w-0">
+                      <span className="text-[9px] sm:text-[11px] text-slate-400 font-medium uppercase tracking-wider truncate">Download on</span>
+                      <span className="text-xs sm:text-lg font-bold tracking-tight text-white truncate">App Store</span>
                     </div>
                   </div>
 
                   {/* Google Play Store */}
-                  <div className="group flex items-center gap-4 px-6 py-4 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5">
-                    <svg className="w-8 h-8 shrink-0 group-hover:scale-105 transition-transform" viewBox="0 0 24 24">
+                  <div className="group flex items-center gap-2.5 sm:gap-4 px-3.5 sm:px-6 py-3 sm:py-4 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5">
+                    <svg className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 group-hover:scale-105 transition-transform" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M3.61 1.81L13.88 12 3.61 22.19c-.36-.36-.61-.92-.61-1.61V3.42c0-.69.25-1.25.61-1.61z"/>
                       <path fill="#34A853" d="M17.44 8.44l-3.56 3.56 3.56 3.56 4.02-2.32c.73-.42.73-1.1 0-1.52l-4.02-3.28z"/>
                       <path fill="#FBBC05" d="M13.88 12L3.61 1.81c.54-.54 1.46-.46 2.15-.06l11.68 6.69-3.56 3.56z"/>
                       <path fill="#EA4335" d="M13.88 12l3.56 3.56-11.68 6.69c-.69.4-1.61.48-2.15-.06L13.88 12z"/>
                     </svg>
-                    <div className="flex flex-col text-left leading-tight">
-                      <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Get it on</span>
-                      <span className="text-base sm:text-lg font-bold tracking-tight text-white">Google Play</span>
+                    <div className="flex flex-col text-left leading-tight min-w-0">
+                      <span className="text-[9px] sm:text-[11px] text-slate-400 font-medium uppercase tracking-wider truncate">Get it on</span>
+                      <span className="text-xs sm:text-lg font-bold tracking-tight text-white truncate">Google Play</span>
                     </div>
                   </div>
                 </div>

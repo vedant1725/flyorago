@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Lock, Navigation, PackageCheck,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 
 import MobilePlaneScrollFly from './MobilePlaneScrollFly';
+import { useInViewReveal } from '../hooks/useElementScrollProgress';
 
 const FEATURES = [
   {
@@ -75,6 +76,16 @@ const MOBILE_TRUST_CARDS = [
 
 const WhyChoose: React.FC = () => {
   const [activeStepIndex, setActiveStepIndex] = useState(3);
+  const [mobileStage, setMobileStage] = useState(2);
+  const mobileTrustRef = useRef<HTMLDivElement>(null);
+  const mobileInView = useInViewReveal(mobileTrustRef, 0.12);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setMobileStage((prev) => (prev + 1) % 4);
+    }, 2800);
+    return () => clearInterval(t);
+  }, []);
 
   return (
     <section
@@ -86,11 +97,11 @@ const WhyChoose: React.FC = () => {
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-30 pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
+
         {/* Section Header */}
-        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-8 lg:mb-16">
+        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-16">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
-            <span className="w-2 h-2 rounded-full bg-flyora-teal" />
+            <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
             <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
               Trust & Safety
             </span>
@@ -106,17 +117,25 @@ const WhyChoose: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Open Scroll 3D Airplane + Box-Free Editorial Trust Rows
+            MOBILE VIEW ONLY (lg:hidden): Open Scroll 3D Airplane + Interactive Stepper
         ════════════════════════════════════════════════════════════════════════ */}
-        <div className="lg:hidden max-w-[440px] mx-auto">
+        <div ref={mobileTrustRef} className="lg:hidden max-w-[440px] mx-auto">
           <MobilePlaneScrollFly />
 
-          {/* Open Borderless 2x2 Feature Layout (Zero Box Cards) */}
+          {/* Open Borderless 2x2 Feature Layout with Scroll Reveal (Zero Box Cards) */}
           <div className="grid grid-cols-2 gap-x-6 gap-y-7 pt-4">
             {MOBILE_TRUST_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
-                <div key={idx} className="flex flex-col items-start">
+                <div
+                  key={idx}
+                  className="flex flex-col items-start transition-all duration-700 ease-out"
+                  style={{
+                    opacity: mobileInView ? 1 : 0,
+                    transform: mobileInView ? 'translateY(0)' : 'translateY(18px)',
+                    transitionDelay: `${idx * 90}ms`,
+                  }}
+                >
                   <div className="text-flyora-teal mb-2">
                     <Icon size={20} strokeWidth={2} />
                   </div>
@@ -131,16 +150,35 @@ const WhyChoose: React.FC = () => {
             })}
           </div>
 
-          {/* Open Hairline Route Progress Strip (No Box) */}
+          {/* Interactive Animated Route Progress Bar (No Box) */}
           <div className="mt-8 pt-5 border-t border-slate-200/70">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-2">
-              <span className="text-flyora-navy">KYC Verified</span>
-              <span className="text-flyora-navy">Escrow Held</span>
-              <span className="text-flyora-teal">In Flight</span>
-              <span>OTP Release</span>
+            <div className="grid grid-cols-4 gap-1 text-center mb-2.5">
+              {['KYC Verified', 'Escrow Held', 'In Flight', 'OTP Release'].map((stage, i) => {
+                const isActive = mobileStage === i;
+                const isDone = i < mobileStage;
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    onClick={() => setMobileStage(i)}
+                    className={`text-[10.5px] font-bold transition-colors ${
+                      isActive
+                        ? 'text-flyora-teal-dark'
+                        : isDone
+                        ? 'text-flyora-navy'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {stage}
+                  </button>
+                );
+              })}
             </div>
-            <div className="h-[2px] w-full bg-slate-200 rounded-full overflow-hidden">
-              <div className="h-full w-3/4 bg-gradient-to-r from-flyora-teal to-sky-500 rounded-full" />
+            <div className="relative h-[3px] w-full bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-flyora-teal to-sky-500 rounded-full transition-all duration-500 ease-out"
+                style={{ width: `${((mobileStage + 1) / 4) * 100}%` }}
+              />
             </div>
           </div>
         </div>
@@ -149,7 +187,7 @@ const WhyChoose: React.FC = () => {
             DESKTOP VIEW ONLY (hidden lg:grid): Preserved Unchanged
         ════════════════════════════════════════════════════════════════════════ */}
         <div className="hidden lg:grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-          
+
           {/* Left Column: 6 Feature Cards in Clean 2x3 Grid */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
             {FEATURES.map((feat, idx) => {
@@ -226,39 +264,35 @@ const WhyChoose: React.FC = () => {
                     >
                       <div className="flex flex-col items-center">
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-colors ${
-                            isPassed
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-colors ${isPassed
                               ? 'bg-flyora-teal text-white shadow-xs'
                               : 'bg-slate-100 text-slate-400'
-                          }`}
+                            }`}
                         >
                           <StepIcon size={12} />
                         </div>
                         {idx !== TIMELINE_STEPS.length - 1 && (
-                          <div className={`w-0.5 h-6 transition-colors ${
-                            idx < activeStepIndex ? 'bg-flyora-teal' : 'bg-slate-200'
-                          }`} />
+                          <div className={`w-0.5 h-6 transition-colors ${idx < activeStepIndex ? 'bg-flyora-teal' : 'bg-slate-200'
+                            }`} />
                         )}
                       </div>
 
                       <div className="flex-1 flex items-center justify-between pt-0.5">
                         <div>
-                          <p className={`text-xs font-bold leading-none ${
-                            isPassed ? 'text-flyora-navy' : 'text-slate-400'
-                          }`}>
+                          <p className={`text-xs font-bold leading-none ${isPassed ? 'text-flyora-navy' : 'text-slate-400'
+                            }`}>
                             {step.label}
                           </p>
                           <p className="text-[11px] text-slate-400 font-medium mt-1">
                             {step.detail}
                           </p>
                         </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          isCurrent
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isCurrent
                             ? 'bg-teal-50 text-flyora-teal-dark border border-teal-200'
                             : isPassed
-                            ? 'bg-slate-50 text-slate-500'
-                            : 'text-slate-300'
-                        }`}>
+                              ? 'bg-slate-50 text-slate-500'
+                              : 'text-slate-300'
+                          }`}>
                           {step.tag}
                         </span>
                       </div>
