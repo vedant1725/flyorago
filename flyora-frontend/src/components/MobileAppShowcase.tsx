@@ -86,7 +86,7 @@ const MobileAppShowcase: React.FC = () => {
 
   return (
     <section
-      className="relative py-20 lg:py-28 bg-[#FBFDFE] border-b border-slate-200/60 overflow-hidden select-none"
+      className="relative py-14 lg:py-28 bg-[#FBFDFE] border-b border-slate-200/60 overflow-hidden select-none"
       id="mobile-app"
       aria-label="Flyorago Mobile App"
     >
@@ -263,18 +263,18 @@ const MobileAppShowcase: React.FC = () => {
                     <span>Thank you! We've reserved your priority download invite.</span>
                   </div>
                 ) : (
-                  <form onSubmit={handleNotifyMe} className="flex gap-2">
+                  <form onSubmit={handleNotifyMe} className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="email"
                       required
                       value={emailNotify}
                       onChange={(e) => setEmailNotify(e.target.value)}
                       placeholder="Enter your email address"
-                      className="flex-1 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-flyora-navy font-medium outline-none focus:border-flyora-teal shadow-xs transition-all"
+                      className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-flyora-navy font-medium outline-none focus:border-flyora-teal shadow-xs transition-all"
                     />
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-flyora-teal hover:bg-teal-700 text-white font-bold text-xs transition-all shadow-xs flex items-center gap-1.5 shrink-0"
+                      className="px-5 py-2.5 rounded-xl bg-flyora-teal hover:bg-teal-700 text-white font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <span>Notify Me</span>
                       <ArrowRight size={13} />

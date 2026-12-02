@@ -5,6 +5,8 @@ import {
   ArrowRight, Sparkles, Lock, Clock, Zap, Globe, Check
 } from 'lucide-react';
 
+import MobileLogisticsFlow from './MobileLogisticsFlow';
+
 interface WorkflowStep {
   id: number;
   number: string;
@@ -116,9 +118,38 @@ const HowItWorks: React.FC = () => {
   const current = STEPS[activeStep];
   const CurrentIcon = current.icon;
 
+  const MOBILE_STEPS = [
+    {
+      label: '01 Match',
+      title: 'Match Trip or Parcel',
+      desc: 'Post your trip or shipment and connect with a verified flyer on the same route.',
+      checks: ['Verified travel itineraries', 'Mutual request approval'],
+    },
+    {
+      label: '02 Escrow',
+      title: 'Pay Safely in Escrow',
+      desc: 'Your payment stays protected in escrow and is only released after delivery.',
+      checks: ['Held securely until arrival', 'Protected for both parties'],
+    },
+    {
+      label: '03 Transit',
+      title: 'Inspect & Carry Safely',
+      desc: 'Meet for an open-box safety check before carrying the item on the flight.',
+      checks: ['Unsealed item check', 'Compliance with flight rules'],
+    },
+    {
+      label: '04 OTP',
+      title: 'OTP Confirm & Payout',
+      desc: 'The receiver enters a 6-digit OTP code at handover to unlock instant payout.',
+      checks: ['6-digit OTP confirmation', 'Direct wallet settlement'],
+    },
+  ];
+
+  const mobileCurrent = MOBILE_STEPS[activeStep];
+
   return (
     <section
-      className="relative py-20 sm:py-28 bg-[#FBFDFE] border-y border-slate-200/60 overflow-hidden select-none"
+      className="relative py-14 lg:py-28 bg-[#FBFDFE] border-y border-slate-200/60 overflow-hidden select-none"
       id="how-it-works"
       aria-label="How Flyorago Works"
     >
@@ -129,22 +160,121 @@ const HowItWorks: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ─── Section Header (Google / Stripe Editorial Style) ─── */}
-        <div className="text-center max-w-3xl mx-auto mb-14 sm:mb-20">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-teal-200/80 shadow-[0_2px_8px_rgba(13,148,136,0.08)] mb-4">
+        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-20">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-teal-200/80 shadow-[0_2px_8px_rgba(13,148,136,0.08)] mb-3.5">
             <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
             <span className="text-[11px] sm:text-xs font-bold text-flyora-teal-dark tracking-wide uppercase">
-              Transparent & Verified Logistics
+              Simple & Verified Process
             </span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.18] mb-3">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-2.5">
             How Flyorago Works
           </h2>
 
-          <p className="text-slate-500 text-sm sm:text-base leading-relaxed font-normal max-w-xl mx-auto">
-            A verified peer-to-peer delivery network with KYC checks, escrow holding, and dynamic OTP handover.
+          <p className="text-slate-500 text-xs sm:text-base leading-relaxed font-normal max-w-xl mx-auto">
+            Match with verified flyers, pay safely via escrow, and confirm delivery with OTP.
           </p>
         </div>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            MOBILE VIEW ONLY (lg:hidden): Clean Parcel + Traveler Animations + Concise Steps
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="lg:hidden">
+          <MobileLogisticsFlow />
+
+          {/* Clean Full-Text Pill Tabs (Zero truncation) */}
+          <div className="grid grid-cols-4 gap-1.5 max-w-[440px] mx-auto mb-4">
+            {MOBILE_STEPS.map((st, idx) => {
+              const isSelected = activeStep === idx;
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={() => handleStepSelect(idx)}
+                  className={`relative py-2 px-1 rounded-xl text-[11px] font-bold transition-all overflow-hidden border ${
+                    isSelected
+                      ? 'bg-flyora-navy text-white border-flyora-navy shadow-sm'
+                      : 'bg-white text-slate-600 border-slate-200/80'
+                  }`}
+                >
+                  {isSelected && (
+                    <span
+                      className="absolute bottom-0 left-0 h-0.5 bg-flyora-teal-bright transition-all ease-linear"
+                      style={{ width: `${progress}%` }}
+                    />
+                  )}
+                  {st.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Focused Concise Active Step Card */}
+          <div className="max-w-[440px] mx-auto bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_36px_rgba(10,22,40,0.05)] p-5">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal">
+                  <CurrentIcon size={17} strokeWidth={2.2} />
+                </div>
+                <h3 className="text-base font-black text-flyora-navy tracking-tight">
+                  {mobileCurrent.title}
+                </h3>
+              </div>
+              <span className="text-[10px] font-bold text-slate-400">
+                {activeStep + 1}/4
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed mb-4">
+              {mobileCurrent.desc}
+            </p>
+
+            <div className="space-y-2 mb-4">
+              {mobileCurrent.checks.map((chk, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs text-slate-700 font-semibold">
+                  <div className="w-4 h-4 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center text-flyora-teal shrink-0">
+                    <Check size={10} strokeWidth={3} />
+                  </div>
+                  <span>{chk}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <Link
+                to="/how-it-works"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-flyora-teal hover:text-flyora-navy transition-colors"
+              >
+                <span>Learn how it works</span>
+                <ArrowRight size={13} />
+              </Link>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleStepSelect((activeStep - 1 + STEPS.length) % STEPS.length)}
+                  aria-label="Previous step"
+                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 text-xs"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepSelect((activeStep + 1) % STEPS.length)}
+                  aria-label="Next step"
+                  className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 text-xs"
+                >
+                  →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            DESKTOP VIEW ONLY (hidden lg:block): Preserved Unchanged
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="hidden lg:block">
 
         {/* ─── Top Step Progression Bar ─── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8 sm:mb-12">
@@ -393,6 +523,7 @@ const HowItWorks: React.FC = () => {
               </div>
             );
           })}
+        </div>
         </div>
 
       </div>

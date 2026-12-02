@@ -120,7 +120,7 @@ const CommunityTestimonials: React.FC = () => {
 
         {/* ── Header ── */}
         <div
-          className="text-center mb-14"
+          className="text-center mb-8 lg:mb-14"
           style={{
             opacity: inView ? 1 : 0,
             transform: inView ? 'translateY(0)' : 'translateY(28px)',
@@ -128,15 +128,15 @@ const CommunityTestimonials: React.FC = () => {
           }}
         >
           {/* Badge */}
-          <div className="inline-flex items-center gap-2 mb-4">
+          <div className="inline-flex items-center gap-2 mb-3.5">
             <span className="px-4 py-1.5 rounded-full bg-teal-50 border border-teal-200/70 text-teal-700 font-extrabold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shadow-xs">
               <Sparkles size={12} className="text-teal-600" />
-              REAL EXPERIENCES
+              COMMUNITY & USE CASES
             </span>
           </div>
 
           {/* Title */}
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 mb-4 leading-tight tracking-tight">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-slate-900 mb-3 leading-tight tracking-tight">
             Trusted by{' '}
             <span className="bg-gradient-to-r from-teal-600 via-cyan-500 to-teal-500 bg-clip-text text-transparent">
               Travellers.
@@ -147,15 +147,63 @@ const CommunityTestimonials: React.FC = () => {
             </span>
           </h2>
 
-          <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed font-medium">
-            People use Flyorago to make international shipping simpler, safer, and more affordable through trusted community connections.
+          <p className="text-xs sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed font-medium">
+            Built for safe personal parcels, urgent documents, and verified luggage sharing across flights.
           </p>
         </div>
 
       </div>
 
-      {/* ── Marquee Track Container (Full Width) ── */}
-      <div className="relative w-full overflow-hidden py-4">
+      {/* ════════════════════════════════════════════════════════════════════════
+          MOBILE VIEW ONLY (lg:hidden): Concise Honest Use-Case Cards (No duplicate quotes)
+      ════════════════════════════════════════════════════════════════════════ */}
+      <div className="lg:hidden max-w-[440px] mx-auto px-4 space-y-3">
+        {[
+          {
+            title: 'Urgent Documents & Keys',
+            route: 'India ➔ UK / Canada',
+            note: 'Send official paperwork or essentials safely with verified flyers.',
+            tag: 'OTP Verified',
+          },
+          {
+            title: 'Gifts & Family Packages',
+            route: 'India ➔ USA / UAE',
+            note: 'Share festival gifts or personal care items without courier delays.',
+            tag: 'Open Inspection',
+          },
+          {
+            title: 'Spare Baggage Sharing',
+            route: 'International Flights',
+            note: 'Offset travel expenses by safely carrying verified personal parcels.',
+            tag: 'Escrow Payout',
+          },
+        ].map((useCase, idx) => (
+          <div
+            key={useCase.title}
+            className="bg-white rounded-2xl p-4 border border-slate-200/85 shadow-[0_6px_20px_rgba(15,23,42,0.03)]"
+            style={{
+              opacity: inView ? 1 : 0,
+              transform: inView ? 'translateY(0)' : 'translateY(16px)',
+              transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 90}ms`,
+            }}
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                <Plane size={10} className="text-flyora-teal" />
+                {useCase.route}
+              </span>
+              <span className="text-[10px] font-bold text-flyora-teal-dark bg-teal-50 px-2 py-0.5 rounded-full border border-teal-100">
+                {useCase.tag}
+              </span>
+            </div>
+            <h3 className="text-sm font-black text-flyora-navy mb-1">{useCase.title}</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">{useCase.note}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Marquee Track Container (Desktop Only) ── */}
+      <div className="hidden lg:block relative w-full overflow-hidden py-4">
         {/* Left & Right Fade Shadows */}
         <div className="absolute left-0 top-0 bottom-0 w-24 sm:w-40 bg-gradient-to-r from-slate-50 to-transparent z-20 pointer-events-none" />
         <div className="absolute right-0 top-0 bottom-0 w-24 sm:w-40 bg-gradient-to-l from-slate-50 to-transparent z-20 pointer-events-none" />

@@ -67,24 +67,25 @@ const routes: RouteData[] = [
 
 const PopularRoutes: React.FC = () => {
   return (
-    <section className="py-20 lg:py-28 bg-white relative overflow-hidden" id="routes">
+    <section className="py-14 lg:py-28 bg-white relative overflow-hidden" id="routes">
       <div className="absolute inset-0 pointer-events-none z-0">
         <div className="absolute top-1/4 left-0 w-full h-[500px] bg-[radial-gradient(ellipse_at_center,rgba(20,184,166,0.03),transparent_70%)]" />
         <div className="absolute inset-0 world-map-bg opacity-5 mix-blend-overlay" />
       </div>
 
       <div className="container-flyora relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 lg:gap-6 mb-8 lg:mb-14">
           <div className="max-w-2xl">
-            <span className="inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-xs uppercase tracking-widest mb-4">
+            <span className="inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-[11px] lg:text-xs uppercase tracking-widest mb-3 lg:mb-4">
               Global Network
             </span>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black text-flyora-navy mb-4 leading-tight tracking-tight">
+            <h2 className="text-[28px] md:text-4xl lg:text-5xl font-black text-flyora-navy mb-2.5 lg:mb-4 leading-tight tracking-tight">
               Popular Corridors Connecting <br className="hidden md:block" />
               India &amp; the World
             </h2>
-            <p className="text-lg text-flyora-gray-600 leading-relaxed">
-              Explore high-demand international flight corridors where KYC-verified travelers share spare luggage capacity with senders.
+            <p className="text-xs sm:text-base lg:text-lg text-flyora-gray-600 leading-relaxed">
+              <span className="lg:hidden">High-demand flight routes shared by verified travelers.</span>
+              <span className="hidden lg:inline">Explore high-demand international flight corridors where KYC-verified travelers share spare luggage capacity with senders.</span>
             </p>
           </div>
           <Link to="/international-package-delivery" className="inline-flex items-center gap-2 text-flyora-teal font-bold group hover:text-flyora-navy transition-colors shrink-0">

@@ -48,12 +48,35 @@ const TIMELINE_STEPS = [
   { label: 'Automated Carrier Payout', detail: 'Direct Payout Released to Carrier', icon: Sparkles, tag: 'Payout Settled' },
 ];
 
+const MOBILE_TRUST_CARDS = [
+  {
+    icon: UserCheck,
+    title: 'KYC Verified Flyers',
+    desc: 'Govt ID & selfie checked before accepting parcels.',
+  },
+  {
+    icon: Lock,
+    title: 'Escrow Protected',
+    desc: 'Payment stays safe until delivery is confirmed.',
+  },
+  {
+    icon: PackageCheck,
+    title: 'Open Safety Check',
+    desc: 'Unsealed inspection before every flight handover.',
+  },
+  {
+    icon: Check,
+    title: '6-Digit OTP Lock',
+    desc: 'Released only when the right receiver verifies OTP.',
+  },
+];
+
 const WhyChoose: React.FC = () => {
   const [activeStepIndex, setActiveStepIndex] = useState(3);
 
   return (
     <section
-      className="relative py-20 lg:py-28 bg-[#F8FAFC] border-b border-slate-200/60 overflow-hidden select-none"
+      className="relative py-14 lg:py-28 bg-[#F8FAFC] border-b border-slate-200/60 overflow-hidden select-none"
       id="why-choose"
       aria-label="Why Choose Flyorago"
     >
@@ -63,25 +86,96 @@ const WhyChoose: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Section Header */}
-        <div className="max-w-3xl mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3.5">
+        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-8 lg:mb-16">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
             <span className="w-2 h-2 rounded-full bg-flyora-teal" />
             <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
-              Enterprise Trust Architecture
+              Trust & Safety
             </span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-3">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-2.5">
             Built on Trust. Designed for Speed.
           </h2>
 
-          <p className="text-slate-500 text-sm sm:text-base leading-relaxed font-normal max-w-xl">
-            Verified travelers, secure escrow payments, and reliable delivery across global flight corridors.
+          <p className="text-slate-500 text-xs sm:text-base leading-relaxed font-normal max-w-xl mx-auto lg:mx-0">
+            Verified travelers, escrow protection, and OTP delivery across global routes.
           </p>
         </div>
 
-        {/* 2-Column Responsive Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+        {/* ════════════════════════════════════════════════════════════════════════
+            MOBILE VIEW ONLY (lg:hidden): Clean 2x2 Truthful Grid + Live Route Pulse
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="lg:hidden max-w-[440px] mx-auto space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            {MOBILE_TRUST_CARDS.map((card, idx) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={idx}
+                  className="bg-white p-4 rounded-2xl border border-slate-200/85 shadow-[0_6px_20px_rgba(10,22,40,0.04)] flex flex-col justify-between"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal mb-3">
+                    <Icon size={15} strokeWidth={2.2} />
+                  </div>
+                  <div>
+                    <h3 className="text-[13px] font-extrabold text-flyora-navy leading-snug mb-1">
+                      {card.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 leading-relaxed font-normal">
+                      {card.desc}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Compact Animated Shipment Status Strip */}
+          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-[0_8px_24px_rgba(10,22,40,0.05)] p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <img
+                  src="/images/flyorago-header-icon.png"
+                  alt="Flyorago"
+                  className="w-5 h-5 object-contain"
+                />
+                <span className="text-xs font-extrabold text-flyora-navy">Live Milestone Track</span>
+              </div>
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Protected
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 text-center">
+              {[
+                { label: 'KYC', done: true },
+                { label: 'Escrow', done: true },
+                { label: 'Flight', active: true },
+                { label: 'OTP', done: false },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  className={`py-2 px-1 rounded-xl border text-[10.5px] font-bold ${
+                    step.active
+                      ? 'bg-teal-50 border-flyora-teal/50 text-flyora-teal-dark animate-pulse'
+                      : step.done
+                      ? 'bg-slate-50 border-slate-200 text-flyora-navy'
+                      : 'bg-white border-slate-100 text-slate-400'
+                  }`}
+                >
+                  {step.label}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            DESKTOP VIEW ONLY (hidden lg:grid): Preserved Unchanged
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="hidden lg:grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
           
           {/* Left Column: 6 Feature Cards in Clean 2x3 Grid */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
