@@ -196,27 +196,23 @@ const Stats: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Balanced 2x2 Truthful Platform Pillars
+            MOBILE VIEW ONLY (lg:hidden): Plain Hairline Cross-Grid (Zero Card Boxes)
         ════════════════════════════════════════════════════════════════════════ */}
-        <div className="lg:hidden grid grid-cols-2 gap-3 max-w-[440px] mx-auto">
+        <div className="lg:hidden grid grid-cols-2 max-w-[420px] mx-auto border-y border-slate-200/75 divide-slate-200/75">
           {MOBILE_PLATFORM_PILLARS.map((pillar, idx) => {
             const Icon = pillar.icon;
+            const borderClasses = `${idx % 2 === 0 ? 'border-r border-slate-200/75' : ''} ${idx < 2 ? 'border-b border-slate-200/75' : ''}`;
             return (
               <div
                 key={pillar.title}
-                className="rounded-3xl p-4 bg-white border border-slate-200/80 shadow-[0_6px_20px_rgba(15,23,42,0.03)] text-center flex flex-col items-center justify-center"
+                className={`py-5 px-3 text-center flex flex-col items-center justify-center ${borderClasses}`}
                 style={{
                   opacity: inView ? 1 : 0,
-                  transform: inView ? 'translateY(0) scale(1)' : 'translateY(20px) scale(0.96)',
-                  transition: `all 0.55s cubic-bezier(0.34,1.56,0.64,1) ${idx * 80}ms`,
+                  transform: inView ? 'translateY(0)' : 'translateY(14px)',
+                  transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 70}ms`,
                 }}
               >
-                <div
-                  className="w-10 h-10 rounded-2xl flex items-center justify-center mb-2.5"
-                  style={{ background: pillar.bg }}
-                >
-                  <Icon size={18} style={{ color: pillar.color }} />
-                </div>
+                <Icon size={20} style={{ color: pillar.color }} className="mb-2" />
                 <p className="text-sm font-black text-flyora-navy tracking-tight">{pillar.title}</p>
                 <p className="text-[11px] font-medium text-slate-500 mt-0.5">{pillar.subtitle}</p>
               </div>

@@ -562,3 +562,16 @@ select:focus {
 .animate-arc-plane {
   animation: arcPlane 4.2s cubic-bezier(0.42, 0, 0.58, 1) infinite;
 }
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}

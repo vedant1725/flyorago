@@ -94,7 +94,35 @@ const PopularRoutes: React.FC = () => {
           </Link>
         </div>
 
-        <div className="flex md:grid md:grid-cols-2 xl:grid-cols-4 gap-6 overflow-x-auto md:overflow-visible pb-8 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-4 px-4 md:mx-0 md:px-0">
+        {/* MOBILE VIEW ONLY (md:hidden): Plain Hairline Route Directory (Zero Boxes) */}
+        <div className="md:hidden divide-y divide-slate-200/70 border-y border-slate-200/70">
+          {routes.map((route) => (
+            <Link
+              key={`mob-${route.id}`}
+              to={route.to}
+              className="flex items-center justify-between py-4 px-1 group active:opacity-75 transition-opacity"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl">{route.fromFlag}</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-sm font-black text-flyora-navy">
+                    <span>{route.fromCity}</span>
+                    <Plane size={12} className="text-flyora-teal shrink-0" />
+                    <span>{route.toCity}</span>
+                    <span className="text-base ml-0.5">{route.toFlag}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                    Typical Flight: {route.deliveryWindow} • KYC & Escrow
+                  </p>
+                </div>
+              </div>
+              <ArrowRight size={16} className="text-flyora-teal shrink-0 group-hover:translate-x-1 transition-transform" />
+            </Link>
+          ))}
+        </div>
+
+        {/* DESKTOP VIEW ONLY (hidden md:grid): Preserved Unchanged */}
+        <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-6 pb-0">
           {routes.map((route) => (
             <Link
               key={route.id}

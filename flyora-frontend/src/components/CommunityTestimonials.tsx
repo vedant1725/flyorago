@@ -155,9 +155,9 @@ const CommunityTestimonials: React.FC = () => {
       </div>
 
       {/* ════════════════════════════════════════════════════════════════════════
-          MOBILE VIEW ONLY (lg:hidden): Concise Honest Use-Case Cards (No duplicate quotes)
+          MOBILE VIEW ONLY (lg:hidden): Plain Hairline Editorial Use-Case List (Zero Boxes)
       ════════════════════════════════════════════════════════════════════════ */}
-      <div className="lg:hidden max-w-[440px] mx-auto px-4 space-y-3">
+      <div className="lg:hidden max-w-[440px] mx-auto px-4 divide-y divide-slate-200/75 border-y border-slate-200/75">
         {[
           {
             title: 'Urgent Documents & Keys',
@@ -180,23 +180,23 @@ const CommunityTestimonials: React.FC = () => {
         ].map((useCase, idx) => (
           <div
             key={useCase.title}
-            className="bg-white rounded-2xl p-4 border border-slate-200/85 shadow-[0_6px_20px_rgba(15,23,42,0.03)]"
+            className="py-4"
             style={{
               opacity: inView ? 1 : 0,
-              transform: inView ? 'translateY(0)' : 'translateY(16px)',
-              transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 90}ms`,
+              transform: inView ? 'translateY(0)' : 'translateY(14px)',
+              transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 80}ms`,
             }}
           >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
-                <Plane size={10} className="text-flyora-teal" />
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10.5px] font-bold text-slate-500 flex items-center gap-1">
+                <Plane size={11} className="text-flyora-teal" />
                 {useCase.route}
               </span>
-              <span className="text-[10px] font-bold text-flyora-teal-dark bg-teal-50 px-2 py-0.5 rounded-full border border-teal-100">
+              <span className="text-[10px] font-bold text-flyora-teal-dark uppercase tracking-wider">
                 {useCase.tag}
               </span>
             </div>
-            <h3 className="text-sm font-black text-flyora-navy mb-1">{useCase.title}</h3>
+            <h3 className="text-sm font-black text-flyora-navy mb-0.5">{useCase.title}</h3>
             <p className="text-xs text-slate-500 leading-relaxed">{useCase.note}</p>
           </div>
         ))}
@@ -262,8 +262,8 @@ const CommunityTestimonials: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Bottom Trust Badges Bar ── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 mt-12">
+      {/* ── Bottom Trust Badges Bar (Desktop pill boxes, Mobile plain inline) ── */}
+      <div className="hidden lg:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 mt-12">
         <div
           className="flex flex-wrap items-center justify-center gap-3 max-w-4xl mx-auto"
           style={{
