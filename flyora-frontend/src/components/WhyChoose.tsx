@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Lock, Navigation, PackageCheck,
@@ -76,16 +76,8 @@ const MOBILE_TRUST_CARDS = [
 
 const WhyChoose: React.FC = () => {
   const [activeStepIndex, setActiveStepIndex] = useState(3);
-  const [mobileStage, setMobileStage] = useState(2);
   const mobileTrustRef = useRef<HTMLDivElement>(null);
   const mobileInView = useInViewReveal(mobileTrustRef, 0.12);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setMobileStage((prev) => (prev + 1) % 4);
-    }, 2800);
-    return () => clearInterval(t);
-  }, []);
 
   return (
     <section
@@ -96,10 +88,10 @@ const WhyChoose: React.FC = () => {
       {/* Background Architectural Grid Accent */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-30 pointer-events-none" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 relative z-10">
 
         {/* Section Header */}
-        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-16">
+        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-16 px-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
             <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
             <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
@@ -117,13 +109,13 @@ const WhyChoose: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            MOBILE VIEW ONLY (lg:hidden): Open Scroll 3D Airplane + Interactive Stepper
+            MOBILE VIEW ONLY (lg:hidden): Upright Scroll 3D Airplane + Balanced Open Features
         ════════════════════════════════════════════════════════════════════════ */}
         <div ref={mobileTrustRef} className="lg:hidden max-w-[440px] mx-auto">
           <MobilePlaneScrollFly />
 
-          {/* Open Borderless 2x2 Feature Layout with Scroll Reveal (Zero Box Cards) */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-7 pt-4">
+          {/* Balanced, Well-Padded Open Editorial Trust Grid (Zero Box Clutter, Zero Edge Touch) */}
+          <div className="px-3 sm:px-4 pt-5 pb-2 grid grid-cols-2 gap-x-6 gap-y-7 border-t border-slate-200/70">
             {MOBILE_TRUST_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
@@ -136,8 +128,8 @@ const WhyChoose: React.FC = () => {
                     transitionDelay: `${idx * 90}ms`,
                   }}
                 >
-                  <div className="text-flyora-teal mb-2">
-                    <Icon size={20} strokeWidth={2} />
+                  <div className="w-8 h-8 rounded-full bg-teal-50/90 flex items-center justify-center text-flyora-teal mb-2.5">
+                    <Icon size={16} strokeWidth={2.2} />
                   </div>
                   <h3 className="text-[13.5px] font-extrabold text-flyora-navy leading-snug mb-1">
                     {card.title}
@@ -148,38 +140,6 @@ const WhyChoose: React.FC = () => {
                 </div>
               );
             })}
-          </div>
-
-          {/* Interactive Animated Route Progress Bar (No Box) */}
-          <div className="mt-8 pt-5 border-t border-slate-200/70">
-            <div className="grid grid-cols-4 gap-1 text-center mb-2.5">
-              {['KYC Verified', 'Escrow Held', 'In Flight', 'OTP Release'].map((stage, i) => {
-                const isActive = mobileStage === i;
-                const isDone = i < mobileStage;
-                return (
-                  <button
-                    key={stage}
-                    type="button"
-                    onClick={() => setMobileStage(i)}
-                    className={`text-[10.5px] font-bold transition-colors ${
-                      isActive
-                        ? 'text-flyora-teal-dark'
-                        : isDone
-                        ? 'text-flyora-navy'
-                        : 'text-slate-400'
-                    }`}
-                  >
-                    {stage}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="relative h-[3px] w-full bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-flyora-teal to-sky-500 rounded-full transition-all duration-500 ease-out"
-                style={{ width: `${((mobileStage + 1) / 4) * 100}%` }}
-              />
-            </div>
           </div>
         </div>
 
