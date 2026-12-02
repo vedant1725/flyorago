@@ -55,22 +55,21 @@ const Header: React.FC = () => {
       className={`
         fixed top-0 left-0 right-0 z-50 transition-all duration-500 cubic-bezier(0.16, 1, 0.3, 1) pointer-events-none
         ${isScrolled
-          ? 'pt-2.5 sm:pt-3 px-3 sm:px-6'
+          ? 'pt-2 sm:pt-2.5 px-3 sm:px-6'
           : 'pt-0 px-0'
         }
       `}
     >
-      {/* Top Edge Veil on Scroll — keeps floating pill shape crisp while blocking scrolled text from peeking above it */}
+      {/* Ultra-slim Top Edge Fade (0px–24px): blocks scrolled text from peeking above the pill without creating any side box */}
       <div
         aria-hidden="true"
         className={`
-          absolute inset-x-0 top-0 h-[62px] sm:h-[74px] pointer-events-none -z-10 transition-opacity duration-300
-          backdrop-blur-md
+          absolute inset-x-0 top-0 h-5 sm:h-6 pointer-events-none -z-10 transition-opacity duration-300
           ${isScrolled ? 'opacity-100' : 'opacity-0'}
         `}
         style={{
           background:
-            'linear-gradient(to bottom, #FFFFFF 0%, rgba(255,255,255,0.98) 52%, rgba(255,255,255,0.82) 78%, rgba(255,255,255,0) 100%)',
+            'linear-gradient(to bottom, #FFFFFF 0%, rgba(255,255,255,0.96) 45%, rgba(255,255,255,0) 100%)',
         }}
       />
 
@@ -80,13 +79,13 @@ const Header: React.FC = () => {
           ${isScrolled ? 'max-w-5xl' : 'max-w-full'}
         `}
       >
-        {/* Header Container: Straight/flat clean glass at top, morphs into floating rounded pill only on scroll */}
+        {/* Header Container: Straight/flat clean glass at top, morphs into pure floating rounded pill on scroll */}
         <div
           className={`
             w-full transition-all duration-500 cubic-bezier(0.16, 1, 0.3, 1)
             ${isScrolled
-              ? 'rounded-full bg-white/95 backdrop-blur-xl shadow-[0_12px_40px_rgba(10,22,40,0.10)] border border-slate-200/70 py-1.5 px-3 sm:px-5 scale-[0.99]'
-              : 'rounded-none bg-white/40 hover:bg-white/60 backdrop-blur-md border-b border-white/30 py-2.5 px-4 sm:px-8 lg:px-12 scale-100 shadow-none'
+              ? 'rounded-full bg-white/95 backdrop-blur-xl shadow-[0_10px_35px_rgba(10,22,40,0.10)] border border-slate-200/70 py-1.5 px-3 sm:px-5'
+              : 'rounded-none bg-white/40 hover:bg-white/60 backdrop-blur-md border-b border-white/30 py-2.5 px-4 sm:px-8 lg:px-12 shadow-none'
             }
           `}
         >
