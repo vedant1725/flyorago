@@ -115,8 +115,6 @@ const HowItWorks: React.FC = () => {
     setIsAutoPlaying(false);
   };
 
-  const current = STEPS[activeStep];
-
   const MOBILE_STEPS = [
     {
       label: '01 Match',
@@ -186,34 +184,30 @@ const HowItWorks: React.FC = () => {
                 >
                   {/* Active Left Accent Hairline */}
                   <span
-                    className={`absolute left-0 top-3 bottom-3 w-[2.5px] rounded-full transition-all duration-300 ${
-                      isSelected ? 'bg-flyora-teal opacity-100' : 'opacity-0'
-                    }`}
+                    className={`absolute left-0 top-3 bottom-3 w-[2.5px] rounded-full transition-all duration-300 ${isSelected ? 'bg-flyora-teal opacity-100' : 'opacity-0'
+                      }`}
                   />
 
                   <div className={`pl-3.5 transition-all duration-300`}>
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <span
-                          className={`text-xs font-black tracking-widest ${
-                            isSelected ? 'text-flyora-teal' : 'text-slate-400'
-                          }`}
+                          className={`text-xs font-black tracking-widest ${isSelected ? 'text-flyora-teal' : 'text-slate-400'
+                            }`}
                         >
                           0{idx + 1}
                         </span>
                         <h3
-                          className={`text-[15px] font-extrabold tracking-tight transition-colors ${
-                            isSelected ? 'text-flyora-navy' : 'text-slate-500'
-                          }`}
+                          className={`text-[15px] font-extrabold tracking-tight transition-colors ${isSelected ? 'text-flyora-navy' : 'text-slate-500'
+                            }`}
                         >
                           {st.title}
                         </h3>
                       </div>
 
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wider ${
-                          isSelected ? 'text-flyora-teal-dark' : 'text-slate-400'
-                        }`}
+                        className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-flyora-teal-dark' : 'text-slate-400'
+                          }`}
                       >
                         {st.label.split(' ')[1]}
                       </span>
@@ -221,9 +215,8 @@ const HowItWorks: React.FC = () => {
 
                     {/* Smooth Collapsible Open Detail */}
                     <div
-                      className={`grid transition-all duration-300 ease-out ${
-                        isSelected ? 'grid-rows-[1fr] opacity-100 mt-2' : 'grid-rows-[0fr] opacity-0 mt-0'
-                      }`}
+                      className={`grid transition-all duration-300 ease-out ${isSelected ? 'grid-rows-[1fr] opacity-100 mt-2' : 'grid-rows-[0fr] opacity-0 mt-0'
+                        }`}
                     >
                       <div className="overflow-hidden">
                         <p className="text-xs text-slate-600 leading-relaxed pl-7">
@@ -279,45 +272,41 @@ const HowItWorks: React.FC = () => {
                       {/* Animated Left Vertical Accent Bar */}
                       <span
                         aria-hidden="true"
-                        className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isCurrent
-                            ? 'bg-gradient-to-b from-[#0F766E] to-[#14B8A6] opacity-100 scale-y-100'
-                            : 'bg-slate-300 opacity-0 scale-y-50'
-                        }`}
+                        className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isCurrent
+                          ? 'bg-gradient-to-b from-[#0F766E] to-[#14B8A6] opacity-100 scale-y-100'
+                          : 'bg-slate-300 opacity-0 scale-y-50'
+                          }`}
                       />
 
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3.5 min-w-0">
                           <span
-                            className={`text-xs font-black tracking-widest transition-colors duration-300 ${
-                              isCurrent
-                                ? 'text-flyora-teal'
-                                : isCompleted
+                            className={`text-xs font-black tracking-widest transition-colors duration-300 ${isCurrent
+                              ? 'text-flyora-teal'
+                              : isCompleted
                                 ? 'text-flyora-teal/70'
                                 : 'text-slate-400 group-hover:text-slate-600'
-                            }`}
+                              }`}
                           >
                             {step.number}
                           </span>
                           <h3
-                            className={`text-lg font-extrabold tracking-tight transition-colors duration-300 truncate ${
-                              isCurrent
-                                ? 'text-flyora-navy'
-                                : 'text-slate-500 group-hover:text-flyora-navy'
-                            }`}
+                            className={`text-lg font-extrabold tracking-tight transition-colors duration-300 truncate ${isCurrent
+                              ? 'text-flyora-navy'
+                              : 'text-slate-500 group-hover:text-flyora-navy'
+                              }`}
                           >
                             {step.title}
                           </h3>
                         </div>
 
                         <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-                            isCurrent
-                              ? 'bg-teal-50 text-flyora-teal shadow-xs scale-105'
-                              : isCompleted
+                          className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 ${isCurrent
+                            ? 'bg-teal-50 text-flyora-teal shadow-xs scale-105'
+                            : isCompleted
                               ? 'bg-teal-50/70 text-flyora-teal/80'
                               : 'bg-slate-100/80 text-slate-400 group-hover:text-slate-600'
-                          }`}
+                            }`}
                         >
                           {isCompleted ? (
                             <Check size={14} strokeWidth={2.6} />
@@ -329,9 +318,8 @@ const HowItWorks: React.FC = () => {
 
                       {/* Smooth Accordion Expand */}
                       <div
-                        className={`grid transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isCurrent ? 'grid-rows-[1fr] opacity-100 mt-3' : 'grid-rows-[0fr] opacity-0 mt-0'
-                        }`}
+                        className={`grid transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isCurrent ? 'grid-rows-[1fr] opacity-100 mt-3' : 'grid-rows-[0fr] opacity-0 mt-0'
+                          }`}
                       >
                         <div className="overflow-hidden">
                           <p className="text-[14px] text-slate-600 leading-relaxed font-normal pr-2">
@@ -428,23 +416,6 @@ const HowItWorks: React.FC = () => {
                       activeStep === 0 ? 'scale-[1.04]' : 'scale-100'
                     }`}
                   />
-                  {/* Subtle Animated Route Telemetry Curve Over Airport Glass */}
-                  <svg
-                    className="absolute inset-x-0 top-14 w-full h-36 pointer-events-none opacity-85"
-                    viewBox="0 0 680 140"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M 80 106 Q 340 16 600 76"
-                      stroke="#0D9488"
-                      strokeWidth="2.2"
-                      strokeDasharray="6 6"
-                      className="route-path"
-                    />
-                    <circle cx="80" cy="106" r="5" fill="#0D9488" />
-                    <circle cx="600" cy="76" r="5" fill="#14B8A6" />
-                  </svg>
                 </div>
 
                 {/* Scene 02 — Original Branded 3D Parcel in Studio Escrow Orbit */}
@@ -455,23 +426,23 @@ const HowItWorks: React.FC = () => {
                       : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(20,184,166,0.16),rgba(241,248,249,0.96)_62%,#E5F1F3_100%)]" />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(20,184,166,0.16),rgba(241,248,249,0.96)_62%,#E5F1F3_100%)]" />
                   {/* Concentric Orbital Hairline Rings */}
-                  <div className="relative flex items-center justify-center -mt-10">
-                    <div className="w-[320px] h-[320px] rounded-full border border-dashed border-flyora-teal/30 animate-[spin_28s_linear_infinite]" />
-                    <div className="absolute w-[240px] h-[240px] rounded-full border border-teal-500/20 animate-[spin_20s_linear_infinite_reverse]" />
-                    <div className="absolute w-44 h-44 rounded-full bg-flyora-teal/15 blur-2xl animate-pulse" />
+                  <div className="relative flex items-center justify-center">
+                    <div className="w-[340px] h-[340px] rounded-full border border-dashed border-flyora-teal/30 animate-[spin_28s_linear_infinite]" />
+                    <div className="absolute w-[256px] h-[256px] rounded-full border border-teal-500/20 animate-[spin_20s_linear_infinite_reverse]" />
+                    <div className="absolute w-48 h-48 rounded-full bg-flyora-teal/15 blur-2xl animate-pulse" />
                     <img
                       src="/images/flyorago-parcel-3d.png"
                       alt="Flyorago escrow-protected branded parcel"
                       loading="eager"
                       decoding="async"
-                      className="relative w-52 h-52 object-contain drop-shadow-[0_24px_34px_rgba(10,22,40,0.20)] animate-float-slow"
+                      className="relative w-56 h-56 object-contain drop-shadow-[0_24px_34px_rgba(10,22,40,0.20)] animate-float-slow"
                     />
                   </div>
                 </div>
 
-                {/* Scene 03 — Sunlit Air Corridor (Single Realistic Jet + Animated Flight Arc) */}
+                {/* Scene 03 — Sunlit Air Corridor (Single Realistic Jet) */}
                 <div
                   className={`absolute inset-0 transition-opacity duration-500 ease-out ${
                     activeStep === 2
@@ -488,22 +459,6 @@ const HowItWorks: React.FC = () => {
                       activeStep === 2 ? 'scale-[1.04]' : 'scale-100'
                     }`}
                   />
-                  {/* Clean Animated Sky Corridor Trail Behind Aircraft */}
-                  <svg
-                    className="absolute inset-0 w-full h-full pointer-events-none opacity-75"
-                    viewBox="0 0 680 540"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M 590 250 Q 410 315 95 365"
-                      stroke="#14B8A6"
-                      strokeWidth="2.2"
-                      strokeDasharray="7 7"
-                      className="route-path"
-                    />
-                    <circle cx="95" cy="365" r="4.5" fill="#0D9488" />
-                  </svg>
                 </div>
 
                 {/* Scene 04 — Authentic Airport Handover with Branded Flyorago Parcel Label */}
@@ -525,8 +480,8 @@ const HowItWorks: React.FC = () => {
                   />
                 </div>
 
-                {/* Top-Left Official Branded Glass Pill (Exact Original Logo) */}
-                <div className="absolute top-5 left-5 z-20 inline-flex items-center gap-2.5 bg-white/92 backdrop-blur-md px-3.5 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.08)] border border-white">
+                {/* Top-Left Official Branded Solid White Pill (Exact Original Logo) */}
+                <div className="absolute top-5 left-5 z-20 inline-flex items-center bg-white px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.10)] border border-slate-100">
                   <img
                     src="/images/flyorago_admin_logo_cropped.png"
                     alt="Flyorago"
@@ -534,43 +489,21 @@ const HowItWorks: React.FC = () => {
                   />
                 </div>
 
-                {/* Top-Right Clean Frosted Phase Pill */}
-                <div className="absolute top-5 right-5 z-20 inline-flex items-center gap-2 bg-white/92 backdrop-blur-md text-flyora-navy px-3.5 py-1.5 rounded-full border border-white shadow-[0_8px_24px_rgba(10,22,40,0.08)]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal animate-pulse" />
-                  <span className="text-[11px] font-extrabold tracking-wider uppercase text-flyora-navy">
-                    Step {current.number} · {current.badge}
-                  </span>
-                </div>
-
-                {/* Bottom Luminous Frosted Glass Bar (Clean Apple / Stripe Style, Zero Dark Scrim Sludge) */}
-                <div className="absolute inset-x-5 bottom-5 z-20 rounded-2xl bg-white/88 backdrop-blur-xl border border-white/95 shadow-[0_14px_38px_rgba(10,22,40,0.12)] px-6 py-4">
-                  <div className="flex items-center justify-between gap-6">
-                    <div>
-                      <p className="text-[11px] font-extrabold uppercase tracking-widest text-flyora-teal mb-0.5">
-                        {current.subtitle}
-                      </p>
-                      <h4 className="text-lg xl:text-xl font-black text-flyora-navy tracking-tight">
-                        {current.title}
-                      </h4>
-                    </div>
-
-                    {/* Interactive Stage Dots / Step Selector */}
-                    <div className="flex items-center gap-2">
-                      {STEPS.map((st, i) => (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => handleStepSelect(i)}
-                          aria-label={`Jump to step ${st.number}`}
-                          className={`h-2 rounded-full transition-all duration-300 ${
-                            activeStep === i
-                              ? 'w-8 bg-flyora-teal'
-                              : 'w-2.5 bg-slate-300 hover:bg-slate-400'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
+                {/* Bottom-Right Minimal Step Dots Pill (Clean, Zero Extra Text) */}
+                <div className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.12)] border border-white">
+                  {STEPS.map((st, i) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => handleStepSelect(i)}
+                      aria-label={`Jump to step ${st.number}`}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        activeStep === i
+                          ? 'w-7 bg-flyora-teal'
+                          : 'w-2 bg-slate-300 hover:bg-slate-400'
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
             </div>
