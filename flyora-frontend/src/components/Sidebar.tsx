@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Home, Car, Send, Sparkles, ShieldCheck, Wallet, Settings,
-  LogOut, UserRound, Bell, Headphones, Menu, X
+  LogOut, UserRound, Bell, Headphones, Menu, X, ArrowRight
 } from 'lucide-react';
 import { HeaderProfileDropdown } from './ui/HeaderProfileDropdown';
 import { useFlyoraAI } from '../context/FlyoraAIContext';
@@ -56,67 +56,66 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
 
   return (
     <>
-      {/* ─── Desktop Sidebar (Flyora Brand Navy #0A1628 & Teal #0D9488 Palette) ─── */}
-      <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[240px] bg-gradient-to-b from-[#0A1628] via-[#091524] to-[#050A11] border-r border-teal-900/30 flex-col pt-6 pb-6 px-4 z-40 select-none overflow-hidden shadow-[4px_0_32px_rgba(13,148,136,0.12)]">
-        
-        {/* Decorative Top Brand Blur */}
-        <div className="absolute top-0 left-0 w-full h-32 bg-flyora-teal/10 blur-[50px] pointer-events-none" />
-        <div className="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-flyora-teal/10 blur-3xl pointer-events-none" />
+      {/* ─── Desktop Sidebar (Light Google / Meta Consumer Dashboard Aesthetic) ─── */}
+      <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[240px] bg-white border-r border-slate-200/80 flex-col pt-6 pb-5 px-3.5 z-40 select-none overflow-hidden shadow-[4px_0_24px_rgba(10,22,40,0.025)]">
 
         {/* Brand Logo Header */}
         <div
-          className="flex items-center gap-3 mb-8 px-2 cursor-pointer shrink-0 group relative z-10"
+          className="flex items-center gap-2.5 mb-7 px-2 cursor-pointer shrink-0 group relative z-10"
           onClick={() => navigate('/')}
         >
           <div className="relative flex items-center justify-center p-0.5">
-            <div className="absolute inset-0 rounded-full bg-flyora-teal/30 blur-md group-hover:bg-flyora-teal/60 transition-all duration-300" />
             <img
               src="/images/flyorago-header-icon.png"
               alt="Flyorago Logo"
-              className="relative w-9 h-9 object-contain transform group-hover:scale-108 transition-all duration-300 drop-shadow-[0_4px_10px_rgba(13,148,136,0.4)]"
+              className="relative w-9 h-9 object-contain transform group-hover:scale-105 transition-all duration-300 drop-shadow-[0_4px_10px_rgba(13,148,136,0.22)]"
             />
           </div>
           <div className="flex flex-col leading-none">
-            <span className="text-lg font-black text-white tracking-wider">
+            <span className="text-lg font-black text-flyora-navy tracking-tight">
               FLYORA<span className="text-flyora-teal">GO</span>
             </span>
-            <span className="text-[7.5px] font-extrabold text-teal-300/60 tracking-widest uppercase mt-0.5">
+            <span className="text-[8px] font-extrabold text-flyora-teal-dark/70 tracking-widest uppercase mt-0.5">
               Ship Smarter
             </span>
           </div>
         </div>
 
         {/* Navigation Items Area */}
-        <div className="flex-1 overflow-y-auto min-h-0 space-y-1.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] relative z-10">
-          <nav className="flex flex-col gap-1.5">
+        <div className="flex-1 overflow-y-auto min-h-0 space-y-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] relative z-10">
+          <nav className="flex flex-col gap-1">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeItem.toLowerCase() === item.label.toLowerCase() ||
-                (activeItem === 'Traveler' && item.label === 'Trip');
+                (activeItem === 'Traveler' && item.label === 'Trip') ||
+                (activeItem === 'Trips' && item.label === 'Trip');
               return (
                 <div key={item.label} className="flex flex-col relative group">
                   <button
                     type="button"
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
+                    className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 ${
                       isActive
-                        ? 'bg-gradient-to-r from-flyora-teal to-teal-700 text-white shadow-md shadow-teal-900/30'
-                        : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        ? 'bg-teal-50/90 text-flyora-teal-dark font-extrabold border border-teal-100/90 shadow-[0_2px_10px_rgba(13,148,136,0.08)]'
+                        : 'text-slate-600 font-semibold hover:text-flyora-navy hover:bg-slate-50'
                     }`}
                     onClick={() => {
                       handleNav(item.route);
                     }}
                   >
+                    {isActive && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-flyora-teal" />
+                    )}
                     <Icon
                       size={18}
-                      strokeWidth={isActive ? 2.5 : 2}
-                      className={isActive ? 'text-white' : 'text-slate-400 group-hover:text-white transition-colors duration-200'}
+                      strokeWidth={isActive ? 2.4 : 1.9}
+                      className={isActive ? 'text-flyora-teal' : 'text-slate-400 group-hover:text-flyora-navy transition-colors duration-200'}
                     />
                     <span className="truncate">{item.label}</span>
                   </button>
 
                   {/* Sub-menu for Settings */}
                   {isActive && item.label === 'Settings' && (
-                    <div className="flex flex-col gap-1 mt-2 mb-2 pl-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                    <div className="flex flex-col gap-1 mt-1.5 mb-1.5 pl-4 animate-in fade-in slide-in-from-top-1 duration-200">
                       {[
                         { id: 'profile', label: 'My Profile', icon: UserRound },
                         { id: 'notifications', label: 'Notification Setting', icon: Bell },
@@ -131,8 +130,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                             type="button"
                             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                               isSubActive
-                                ? 'bg-white/10 text-white'
-                                : 'text-slate-500 hover:text-slate-300 hover:bg-white/5'
+                                ? 'bg-teal-50 text-flyora-teal-dark'
+                                : 'text-slate-500 hover:text-flyora-navy hover:bg-slate-50'
                             }`}
                             onClick={() => onSubItemClick && onSubItemClick(sub.id)}
                           >
@@ -149,31 +148,57 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           </nav>
         </div>
 
-        {/* ─── Bottom Actions (Logout) ─── */}
-        <div className="mt-auto pt-4 border-t border-teal-900/30 relative z-10 px-1">
-          <button
-            type="button"
-            onClick={initiateLogout}
-            className="w-full flex items-center gap-2.5 text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 font-bold text-sm transition-all px-3 py-2.5 rounded-xl active:scale-95"
+        {/* ─── Consumer Promo Card + Bottom Logout ─── */}
+        <div className="mt-auto pt-3 space-y-2.5 relative z-10">
+          <div
+            onClick={() => handleNav('/traveler/new')}
+            className="group relative rounded-2xl overflow-hidden border border-teal-100/90 bg-gradient-to-br from-[#F0FAFA] via-white to-[#E6F4F6] p-3.5 cursor-pointer hover:shadow-md transition-all duration-300"
           >
-            <LogOut size={16} strokeWidth={2.2} />
-            <span>Log Out</span>
-          </button>
+            <img
+              src="/images/hero-mob-flight.jpg"
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover opacity-20 group-hover:opacity-30 group-hover:scale-105 transition-all duration-500 pointer-events-none"
+            />
+            <div className="relative z-10">
+              <p className="text-xs font-black text-flyora-navy tracking-tight">
+                Ship · Travel · Earn
+              </p>
+              <p className="text-[11px] text-slate-600 leading-snug mt-0.5 mb-2.5">
+                Share spare luggage space on your next trip.
+              </p>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-flyora-teal-dark font-bold text-[11px] shadow-xs border border-teal-100 group-hover:bg-flyora-teal group-hover:text-white transition-colors">
+                <span>Post a Trip</span>
+                <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={initiateLogout}
+              className="w-full flex items-center gap-2.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50/80 font-bold text-xs transition-all px-3 py-2.5 rounded-xl active:scale-95"
+            >
+              <LogOut size={15} strokeWidth={2.1} />
+              <span>Log Out</span>
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* ─── Mobile Header Top Bar (MNC Frosted Navy + Official Logo) ─── */}
-      <div className="lg:hidden flex items-center justify-between h-14 px-4 bg-[#0A1628]/95 backdrop-blur-xl text-white sticky top-0 z-40 border-b border-teal-900/30 shadow-[0_4px_20px_rgba(10,22,40,0.12)]">
+      {/* ─── Mobile Header Top Bar (Crisp Light Frosted Consumer Bar) ─── */}
+      <div className="lg:hidden flex items-center justify-between h-14 px-4 bg-white/95 backdrop-blur-xl text-flyora-navy sticky top-0 z-40 border-b border-slate-200/80 shadow-[0_4px_20px_rgba(10,22,40,0.05)]">
         <div className="flex items-center gap-2.5 cursor-pointer select-none min-w-0" onClick={() => navigate('/')}>
           <img
             src="/images/flyorago-header-icon.png"
             alt="Flyorago Logo"
-            className="w-7 h-7 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(13,148,136,0.45)]"
+            className="w-7 h-7 object-contain shrink-0"
           />
-          <span className="text-[15px] font-black text-white tracking-wider shrink-0">
+          <span className="text-[15px] font-black text-flyora-navy tracking-tight shrink-0">
             FLYORA<span className="text-flyora-teal">GO</span>
           </span>
-          <span className="text-[10px] font-bold text-teal-300/90 bg-white/10 px-2 py-0.5 rounded-full truncate max-w-[110px]">
+          <span className="text-[10px] font-bold text-flyora-teal-dark bg-teal-50 border border-teal-100 px-2 py-0.5 rounded-full truncate max-w-[110px]">
             {activeItem}
           </span>
         </div>
@@ -182,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           <button
             type="button"
             onClick={() => openAI()}
-            className="w-8 h-8 rounded-xl bg-flyora-teal/20 hover:bg-flyora-teal/30 text-flyora-teal-bright flex items-center justify-center active:scale-95 transition"
+            className="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-flyora-teal flex items-center justify-center active:scale-95 transition"
             aria-label="Flyora AI"
           >
             <Sparkles size={15} />
@@ -190,7 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 text-white flex items-center justify-center active:scale-95 transition"
+            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-flyora-navy flex items-center justify-center active:scale-95 transition"
             aria-label="Open navigation menu"
           >
             <Menu size={17} />
