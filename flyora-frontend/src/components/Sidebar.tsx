@@ -33,26 +33,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
   const [isDataLoading, setIsDataLoading] = useState(false);
 
   useEffect(() => {
-    let showTimer: ReturnType<typeof setTimeout> | null = null;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    let shownAt = 0;
+
     const unsubscribe = subscribeApiLoading((loading) => {
       if (loading) {
-        if (!showTimer) {
-          showTimer = setTimeout(() => {
-            setIsDataLoading(true);
-            showTimer = null;
-          }, 90);
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
         }
+        if (!shownAt) {
+          shownAt = Date.now();
+        }
+        setIsDataLoading(true);
       } else {
-        if (showTimer) {
-          clearTimeout(showTimer);
-          showTimer = null;
+        if (!shownAt) {
+          setIsDataLoading(false);
+          return;
         }
-        setIsDataLoading(false);
+        const elapsed = Date.now() - shownAt;
+        const remaining = Math.max(0, 220 - elapsed);
+        if (remaining === 0) {
+          shownAt = 0;
+          setIsDataLoading(false);
+        } else {
+          hideTimer = setTimeout(() => {
+            shownAt = 0;
+            hideTimer = null;
+            setIsDataLoading(false);
+          }, remaining);
+        }
       }
     });
     return () => {
       unsubscribe();
-      if (showTimer) clearTimeout(showTimer);
+      if (hideTimer) clearTimeout(hideTimer);
     };
   }, []);
 
