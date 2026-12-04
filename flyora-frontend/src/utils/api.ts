@@ -23,6 +23,7 @@ export function subscribeApiLoading(cb: (loading: boolean) => void): () => void 
 function shouldTrackGlobalLoader(endpoint: string, method: string): boolean {
   if (method !== 'GET') return false;
   if (endpoint.includes('/notifications')) return false;
+  if (endpoint.includes('/locations/')) return false;
   return true;
 }
 
