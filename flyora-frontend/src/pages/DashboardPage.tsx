@@ -362,43 +362,49 @@ const DashboardPage: React.FC = () => {
         <div className="px-4 sm:px-8 xl:px-10 space-y-6 relative z-20">
 
           {/* ─── Atmospheric Google/Meta Consumer Greeting Hero Banner ─── */}
-          <div className="relative rounded-[24px] overflow-hidden bg-white border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] px-5 py-5 sm:px-8 sm:py-7">
-            {/* Soft Sunlit Aviation Horizon on Right (Airplane fully unobstructed) */}
+          <div className="relative rounded-[24px] overflow-hidden bg-white border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] px-5 py-5 sm:px-8 sm:py-7 md:min-h-[172px] flex flex-col justify-between">
+            {/* Soft Sunlit Aviation Horizon on Right (Plane positioned high so buttons sit cleanly below it) */}
             <div className="hidden md:block absolute inset-y-0 right-0 w-[62%] pointer-events-none">
               <img
                 src="/images/hero-mob-flight.jpg"
                 alt=""
                 aria-hidden="true"
-                className="w-full h-full object-cover object-[75%_35%] opacity-90"
+                className="w-full h-full object-cover object-[78%_14%] opacity-90"
               />
               <div
                 className="absolute inset-0"
                 style={{
-                  background: 'linear-gradient(to right, #FFFFFF 6%, rgba(255,255,255,0.88) 34%, rgba(255,255,255,0.08) 100%)',
+                  background: 'linear-gradient(to right, #FFFFFF 6%, rgba(255,255,255,0.88) 34%, rgba(255,255,255,0.06) 100%)',
                 }}
               />
             </div>
 
-            <div className="relative z-10 max-w-xl">
-              <p className="text-[11px] sm:text-xs font-bold text-flyora-teal-dark uppercase tracking-wider">
-                {greetingText}
-              </p>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-flyora-navy tracking-tight leading-tight mt-0.5">
-                {firstName}
-              </h1>
-              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 max-w-md leading-relaxed">
-                Manage your trips, parcel requests, and live delivery milestones in one place.
-              </p>
+            <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-5 w-full my-auto">
+              <div className="max-w-lg">
+                <p className="text-[11px] sm:text-xs font-bold text-flyora-teal-dark uppercase tracking-wider">
+                  {greetingText}
+                </p>
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-flyora-navy tracking-tight leading-tight mt-0.5">
+                  {firstName}
+                </h1>
+                <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 max-w-md leading-relaxed">
+                  Manage your trips, parcel requests, and live delivery milestones in one place.
+                </p>
+              </div>
 
-              {/* CTA Buttons positioned cleanly below copy so airplane stays visible */}
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              {/* CTA Buttons anchored bottom-right cleanly below the airplane */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 md:pt-10">
                 <button
                   type="button"
                   onClick={() => validateAction(() => navigate('/traveler/new'))}
                   className="group relative overflow-hidden inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white text-xs sm:text-sm font-bold shadow-[0_8px_22px_-6px_rgba(13,148,136,0.45)] hover:shadow-[0_12px_28px_-6px_rgba(13,148,136,0.6)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300"
                 >
-                  <Plus size={15} />
-                  <span>Post a Trip</span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-hero-sheen"
+                  />
+                  <Plus size={15} className="relative z-10" />
+                  <span className="relative z-10">Post a Trip</span>
                 </button>
                 <button
                   type="button"
