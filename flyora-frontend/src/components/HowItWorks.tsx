@@ -395,39 +395,35 @@ const HowItWorks: React.FC = () => {
               </div>
             </div>
 
-            {/* ── Right Column: Studio Branded Editorial Stage with Original Logo & Layered Motion ── */}
+            {/* ── Right Column: Pure Unobstructed Studio Visual Stage (Zero Overlays on Images) ── */}
             <div className="col-span-7">
-              <div className="relative h-[520px] xl:h-[550px] w-full rounded-[28px] overflow-hidden bg-[#EEF6F7] shadow-[0_28px_80px_-18px_rgba(10,22,40,0.16)] border border-white">
+              <div className="relative h-[500px] xl:h-[530px] w-full rounded-[28px] overflow-hidden bg-[#EEF6F7] shadow-[0_28px_80px_-18px_rgba(10,22,40,0.16)] border border-white">
 
-                {/* Scene 01 — Editorial Traveler + Live Corridor Flight Arc */}
+                {/* Scene 01 — Editorial Traveler */}
                 <div
-                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
-                    activeStep === 0
-                      ? 'opacity-100 z-10'
-                      : 'opacity-0 z-0 pointer-events-none'
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${activeStep === 0
+                    ? 'opacity-100 z-10'
+                    : 'opacity-0 z-0 pointer-events-none'
+                    }`}
                 >
                   <img
                     src="/images/hero-mob-traveler.jpg"
                     alt="Verified Flyorago international traveler at airport terminal"
                     loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 0 ? 'scale-[1.04]' : 'scale-100'
-                    }`}
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${activeStep === 0 ? 'scale-[1.04]' : 'scale-100'
+                      }`}
                   />
                 </div>
 
                 {/* Scene 02 — Original Branded 3D Parcel in Studio Escrow Orbit */}
                 <div
-                  className={`absolute inset-0 transition-opacity duration-500 ease-out flex items-center justify-center ${
-                    activeStep === 1
-                      ? 'opacity-100 z-10'
-                      : 'opacity-0 z-0 pointer-events-none'
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out flex items-center justify-center ${activeStep === 1
+                    ? 'opacity-100 z-10'
+                    : 'opacity-0 z-0 pointer-events-none'
+                    }`}
                 >
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(20,184,166,0.16),rgba(241,248,249,0.96)_62%,#E5F1F3_100%)]" />
-                  {/* Concentric Orbital Hairline Rings */}
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(20,184,166,0.16),rgba(241,248,249,0.96)_62%,#E5F1F3_100%)]" />
                   <div className="relative flex items-center justify-center">
                     <div className="w-[340px] h-[340px] rounded-full border border-dashed border-flyora-teal/30 animate-[spin_28s_linear_infinite]" />
                     <div className="absolute w-[256px] h-[256px] rounded-full border border-teal-500/20 animate-[spin_20s_linear_infinite_reverse]" />
@@ -442,69 +438,55 @@ const HowItWorks: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Scene 03 — Sunlit Air Corridor (Single Realistic Jet) */}
+                {/* Scene 03 — Sunlit Air Corridor */}
                 <div
-                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
-                    activeStep === 2
-                      ? 'opacity-100 z-10'
-                      : 'opacity-0 z-0 pointer-events-none'
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${activeStep === 2
+                    ? 'opacity-100 z-10'
+                    : 'opacity-0 z-0 pointer-events-none'
+                    }`}
                 >
                   <img
                     src="/images/hero-mob-flight.jpg"
                     alt="International flight cruising above sunlit clouds"
                     loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 2 ? 'scale-[1.04]' : 'scale-100'
-                    }`}
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${activeStep === 2 ? 'scale-[1.04]' : 'scale-100'
+                      }`}
                   />
                 </div>
 
                 {/* Scene 04 — Authentic Airport Handover with Branded Flyorago Parcel Label */}
                 <div
-                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
-                    activeStep === 3
-                      ? 'opacity-100 z-10'
-                      : 'opacity-0 z-0 pointer-events-none'
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${activeStep === 3
+                    ? 'opacity-100 z-10'
+                    : 'opacity-0 z-0 pointer-events-none'
+                    }`}
                 >
                   <img
                     src="/images/how-it-works-handover-branded.jpg"
                     alt="Traveler and recipient completing verified Flyorago parcel handover"
                     loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 3 ? 'scale-[1.04]' : 'scale-100'
-                    }`}
-                  />
-                </div>
-
-                {/* Top-Left Official Branded Solid White Pill (Exact Original Logo) */}
-                <div className="absolute top-5 left-5 z-20 inline-flex items-center bg-white px-4 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.10)] border border-slate-100">
-                  <img
-                    src="/images/flyorago_admin_logo_cropped.png"
-                    alt="Flyorago"
-                    className="h-5 w-auto object-contain"
-                  />
-                </div>
-
-                {/* Bottom-Right Minimal Step Dots Pill (Clean, Zero Extra Text) */}
-                <div className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.12)] border border-white">
-                  {STEPS.map((st, i) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => handleStepSelect(i)}
-                      aria-label={`Jump to step ${st.number}`}
-                      className={`h-2 rounded-full transition-all duration-300 ${
-                        activeStep === i
-                          ? 'w-7 bg-flyora-teal'
-                          : 'w-2 bg-slate-300 hover:bg-slate-400'
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${activeStep === 3 ? 'scale-[1.04]' : 'scale-100'
                       }`}
-                    />
-                  ))}
+                  />
                 </div>
+              </div>
+
+              {/* Clean External Step Indicators (Below Image, Zero Overlay Clutter) */}
+              <div className="mt-4 flex items-center justify-center gap-2">
+                {STEPS.map((st, i) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleStepSelect(i)}
+                    aria-label={`Jump to step ${st.number}`}
+                    className={`h-2 rounded-full transition-all duration-300 ${activeStep === i
+                      ? 'w-8 bg-flyora-teal'
+                      : 'w-2.5 bg-slate-300 hover:bg-slate-400'
+                      }`}
+                  />
+                ))}
               </div>
             </div>
 
