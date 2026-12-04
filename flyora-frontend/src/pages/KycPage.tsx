@@ -325,10 +325,17 @@ const KycPage: React.FC = () => {
               <Shield size={14} className="text-flyora-teal" />
               <span>Secure 256-bit Encryption</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs font-black text-amber-700 bg-amber-50 border border-amber-200/80 px-3 py-1.5 rounded-full shadow-xs">
-              <Shield size={13} className="text-amber-600" />
-              <span>Mandatory KYC</span>
-            </div>
+            {kycStatus === 'APPROVED' ? (
+              <div className="flex items-center gap-1.5 text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-3 py-1.5 rounded-full shadow-xs">
+                <CheckCircle size={13} className="text-emerald-600" />
+                <span>KYC Verified</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs font-black text-amber-700 bg-amber-50 border border-amber-200/80 px-3 py-1.5 rounded-full shadow-xs">
+                <Shield size={13} className="text-amber-600" />
+                <span>Mandatory KYC</span>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -729,21 +736,113 @@ const KycPage: React.FC = () => {
             )}
 
             {kycStatus === 'APPROVED' && (
-              <>
-                <div className="w-20 h-20 bg-emerald-50 border border-emerald-100 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
-                  <CheckCircle size={40} />
+              <div className="relative">
+                <style>{`
+                  @keyframes kycTickDraw {
+                    0% { stroke-dashoffset: 48; }
+                    100% { stroke-dashoffset: 0; }
+                  }
+                  @keyframes kycBadgePop {
+                    0% { transform: scale(0.72); opacity: 0; }
+                    60% { transform: scale(1.06); opacity: 1; }
+                    100% { transform: scale(1); opacity: 1; }
+                  }
+                  .animate-kyc-pop {
+                    animation: kycBadgePop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+                  }
+                  .animate-kyc-tick {
+                    stroke-dasharray: 48;
+                    stroke-dashoffset: 48;
+                    animation: kycTickDraw 0.6s 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+                  }
+                `}</style>
+
+                {/* Animated Orbital Right-Tick Seal */}
+                <div className="relative w-28 h-28 mx-auto mb-6 flex items-center justify-center">
+                  <span className="absolute inset-2 rounded-full bg-emerald-400/20 animate-ping" />
+                  <svg width="112" height="112" className="absolute inset-0 animate-[spin_18s_linear_infinite] pointer-events-none">
+                    <circle
+                      cx="56"
+                      cy="56"
+                      r="50"
+                      fill="none"
+                      stroke="rgba(16,185,129,0.32)"
+                      strokeWidth="1.5"
+                      strokeDasharray="6 7"
+                    />
+                  </svg>
+                  <div className="animate-kyc-pop relative z-10 w-20 h-20 rounded-full bg-gradient-to-br from-[#0F766E] via-[#0D9488] to-[#10B981] flex items-center justify-center shadow-[0_14px_34px_-6px_rgba(16,185,129,0.55)] ring-4 ring-emerald-50">
+                    <svg width="38" height="38" viewBox="0 0 36 36" fill="none">
+                      <path
+                        d="M9 18.5L15.2 24.5L27.5 11.5"
+                        stroke="#FFFFFF"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="animate-kyc-tick"
+                      />
+                    </svg>
+                  </div>
                 </div>
-                <span className="text-xs font-extrabold tracking-widest text-emerald-600 bg-emerald-50 px-3.5 py-1 rounded-full uppercase border border-emerald-200/60 inline-block mb-3">
-                  KYC Verified
+
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-emerald-700 bg-emerald-50 px-3.5 py-1 rounded-full uppercase border border-emerald-200/80 mb-3">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Identity Verified
                 </span>
-                <h2 className="text-2xl font-bold text-flyora-navy mb-3">Identity Verified!</h2>
-                <p className="text-gray-500 text-sm leading-relaxed mb-8">
-                  Congratulations, <span className="font-bold text-flyora-navy">{userName}</span>. Both your National ID and Passport have been approved. You have full access to create trips and package requests.
+
+                <h2 className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight mb-2">
+                  You’re Verified, {userName.split(' ')[0]}!
+                </h2>
+                <p className="text-slate-500 text-xs sm:text-sm font-medium max-w-md mx-auto mb-7">
+                  Full traveler and sender privileges are active on your account.
                 </p>
-                <Button variant="teal" className="px-8 py-3" onClick={() => navigate('/dashboard')}>
-                  Go to Dashboard &rarr;
-                </Button>
-              </>
+
+                {/* 3 Verified Credential Cards */}
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mb-8 text-left">
+                  {[
+                    { label: 'National ID', status: 'Approved' },
+                    { label: 'Passport', status: 'Approved' },
+                    { label: 'Privileges', status: 'Full Access' },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-2xl bg-slate-50/90 border border-slate-200/75 p-3 sm:p-3.5 hover:border-emerald-200 hover:bg-emerald-50/30 transition-colors"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          {item.label}
+                        </span>
+                        <CheckCircle size={13} className="text-emerald-500 shrink-0" />
+                      </div>
+                      <p className="text-xs sm:text-sm font-black text-flyora-navy truncate">
+                        {item.status}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/dashboard')}
+                    className="group relative overflow-hidden w-full sm:w-auto px-7 py-3 rounded-xl bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white text-sm font-bold shadow-[0_10px_24px_-6px_rgba(13,148,136,0.5)] hover:shadow-[0_14px_30px_-6px_rgba(13,148,136,0.65)] hover:-translate-y-0.5 active:scale-[0.98] transition-all"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-hero-sheen"
+                    />
+                    <span className="relative z-10">Go to Dashboard →</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/trust')}
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white border border-slate-200 hover:border-flyora-teal/50 text-flyora-navy hover:text-flyora-teal-dark text-sm font-bold hover:-translate-y-0.5 active:scale-[0.98] transition-all"
+                  >
+                    View Trust Score
+                  </button>
+                </div>
+              </div>
             )}
 
             {kycStatus === 'REJECTED' && (
