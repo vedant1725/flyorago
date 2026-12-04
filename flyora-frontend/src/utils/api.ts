@@ -4,6 +4,28 @@ const inflightRequests = new Map<string, Promise<any>>();
 const apiCache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_TTL_MS = 3000; // 3 seconds cache for GET requests
 
+let activeRequestCount = 0;
+const loadingListeners = new Set<(loading: boolean) => void>();
+
+function notifyLoadingListeners() {
+  const isLoading = activeRequestCount > 0;
+  loadingListeners.forEach((cb) => cb(isLoading));
+}
+
+export function subscribeApiLoading(cb: (loading: boolean) => void): () => void {
+  loadingListeners.add(cb);
+  cb(activeRequestCount > 0);
+  return () => {
+    loadingListeners.delete(cb);
+  };
+}
+
+function shouldTrackGlobalLoader(endpoint: string, method: string): boolean {
+  if (method !== 'GET') return false;
+  if (endpoint.includes('/notifications')) return false;
+  return true;
+}
+
 export async function apiFetch(endpoint: string, options: RequestInit = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const token = localStorage.getItem('flyora_access_token');
@@ -23,6 +45,12 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
     if (inflightRequests.has(cacheKey)) {
       return inflightRequests.get(cacheKey);
     }
+  }
+
+  const trackLoader = shouldTrackGlobalLoader(endpoint, method);
+  if (trackLoader) {
+    activeRequestCount += 1;
+    notifyLoadingListeners();
   }
 
   const fetchPromise = (async () => {
@@ -78,6 +106,10 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
       return resData;
     } finally {
       inflightRequests.delete(cacheKey);
+      if (trackLoader) {
+        activeRequestCount = Math.max(0, activeRequestCount - 1);
+        notifyLoadingListeners();
+      }
     }
   })();
 

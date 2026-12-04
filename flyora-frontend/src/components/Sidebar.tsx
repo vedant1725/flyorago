@@ -5,7 +5,9 @@ import {
   LogOut, UserRound, Bell, Headphones, Menu, X
 } from 'lucide-react';
 import { HeaderProfileDropdown } from './ui/HeaderProfileDropdown';
+import { DashboardLoader } from './ui/DashboardLoader';
 import { useFlyoraAI } from '../context/FlyoraAIContext';
+import { subscribeApiLoading } from '../utils/api';
 
 interface SidebarProps {
   activeItem: string;
@@ -28,6 +30,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
   const { openAI } = useFlyoraAI();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isDataLoading, setIsDataLoading] = useState(false);
+
+  useEffect(() => {
+    let showTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeApiLoading((loading) => {
+      if (loading) {
+        if (!showTimer) {
+          showTimer = setTimeout(() => {
+            setIsDataLoading(true);
+            showTimer = null;
+          }, 90);
+        }
+      } else {
+        if (showTimer) {
+          clearTimeout(showTimer);
+          showTimer = null;
+        }
+        setIsDataLoading(false);
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (showTimer) clearTimeout(showTimer);
+    };
+  }, []);
 
   useEffect(() => {
     if (drawerOpen || showLogoutModal) {
@@ -56,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
 
   return (
     <>
+      <DashboardLoader active={isDataLoading} />
       {/* ─── Desktop Sidebar (Light Google / Meta Consumer Dashboard Aesthetic) ─── */}
       <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[240px] bg-white border-r border-slate-200/80 flex-col pt-6 pb-5 px-3.5 z-40 select-none overflow-hidden shadow-[4px_0_24px_rgba(10,22,40,0.025)]">
 
@@ -93,11 +121,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                 <div key={item.label} className="flex flex-col relative group">
                   <button
                     type="button"
-                    className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 ${
-                      isActive
+                    className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-200 ${isActive
                         ? 'bg-teal-50/90 text-flyora-teal-dark font-extrabold border border-teal-100/90 shadow-[0_2px_10px_rgba(13,148,136,0.08)]'
                         : 'text-slate-600 font-semibold hover:text-flyora-navy hover:bg-slate-50'
-                    }`}
+                      }`}
                     onClick={() => {
                       handleNav(item.route);
                     }}
@@ -128,11 +155,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                           <button
                             key={sub.id}
                             type="button"
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                              isSubActive
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${isSubActive
                                 ? 'bg-teal-50 text-flyora-teal-dark'
                                 : 'text-slate-500 hover:text-flyora-navy hover:bg-slate-50'
-                            }`}
+                              }`}
                             onClick={() => onSubItemClick && onSubItemClick(sub.id)}
                           >
                             <SubIcon size={14} className="shrink-0" />
@@ -220,14 +246,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                 key={`mob-dock-${item.label}`}
                 type="button"
                 onClick={() => handleNav(item.route)}
-                className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all active:scale-95 ${
-                  isActive ? 'text-flyora-teal' : 'text-slate-400 hover:text-slate-600'
-                }`}
+                className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all active:scale-95 ${isActive ? 'text-flyora-teal' : 'text-slate-400 hover:text-slate-600'
+                  }`}
               >
                 <div
-                  className={`px-3 py-1 rounded-full transition-colors ${
-                    isActive ? 'bg-teal-50 text-flyora-teal' : 'bg-transparent'
-                  }`}
+                  className={`px-3 py-1 rounded-full transition-colors ${isActive ? 'bg-teal-50 text-flyora-teal' : 'bg-transparent'
+                    }`}
                 >
                   <Icon size={18} strokeWidth={isActive ? 2.4 : 1.9} />
                 </div>
@@ -277,9 +301,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                   <div key={item.label} className="flex flex-col">
                     <button
                       type="button"
-                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                        isActive ? 'bg-gradient-to-r from-flyora-teal to-teal-700 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-white/5'
-                      }`}
+                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${isActive ? 'bg-gradient-to-r from-flyora-teal to-teal-700 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
                       onClick={() => {
                         setDrawerOpen(false);
                         handleNav(item.route);
@@ -303,9 +326,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                             <button
                               key={`mob-sub-${sub.id}`}
                               type="button"
-                              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                                isSubActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'
-                              }`}
+                              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${isSubActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'
+                                }`}
                               onClick={() => {
                                 onSubItemClick(sub.id);
                                 setDrawerOpen(false);
