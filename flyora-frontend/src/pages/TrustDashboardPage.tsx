@@ -106,6 +106,23 @@ const TrustDashboardPage: React.FC = () => {
   const score = Number(currentProfile.score || 0);
   const scorePercentage = Math.min(100, Math.max(0, (score / 1000) * 100));
 
+  // Smooth count-up animation for the hero score
+  const [displayScore, setDisplayScore] = useState(score);
+  useEffect(() => {
+    let rafId = 0;
+    const startVal = 0;
+    const duration = 850;
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayScore(Math.round(startVal + (score - startVal) * eased));
+      if (t < 1) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [score]);
+
   const tierInfo = useMemo(() => {
     if (score >= 900) {
       return {
@@ -234,18 +251,36 @@ const TrustDashboardPage: React.FC = () => {
             </button>
           </div>
 
-          {/* ─── Hero Score Card ─── */}
-          <div className="bg-white rounded-[24px] border border-slate-200/80 shadow-[0_6px_28px_-10px_rgba(10,22,40,0.06)] p-5 sm:p-7 xl:p-8 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-72 h-72 bg-flyora-teal/10 rounded-full blur-[70px] -translate-y-1/2 translate-x-1/3 pointer-events-none" />
+          {/* ─── Hero Score Card (Google / Meta Animated Intelligence Stage) ─── */}
+          <div className="bg-white rounded-[26px] border border-slate-200/80 shadow-[0_12px_40px_-14px_rgba(10,22,40,0.08)] p-5 sm:p-7 xl:p-8 relative overflow-hidden">
+            {/* Subtle Ambient Mesh */}
+            <div className="absolute -top-24 -right-24 w-80 h-80 bg-flyora-teal/12 rounded-full blur-[80px] pointer-events-none" />
+            <div className="absolute -bottom-24 left-10 w-64 h-64 bg-sky-400/10 rounded-full blur-[70px] pointer-events-none" />
 
-            <div className="relative z-10 flex flex-col lg:flex-row items-center gap-6 lg:gap-10">
-              {/* Animated Radial Gauge */}
-              <div className="relative flex-shrink-0 flex items-center justify-center">
-                <svg width="184" height="184" className="transform -rotate-90">
+            <div className="relative z-10 flex flex-col lg:flex-row items-center gap-7 lg:gap-10">
+              {/* Multi-Ring Animated Radial Gauge */}
+              <div className="relative flex-shrink-0 flex items-center justify-center w-[204px] h-[204px]">
+                <div className="absolute inset-5 rounded-full bg-flyora-teal/10 blur-xl animate-pulse pointer-events-none" />
+                {/* Outer Rotating Telemetry Ring */}
+                <svg width="204" height="204" className="absolute inset-0 animate-[spin_22s_linear_infinite] pointer-events-none">
+                  <circle
+                    cx="102"
+                    cy="102"
+                    r="94"
+                    fill="none"
+                    stroke="rgba(13,148,136,0.22)"
+                    strokeWidth="1.5"
+                    strokeDasharray="6 8"
+                  />
+                </svg>
+
+                {/* Main Score Arc */}
+                <svg width="184" height="184" className="transform -rotate-90 relative z-10">
                   <defs>
                     <linearGradient id="flyoraGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                       <stop offset="0%" stopColor="#0F766E" />
-                      <stop offset="100%" stopColor="#14B8A6" />
+                      <stop offset="55%" stopColor="#0D9488" />
+                      <stop offset="100%" stopColor="#2DD4BF" />
                     </linearGradient>
                   </defs>
                   <circle cx="92" cy="92" r={radius} className="stroke-slate-100" strokeWidth="12" fill="none" />
@@ -259,96 +294,116 @@ const TrustDashboardPage: React.FC = () => {
                     strokeLinecap="round"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeOffset}
-                    style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                    style={{
+                      transition: 'stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1)',
+                      filter: 'drop-shadow(0 4px 10px rgba(13,148,136,0.28))',
+                    }}
                   />
                 </svg>
 
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-4xl font-black text-flyora-navy tracking-tight leading-none">
-                    {score}
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center z-20">
+                  <span className="text-[42px] font-black text-flyora-navy tracking-tight leading-none tabular-nums">
+                    {displayScore}
                   </span>
                   <span className="text-[11px] font-bold text-slate-400 mt-1 tracking-widest">
                     / 1000
                   </span>
-                  <span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/70 text-flyora-teal text-[10px] font-black uppercase">
-                    <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal animate-pulse" />
-                    Live
+                  <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-flyora-teal text-[10px] font-black uppercase shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal animate-ping" />
+                    AI Live
                   </span>
                 </div>
               </div>
 
-              {/* Score Summary & Tier Bar */}
-              <div className="flex-1 w-full space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border inline-flex items-center gap-1.5 ${tierInfo.badgeBg}`}>
+              {/* Right Intelligence & Milestone Stage */}
+              <div className="flex-1 w-full space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className={`px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider border inline-flex items-center gap-1.5 shadow-2xs ${tierInfo.badgeBg}`}>
                       <Award size={14} />
                       {tierInfo.name}
                     </span>
-                    <h2 className="text-lg sm:text-xl font-black text-flyora-navy tracking-tight">
+                    <h2 className="text-xl sm:text-2xl font-black text-flyora-navy tracking-tight">
                       {tierInfo.headline}
                     </h2>
                   </div>
 
                   {tierInfo.ptsNeeded > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-flyora-teal-dark bg-teal-50 px-3 py-1 rounded-full border border-teal-100">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-flyora-teal-dark bg-teal-50 px-3.5 py-1.5 rounded-full border border-teal-100">
                       <Zap size={13} />
                       {tierInfo.ptsNeeded} pts to {tierInfo.nextTier}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
-                      <Star size={13} />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 bg-gradient-to-r from-amber-50 to-yellow-50 px-3.5 py-1.5 rounded-full border border-amber-200/80 shadow-2xs">
+                      <Star size={13} className="fill-amber-500 text-amber-500" />
                       Top Tier Unlocked
                     </span>
                   )}
                 </div>
 
-                {/* Progress Bar */}
-                <div className="space-y-1.5">
-                  <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden p-0.5">
+                {/* Milestone Progress Bar with Floating Score Marker & Shimmer */}
+                <div className="space-y-2.5 pt-1">
+                  <div className="relative h-3 w-full bg-slate-100 rounded-full overflow-hidden p-0.5">
                     <div
-                      className="h-full bg-gradient-to-r from-[#0F766E] to-[#14B8A6] rounded-full transition-all duration-1000"
+                      className="relative h-full bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#2DD4BF] rounded-full transition-all duration-1000 overflow-hidden"
                       style={{ width: `${Math.min(100, Math.max(6, scorePercentage))}%` }}
-                    />
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-hero-sheen"
+                      />
+                    </div>
                   </div>
-                  <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    <span>Standard 0</span>
-                    <span>Silver 500</span>
-                    <span>Gold 750</span>
-                    <span>Elite 900+</span>
+                  <div className="grid grid-cols-4 text-[10px] font-bold uppercase tracking-wider">
+                    <span className={score >= 0 ? 'text-flyora-teal-dark' : 'text-slate-400'}>Standard · 0</span>
+                    <span className={`text-center ${score >= 500 ? 'text-flyora-teal-dark' : 'text-slate-400'}`}>Silver · 500</span>
+                    <span className={`text-center ${score >= 750 ? 'text-flyora-teal-dark' : 'text-slate-400'}`}>Gold · 750</span>
+                    <span className={`text-right ${score >= 900 ? 'text-flyora-teal-dark font-black' : 'text-slate-400'}`}>Elite · 900+</span>
                   </div>
                 </div>
 
-                {/* 3 Compact Chips */}
-                <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-1">
-                  <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                      <TrendingUp size={15} />
+                {/* 4 Live Signal Cards (Clean Google/Meta Telemetry Grid) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                  <div className="group bg-slate-50/90 hover:bg-white border border-slate-200/75 hover:border-teal-200 rounded-2xl px-3.5 py-3 flex items-center gap-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <TrendingUp size={16} />
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] font-bold text-slate-400 uppercase truncate">Events</p>
-                      <p className="text-xs sm:text-sm font-black text-flyora-navy truncate">+{positiveEventsCount}</p>
+                      <p className="text-sm font-black text-flyora-navy truncate">+{positiveEventsCount}</p>
                     </div>
                   </div>
 
-                  <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0">
-                      <Activity size={15} />
+                  <div className="group bg-slate-50/90 hover:bg-white border border-slate-200/75 hover:border-teal-200 rounded-2xl px-3.5 py-3 flex items-center gap-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <Activity size={16} />
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] font-bold text-slate-400 uppercase truncate">AI Confidence</p>
-                      <p className="text-xs sm:text-sm font-black text-flyora-navy truncate">{currentProfile.ai_confidence_score}%</p>
+                      <p className="text-sm font-black text-flyora-navy truncate">{currentProfile.ai_confidence_score}%</p>
                     </div>
                   </div>
 
-                  <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                      <ShieldCheck size={15} />
+                  <div className="group bg-slate-50/90 hover:bg-white border border-slate-200/75 hover:border-teal-200 rounded-2xl px-3.5 py-3 flex items-center gap-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <ShieldCheck size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase truncate">Status</p>
-                      <p className="text-xs sm:text-sm font-black text-emerald-600 truncate">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase truncate">Security</p>
+                      <p className="text-sm font-black text-emerald-600 truncate">
                         {currentProfile.status === 'ACTIVE' ? 'Optimal' : currentProfile.status}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="group bg-slate-50/90 hover:bg-white border border-slate-200/75 hover:border-teal-200 rounded-2xl px-3.5 py-3 flex items-center gap-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <Zap size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase truncate">Payouts</p>
+                      <p className="text-sm font-black text-flyora-navy truncate">
+                        {score >= 900 ? 'Instant' : 'Standard'}
                       </p>
                     </div>
                   </div>
