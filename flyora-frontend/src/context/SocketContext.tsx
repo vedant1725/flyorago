@@ -64,7 +64,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.location.hostname.startsWith('192.168.') ||
       window.location.hostname.startsWith('10.') ||
       window.location.hostname.startsWith('172.');
-    const wsHost = isLocalNetwork ? `${window.location.hostname}:8000` : 'api.flyorago.me';
+    const wsHost = isLocalNetwork
+      ? (import.meta.env.DEV
+          ? window.location.host
+          : `${window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname}:8000`)
+      : 'api.flyorago.me';
     const wsUrl = `${protocol}//${wsHost}/ws/notifications/${activeUserId}/`;
 
     let reconnectTimer: any = null;
