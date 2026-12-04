@@ -409,119 +409,124 @@ const HowItWorks: React.FC = () => {
 
             {/* ── Right Column: Studio Branded Editorial Stage with Original Logo & Layered Motion ── */}
             <div className="col-span-7">
-              <div className="relative h-[520px] xl:h-[550px] w-full rounded-[28px] overflow-hidden bg-gradient-to-br from-[#EEF6F7] via-[#F6FAFB] to-[#E4F2F1] shadow-[0_28px_80px_-18px_rgba(10,22,40,0.16)] border border-white/80">
+              <div className="relative h-[520px] xl:h-[550px] w-full rounded-[28px] overflow-hidden bg-[#EEF6F7] shadow-[0_28px_80px_-18px_rgba(10,22,40,0.16)] border border-white">
 
                 {/* Scene 01 — Editorial Traveler + Live Corridor Flight Arc */}
                 <div
-                  className={`absolute inset-0 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
                     activeStep === 0
-                      ? 'opacity-100 scale-100 z-10'
-                      : 'opacity-0 scale-[1.03] z-0 pointer-events-none'
+                      ? 'opacity-100 z-10'
+                      : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
                   <img
                     src="/images/hero-mob-traveler.jpg"
                     alt="Verified Flyorago international traveler at airport terminal"
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 0 ? 'scale-105' : 'scale-100'
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
+                      activeStep === 0 ? 'scale-[1.04]' : 'scale-100'
                     }`}
                   />
                   {/* Subtle Animated Route Telemetry Curve Over Airport Glass */}
                   <svg
-                    className="absolute inset-x-0 top-12 w-full h-40 pointer-events-none opacity-80"
+                    className="absolute inset-x-0 top-14 w-full h-36 pointer-events-none opacity-85"
                     viewBox="0 0 680 140"
                     fill="none"
                     aria-hidden="true"
                   >
                     <path
-                      d="M 70 110 Q 340 12 610 78"
-                      stroke="#14B8A6"
+                      d="M 80 106 Q 340 16 600 76"
+                      stroke="#0D9488"
                       strokeWidth="2.2"
                       strokeDasharray="6 6"
                       className="route-path"
                     />
-                    <circle cx="70" cy="110" r="5" fill="#0D9488" />
-                    <circle cx="610" cy="78" r="5" fill="#14B8A6" />
+                    <circle cx="80" cy="106" r="5" fill="#0D9488" />
+                    <circle cx="600" cy="76" r="5" fill="#14B8A6" />
                   </svg>
                 </div>
 
                 {/* Scene 02 — Original Branded 3D Parcel in Studio Escrow Orbit */}
                 <div
-                  className={`absolute inset-0 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center ${
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out flex items-center justify-center ${
                     activeStep === 1
-                      ? 'opacity-100 scale-100 z-10'
-                      : 'opacity-0 scale-[0.97] z-0 pointer-events-none'
+                      ? 'opacity-100 z-10'
+                      : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(20,184,166,0.16),rgba(241,248,249,0.92)_62%,#E5F1F3_100%)]" />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(20,184,166,0.16),rgba(241,248,249,0.96)_62%,#E5F1F3_100%)]" />
                   {/* Concentric Orbital Hairline Rings */}
-                  <div className="relative flex items-center justify-center -mt-8">
-                    <div className="w-[330px] h-[330px] rounded-full border border-dashed border-flyora-teal/30 animate-[spin_28s_linear_infinite]" />
-                    <div className="absolute w-[250px] h-[250px] rounded-full border border-teal-500/20 animate-[spin_20s_linear_infinite_reverse]" />
-                    <div className="absolute w-48 h-48 rounded-full bg-flyora-teal/15 blur-2xl animate-pulse" />
+                  <div className="relative flex items-center justify-center -mt-10">
+                    <div className="w-[320px] h-[320px] rounded-full border border-dashed border-flyora-teal/30 animate-[spin_28s_linear_infinite]" />
+                    <div className="absolute w-[240px] h-[240px] rounded-full border border-teal-500/20 animate-[spin_20s_linear_infinite_reverse]" />
+                    <div className="absolute w-44 h-44 rounded-full bg-flyora-teal/15 blur-2xl animate-pulse" />
                     <img
                       src="/images/flyorago-parcel-3d.png"
                       alt="Flyorago escrow-protected branded parcel"
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
-                      className="relative w-56 h-56 object-contain drop-shadow-[0_26px_38px_rgba(10,22,40,0.22)] animate-float-slow"
+                      className="relative w-52 h-52 object-contain drop-shadow-[0_24px_34px_rgba(10,22,40,0.20)] animate-float-slow"
                     />
                   </div>
                 </div>
 
-                {/* Scene 03 — Sunlit Air Corridor with Branded 3D Aircraft */}
+                {/* Scene 03 — Sunlit Air Corridor (Single Realistic Jet + Animated Flight Arc) */}
                 <div
-                  className={`absolute inset-0 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
                     activeStep === 2
-                      ? 'opacity-100 scale-100 z-10'
-                      : 'opacity-0 scale-[1.03] z-0 pointer-events-none'
+                      ? 'opacity-100 z-10'
+                      : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
                   <img
                     src="/images/hero-mob-flight.jpg"
                     alt="International flight cruising above sunlit clouds"
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 2 ? 'scale-105' : 'scale-100'
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
+                      activeStep === 2 ? 'scale-[1.04]' : 'scale-100'
                     }`}
                   />
-                  {/* Floating Gliding Branded 3D Jet Accent */}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none -mt-12">
-                    <img
-                      src="/images/flyorago-plane-3d.png"
-                      alt=""
-                      aria-hidden="true"
-                      loading="lazy"
-                      decoding="async"
-                      className="w-[380px] h-auto object-contain drop-shadow-[0_24px_34px_rgba(10,22,40,0.28)] animate-stage-plane"
+                  {/* Clean Animated Sky Corridor Trail Behind Aircraft */}
+                  <svg
+                    className="absolute inset-0 w-full h-full pointer-events-none opacity-75"
+                    viewBox="0 0 680 540"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M 590 250 Q 410 315 95 365"
+                      stroke="#14B8A6"
+                      strokeWidth="2.2"
+                      strokeDasharray="7 7"
+                      className="route-path"
                     />
-                  </div>
+                    <circle cx="95" cy="365" r="4.5" fill="#0D9488" />
+                  </svg>
                 </div>
 
                 {/* Scene 04 — Authentic Airport Handover with Branded Flyorago Parcel Label */}
                 <div
-                  className={`absolute inset-0 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`absolute inset-0 transition-opacity duration-500 ease-out ${
                     activeStep === 3
-                      ? 'opacity-100 scale-100 z-10'
-                      : 'opacity-0 scale-[1.03] z-0 pointer-events-none'
+                      ? 'opacity-100 z-10'
+                      : 'opacity-0 z-0 pointer-events-none'
                   }`}
                 >
                   <img
                     src="/images/how-it-works-handover-branded.jpg"
                     alt="Traveler and recipient completing verified Flyorago parcel handover"
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
-                    className={`w-full h-full object-cover object-center transition-transform duration-[6000ms] ease-out ${
-                      activeStep === 3 ? 'scale-105' : 'scale-100'
+                    className={`w-full h-full object-cover object-center will-change-transform transition-transform duration-[6000ms] ease-out ${
+                      activeStep === 3 ? 'scale-[1.04]' : 'scale-100'
                     }`}
                   />
                 </div>
 
                 {/* Top-Left Official Branded Glass Pill (Exact Original Logo) */}
-                <div className="absolute top-5 left-5 z-20 inline-flex items-center gap-2.5 bg-white/90 backdrop-blur-md px-3.5 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.10)] border border-white">
+                <div className="absolute top-5 left-5 z-20 inline-flex items-center gap-2.5 bg-white/92 backdrop-blur-md px-3.5 py-2 rounded-full shadow-[0_8px_24px_rgba(10,22,40,0.08)] border border-white">
                   <img
                     src="/images/flyorago_admin_logo_cropped.png"
                     alt="Flyorago"
@@ -529,38 +534,38 @@ const HowItWorks: React.FC = () => {
                   />
                 </div>
 
-                {/* Top-Right Subtle Phase Pill */}
-                <div className="absolute top-5 right-5 z-20 inline-flex items-center gap-2 bg-[#0A1628]/75 backdrop-blur-md text-white px-3.5 py-1.5 rounded-full border border-white/15">
-                  <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal-bright animate-pulse" />
-                  <span className="text-[11px] font-bold tracking-wider uppercase">
+                {/* Top-Right Clean Frosted Phase Pill */}
+                <div className="absolute top-5 right-5 z-20 inline-flex items-center gap-2 bg-white/92 backdrop-blur-md text-flyora-navy px-3.5 py-1.5 rounded-full border border-white shadow-[0_8px_24px_rgba(10,22,40,0.08)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal animate-pulse" />
+                  <span className="text-[11px] font-extrabold tracking-wider uppercase text-flyora-navy">
                     Step {current.number} · {current.badge}
                   </span>
                 </div>
 
-                {/* Bottom Architectural Scrim + Clean Editorial Caption & Step Switcher */}
-                <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#0A1628]/90 via-[#0A1628]/45 to-transparent pt-20 pb-6 px-7">
-                  <div className="flex items-end justify-between gap-6">
+                {/* Bottom Luminous Frosted Glass Bar (Clean Apple / Stripe Style, Zero Dark Scrim Sludge) */}
+                <div className="absolute inset-x-5 bottom-5 z-20 rounded-2xl bg-white/88 backdrop-blur-xl border border-white/95 shadow-[0_14px_38px_rgba(10,22,40,0.12)] px-6 py-4">
+                  <div className="flex items-center justify-between gap-6">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-widest text-teal-300 mb-1">
+                      <p className="text-[11px] font-extrabold uppercase tracking-widest text-flyora-teal mb-0.5">
                         {current.subtitle}
                       </p>
-                      <h4 className="text-xl xl:text-2xl font-black text-white tracking-tight">
+                      <h4 className="text-lg xl:text-xl font-black text-flyora-navy tracking-tight">
                         {current.title}
                       </h4>
                     </div>
 
                     {/* Interactive Stage Dots / Step Selector */}
-                    <div className="flex items-center gap-2 pb-1">
+                    <div className="flex items-center gap-2">
                       {STEPS.map((st, i) => (
                         <button
                           key={st.id}
                           type="button"
                           onClick={() => handleStepSelect(i)}
                           aria-label={`Jump to step ${st.number}`}
-                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                          className={`h-2 rounded-full transition-all duration-300 ${
                             activeStep === i
-                              ? 'w-8 bg-flyora-teal-bright'
-                              : 'w-2.5 bg-white/40 hover:bg-white/70'
+                              ? 'w-8 bg-flyora-teal'
+                              : 'w-2.5 bg-slate-300 hover:bg-slate-400'
                           }`}
                         />
                       ))}
