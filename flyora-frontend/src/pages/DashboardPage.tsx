@@ -351,8 +351,64 @@ const DashboardPage: React.FC = () => {
             )}
           </div>
 
-          {/* Right Header: Notification + Profile */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          {/* Right Header: Icon-only Quick Actions + Notification + Profile */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Quick Action 1: Post a Trip (Icon-only with advanced orbital glow + tooltip) */}
+            <div className="relative group/action">
+              <button
+                type="button"
+                aria-label="Post a Trip"
+                onClick={() => validateAction(() => navigate('/traveler/new'))}
+                className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(13,148,136,0.45)] hover:shadow-[0_10px_24px_-4px_rgba(13,148,136,0.65)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/30 to-transparent -translate-x-full group-hover/action:translate-x-full transition-transform duration-700 ease-out"
+                />
+                <Plane
+                  size={17}
+                  strokeWidth={2.2}
+                  className="-rotate-45 relative z-10 transition-transform duration-300 group-hover/action:translate-x-0.5 group-hover/action:-translate-y-0.5 group-hover/action:scale-110"
+                />
+                <span className="absolute top-1.5 right-1.5 w-3.5 h-3.5 rounded-full bg-white text-[#0F766E] flex items-center justify-center shadow-xs z-10 transition-transform duration-300 group-hover/action:rotate-90">
+                  <Plus size={9} strokeWidth={3} />
+                </span>
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-[calc(100%+8px)] whitespace-nowrap rounded-lg bg-flyora-navy px-2.5 py-1 text-[11px] font-bold text-white shadow-lg opacity-0 -translate-y-1 group-hover/action:opacity-100 group-hover/action:translate-y-0 transition-all duration-200 z-50"
+              >
+                Post a Trip
+              </span>
+            </div>
+
+            {/* Quick Action 2: Send Package (Icon-only with spring micro-motion + tooltip) */}
+            <div className="relative group/send">
+              <button
+                type="button"
+                aria-label="Send Package"
+                onClick={() => validateAction(() => navigate('/sender/new'))}
+                className="relative w-10 h-10 rounded-xl bg-white border border-slate-200/90 text-flyora-navy hover:border-flyora-teal/60 hover:text-flyora-teal flex items-center justify-center shadow-[0_2px_10px_rgba(10,22,40,0.05)] hover:shadow-[0_10px_22px_-6px_rgba(13,148,136,0.22)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-teal-50/0 group-hover/send:bg-teal-50/70 transition-colors duration-300"
+                />
+                <Send
+                  size={16}
+                  strokeWidth={2.2}
+                  className="relative z-10 text-flyora-teal transition-transform duration-300 group-hover/send:translate-x-0.5 group-hover/send:-translate-y-0.5 group-hover/send:scale-110"
+                />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-[calc(100%+8px)] whitespace-nowrap rounded-lg bg-flyora-navy px-2.5 py-1 text-[11px] font-bold text-white shadow-lg opacity-0 -translate-y-1 group-hover/send:opacity-100 group-hover/send:translate-y-0 transition-all duration-200 z-50"
+              >
+                Send Package
+              </span>
+            </div>
+
+            <div className="hidden sm:block h-5 w-px bg-slate-200/80 mx-0.5" aria-hidden="true" />
             <NotificationDropdown />
             <HeaderProfileDropdown />
           </div>
@@ -379,7 +435,7 @@ const DashboardPage: React.FC = () => {
               />
             </div>
 
-            <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-5 w-full my-auto">
+            <div className="relative z-10 flex flex-col justify-center w-full my-auto">
               <div className="max-w-lg">
                 <p className="text-[11px] sm:text-xs font-bold text-flyora-teal-dark uppercase tracking-wider">
                   {greetingText}
@@ -390,30 +446,6 @@ const DashboardPage: React.FC = () => {
                 <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 max-w-md leading-relaxed">
                   Manage your trips, parcel requests, and live delivery milestones in one place.
                 </p>
-              </div>
-
-              {/* CTA Buttons anchored bottom-right cleanly below the airplane */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0 md:pt-10">
-                <button
-                  type="button"
-                  onClick={() => validateAction(() => navigate('/traveler/new'))}
-                  className="group relative overflow-hidden inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white text-xs sm:text-sm font-bold shadow-[0_8px_22px_-6px_rgba(13,148,136,0.45)] hover:shadow-[0_12px_28px_-6px_rgba(13,148,136,0.6)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-hero-sheen"
-                  />
-                  <Plus size={15} className="relative z-10" />
-                  <span className="relative z-10">Post a Trip</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => validateAction(() => navigate('/sender/new'))}
-                  className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-white/95 backdrop-blur-md text-flyora-navy border border-slate-200 hover:border-flyora-teal/50 hover:text-flyora-teal-dark text-xs sm:text-sm font-bold shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300"
-                >
-                  <Send size={14} className="text-flyora-teal" />
-                  <span>Send Package</span>
-                </button>
               </div>
             </div>
           </div>
