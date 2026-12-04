@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Home, Car, Send, Sparkles, ShieldCheck, Wallet, Settings,
-  LogOut, UserRound, Bell, Headphones, Menu, X, ArrowRight
+  LogOut, UserRound, Bell, Headphones, Menu, X
 } from 'lucide-react';
 import { HeaderProfileDropdown } from './ui/HeaderProfileDropdown';
 import { useFlyoraAI } from '../context/FlyoraAIContext';
@@ -148,42 +148,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           </nav>
         </div>
 
-        {/* ─── Consumer Promo Card + Bottom Logout ─── */}
-        <div className="mt-auto pt-3 space-y-2.5 relative z-10">
-          <div
-            onClick={() => handleNav('/traveler/new')}
-            className="group relative rounded-2xl overflow-hidden border border-teal-100/90 bg-gradient-to-br from-[#F0FAFA] via-white to-[#E6F4F6] p-3.5 cursor-pointer hover:shadow-md transition-all duration-300"
+        {/* ─── Bottom Logout ─── */}
+        <div className="mt-auto pt-3 border-t border-slate-100 relative z-10">
+          <button
+            type="button"
+            onClick={initiateLogout}
+            className="w-full flex items-center gap-2.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50/80 font-bold text-xs transition-all px-3 py-2.5 rounded-xl active:scale-95"
           >
-            <img
-              src="/images/hero-mob-flight.jpg"
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover opacity-20 group-hover:opacity-30 group-hover:scale-105 transition-all duration-500 pointer-events-none"
-            />
-            <div className="relative z-10">
-              <p className="text-xs font-black text-flyora-navy tracking-tight">
-                Ship · Travel · Earn
-              </p>
-              <p className="text-[11px] text-slate-600 leading-snug mt-0.5 mb-2.5">
-                Share spare luggage space on your next trip.
-              </p>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-flyora-teal-dark font-bold text-[11px] shadow-xs border border-teal-100 group-hover:bg-flyora-teal group-hover:text-white transition-colors">
-                <span>Post a Trip</span>
-                <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={initiateLogout}
-              className="w-full flex items-center gap-2.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50/80 font-bold text-xs transition-all px-3 py-2.5 rounded-xl active:scale-95"
-            >
-              <LogOut size={15} strokeWidth={2.1} />
-              <span>Log Out</span>
-            </button>
-          </div>
+            <LogOut size={15} strokeWidth={2.1} />
+            <span>Log Out</span>
+          </button>
         </div>
       </aside>
 
