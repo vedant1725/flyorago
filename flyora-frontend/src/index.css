@@ -595,3 +595,17 @@ select:focus {
     animation: none;
   }
 }
+
+/* ─── HowItWorks Desktop Editorial Stage Plane Motion ───────────────────────── */
+@keyframes stagePlaneGlide {
+  0%, 100% {
+    transform: translate3d(-10px, 6px, 0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate3d(12px, -8px, 0) rotate(1deg);
+  }
+}
+
+.animate-stage-plane {
+  animation: stagePlaneGlide 5.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
