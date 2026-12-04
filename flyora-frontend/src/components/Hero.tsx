@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  ArrowRight, Plane, Globe, Users, Package, CheckCircle, Send
+  ArrowRight, Plane
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import airportBackground from '../assets/airport-background.webp';
@@ -87,7 +87,7 @@ const Hero: React.FC = () => {
       </div>
 
       {/* LAYER 5 — Unified Responsive Content (Single H1 across mobile and desktop) */}
-      <div className="relative z-30 w-full pt-[96px] sm:pt-[110px] lg:pt-36 lg:pb-16 flex flex-col justify-center lg:min-h-[100dvh] bg-gradient-to-b from-white via-[#F6FBFA] to-white lg:bg-none overflow-hidden lg:overflow-visible">
+      <div className="relative z-30 w-full pt-[104px] sm:pt-[118px] lg:pt-32 lg:pb-16 flex flex-col justify-center lg:min-h-[100dvh] bg-gradient-to-b from-white via-[#F6FBFA] to-white lg:bg-none overflow-hidden lg:overflow-visible">
         {/* Mobile Background Abstract Elements */}
         <div className="lg:hidden absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-flyora-teal/10 blur-[60px] pointer-events-none" />
         <div className="lg:hidden absolute top-1/3 left-0 -ml-16 w-56 h-56 rounded-full bg-flyora-blue/5 blur-[50px] pointer-events-none" />
@@ -95,17 +95,6 @@ const Hero: React.FC = () => {
         <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-8 lg:px-12 relative z-20">
           <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-14 items-center">
             <div className="max-w-xl w-full mx-auto lg:mx-0 flex flex-col items-center text-center lg:items-start lg:text-left z-30">
-              {/* Top Badge */}
-              <div className="inline-flex items-center gap-2.5 bg-white/80 backdrop-blur-xl border border-flyora-gray-200/60 lg:border-flyora-teal/25 rounded-full p-1.5 pr-4 lg:pl-3 lg:py-2 mb-6 shadow-[0_4px_15px_rgba(0,0,0,0.03)] lg:shadow-sm w-max">
-                <div className="lg:hidden w-7 h-7 rounded-full bg-gradient-to-br from-flyora-teal to-flyora-teal-light flex items-center justify-center shadow-inner">
-                  <Plane size={13} className="text-white -rotate-45" />
-                </div>
-                <Plane size={13} className="hidden lg:inline text-flyora-teal -rotate-45" />
-                <span className="text-[11px] lg:text-xs font-black lg:font-semibold text-flyora-navy lg:text-flyora-teal-dark tracking-widest lg:tracking-wide uppercase lg:normal-case">
-                  Peer-to-Peer Global Package Delivery
-                </span>
-              </div>
-
               {/* Single Semantic H1 */}
               <h1
                 className="font-black text-flyora-navy leading-[1.1] lg:leading-[1.07] tracking-tight mb-4 lg:mb-5 text-[2.25rem] sm:text-[2.75rem] lg:text-[clamp(3rem,4.5vw,4.5rem)] w-full"
@@ -134,45 +123,62 @@ const Hero: React.FC = () => {
               </p>
 
               {/* CTA Buttons */}
-              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:gap-3 mb-6 lg:mb-10 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
+              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3.5 lg:gap-4 mb-6 lg:mb-4 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
                 <Link
                   id="hero-find-traveler-btn"
                   to={senderCtaTarget}
                   onClick={() => trackEvent('cta_click', { location: 'hero', cta: 'find_traveler' })}
-                  className="inline-flex items-center justify-center lg:justify-start gap-3 lg:gap-2.5 w-full lg:w-auto py-4 lg:py-3.5 lg:px-6 bg-flyora-navy text-white font-black lg:font-bold text-[15px] lg:text-sm rounded-2xl lg:rounded-xl shadow-[0_8px_25px_rgba(10,22,40,0.25)] lg:shadow-[0_6px_20px_rgba(10,22,40,0.30)] hover:bg-flyora-navy-light lg:hover:-translate-y-0.5 lg:hover:shadow-[0_10px_28px_rgba(10,22,40,0.38)] transition-all duration-300 active:scale-95"
+                  className="group relative overflow-hidden inline-flex items-center justify-center lg:justify-start gap-2.5 w-full lg:w-auto py-4 px-6 lg:py-3.5 lg:px-7 bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white font-extrabold lg:font-bold text-[15px] lg:text-sm rounded-2xl lg:rounded-xl ring-1 ring-inset ring-white/25 shadow-[0_12px_30px_-6px_rgba(13,148,136,0.48)] hover:shadow-[0_18px_38px_-6px_rgba(13,148,136,0.62)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 >
-                  Find a Traveler
-                  <ArrowRight size={16} />
+                  {/* Specular light sweep */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-hero-sheen"
+                  />
+                  {/* Soft radial highlight on hover */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-white/15 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                  />
+                  <span className="relative z-10">Find a Traveler</span>
+                  <span
+                    aria-hidden="true"
+                    className="relative z-10 inline-flex items-center justify-center w-4 h-4 overflow-hidden"
+                  >
+                    <ArrowRight
+                      size={16}
+                      className="transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-5 group-hover:opacity-0"
+                    />
+                    <ArrowRight
+                      size={16}
+                      className="absolute -translate-x-5 opacity-0 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0 group-hover:opacity-100"
+                    />
+                  </span>
                 </Link>
+
                 <Link
                   id="hero-post-trip-btn"
                   to={travelerCtaTarget}
                   onClick={() => trackEvent('cta_click', { location: 'hero', cta: 'post_trip' })}
-                  className="inline-flex items-center justify-center lg:justify-start gap-3 lg:gap-2.5 w-full lg:w-auto py-4 lg:py-3.5 lg:px-6 bg-white/80 lg:bg-white/85 backdrop-blur-xl lg:backdrop-blur-sm text-flyora-navy font-black lg:font-bold text-[15px] lg:text-sm rounded-2xl lg:rounded-xl border lg:border-2 border-flyora-gray-200/80 lg:border-flyora-gray-200 shadow-[0_4px_15px_rgba(0,0,0,0.04)] lg:shadow-sm hover:bg-white lg:hover:border-flyora-teal/50 lg:hover:text-flyora-teal lg:hover:-translate-y-0.5 transition-all duration-300 active:scale-95"
+                  className="group relative overflow-hidden inline-flex items-center justify-center lg:justify-start gap-2.5 w-full lg:w-auto py-4 px-6 lg:py-3.5 lg:px-7 bg-white/95 backdrop-blur-xl text-flyora-navy font-extrabold lg:font-bold text-[15px] lg:text-sm rounded-2xl lg:rounded-xl border border-flyora-teal/35 shadow-[0_8px_24px_-6px_rgba(10,22,40,0.10)] hover:border-flyora-teal hover:text-flyora-teal-dark hover:shadow-[0_14px_32px_-6px_rgba(13,148,136,0.22)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 >
-                  <Send size={18} className="lg:hidden text-flyora-teal -rotate-45 -ml-1 mt-0.5" />
-                  <Plane size={16} className="hidden lg:inline -rotate-45" />
-                  Post Your Trip
-                  <ArrowRight size={16} className="hidden lg:inline" />
+                  {/* Subtle teal-tinted frost wash on hover */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-teal-50/90 via-white/40 to-emerald-50/80 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                  />
+                  <span className="relative z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-teal-50 text-flyora-teal group-hover:bg-flyora-teal group-hover:text-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                    <Plane
+                      size={13}
+                      className="-rotate-45 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    />
+                  </span>
+                  <span className="relative z-10">Post Your Trip</span>
+                  <ArrowRight
+                    size={15}
+                    className="relative z-10 hidden lg:inline text-flyora-teal transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1"
+                  />
                 </Link>
-              </div>
-
-              {/* Desktop Stats Row */}
-              <div className="hidden lg:grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-6">
-                {[
-                  { icon: <Users size={16} />, value: '50K+', label: 'Happy Users' },
-                  { icon: <Globe size={16} />, value: '120+', label: 'Countries' },
-                  { icon: <Package size={16} />, value: '250K+', label: 'Shipments' },
-                  { icon: <CheckCircle size={16} />, value: '99.8%', label: 'Success Rate' },
-                ].map((s) => (
-                  <div key={s.label} className="flex items-center gap-2">
-                    <span className="text-flyora-teal">{s.icon}</span>
-                    <div>
-                      <p className="text-base font-black text-flyora-navy leading-none">{s.value}</p>
-                      <p className="text-[10px] text-flyora-gray-500 leading-none mt-0.5 whitespace-nowrap">{s.label}</p>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
 

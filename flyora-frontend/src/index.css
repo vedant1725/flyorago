@@ -575,3 +575,23 @@ select:focus {
 .animate-float-slow {
   animation: floatSlow 3.6s ease-in-out infinite;
 }
+
+/* ─── Hero CTA Button Shimmer & Takeoff Animations ──────────────────────────── */
+@keyframes heroBtnSheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  42%, 100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.animate-hero-sheen {
+  animation: heroBtnSheen 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-sheen {
+    animation: none;
+  }
+}
