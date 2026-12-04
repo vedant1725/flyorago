@@ -1,29 +1,32 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
+  Image,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Dimensions,
   Animated,
-  Easing,
   Modal,
   Linking,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
+import { apiFetch } from '../../services/api';
 import { getSafeHeaderPaddingTop } from '../../constants/responsive';
-
-const { width } = Dimensions.get('window');
+import {
+  AuthBrandLockup,
+  AuthCanvasBackground,
+  GoogleAuthButton,
+  InsetAuthField,
+  PrimaryAuthButton,
+  useAuthLayoutMetrics,
+} from './AuthShared';
 
 type LoginErrorType =
   | 'EMAIL_NOT_FOUND'
@@ -38,12 +41,17 @@ interface LoginScreenProps {
   onNavigateToForgotPassword?: () => void;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PLANE_ASPECT_RATIO = 374 / 113;
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onNavigateToSignup,
   onNavigateToForgotPassword,
 }) => {
   const { login, loginWithGoogle } = useAuth();
   const insets = useSafeAreaInsets();
+  const { width, stableHeight, isCompact, formMaxWidth } = useAuthLayoutMetrics();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -51,35 +59,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  // Structured Error States matching Web Flow
   const [errorType, setErrorType] = useState<LoginErrorType>(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [emailFieldError, setEmailFieldError] = useState(false);
-  const [passwordFieldError, setPasswordFieldError] = useState(false);
+  const [emailErrorText, setEmailErrorText] = useState('');
+  const [passwordErrorText, setPasswordErrorText] = useState('');
   const [showBlockedModal, setShowBlockedModal] = useState(false);
 
-  // Animated values for Shake and Banner Entrance
-  const bannerAnim = useRef(new Animated.Value(1)).current;
-  const bannerScale = useRef(new Animated.Value(1)).current;
-  const emailShakeAnim = useRef(new Animated.Value(0)).current;
-  const passwordShakeAnim = useRef(new Animated.Value(0)).current;
-  const generalShakeAnim = useRef(new Animated.Value(0)).current;
+  // In-app Forgot Password modal state (used when parent doesn't pass custom handler)
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [resetStep, setResetStep] = useState<'email' | 'confirm'>('email');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetError, setResetError] = useState('');
+
+  const [bannerScale] = useState(() => new Animated.Value(1));
+  const [emailShakeAnim] = useState(() => new Animated.Value(0));
+  const [passwordShakeAnim] = useState(() => new Animated.Value(0));
+  const [generalShakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = (anim: Animated.Value) => {
     anim.setValue(0);
     Animated.sequence([
-      Animated.timing(anim, { toValue: -8, duration: 60, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 8, duration: 60, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: -6, duration: 60, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 6, duration: 60, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: -3, duration: 50, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 3, duration: 50, useNativeDriver: true }),
+      Animated.timing(anim, { toValue: -8, duration: 55, useNativeDriver: true }),
+      Animated.timing(anim, { toValue: 8, duration: 55, useNativeDriver: true }),
+      Animated.timing(anim, { toValue: -6, duration: 55, useNativeDriver: true }),
+      Animated.timing(anim, { toValue: 6, duration: 55, useNativeDriver: true }),
       Animated.timing(anim, { toValue: 0, duration: 40, useNativeDriver: true }),
     ]).start();
   };
 
   const showBannerAnimation = () => {
-    bannerAnim.setValue(1);
     bannerScale.setValue(0.96);
     Animated.spring(bannerScale, {
       toValue: 1,
@@ -92,27 +103,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const clearError = () => {
     setErrorType(null);
     setErrorMessage('');
-    setEmailFieldError(false);
-    setPasswordFieldError(false);
+    setEmailErrorText('');
+    setPasswordErrorText('');
   };
 
   const handleLogin = async () => {
-    // 1. Client-side Empty Checks (Precise, do not mix up)
-    if (!email.trim() && !password) {
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail && !password) {
       setErrorType('SERVER_ERROR');
-      setErrorMessage('Please enter both email and password.');
-      setEmailFieldError(true);
-      setPasswordFieldError(true);
+      setErrorMessage('Please enter both your email address and password.');
+      setEmailErrorText('Email address is required.');
+      setPasswordErrorText('Password is required.');
       triggerShake(generalShakeAnim);
       showBannerAnimation();
       return;
     }
 
-    if (!email.trim()) {
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
       setErrorType('EMAIL_NOT_FOUND');
-      setErrorMessage('Please enter your registered email address.');
-      setEmailFieldError(true);
-      setPasswordFieldError(false);
+      setErrorMessage('Please enter a valid registered email address.');
+      setEmailErrorText('Enter a valid email address (e.g. name@example.com).');
+      setPasswordErrorText('');
       triggerShake(emailShakeAnim);
       showBannerAnimation();
       return;
@@ -121,26 +133,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     if (!password) {
       setErrorType('WRONG_PASSWORD');
       setErrorMessage('Please enter your password.');
-      setEmailFieldError(false);
-      setPasswordFieldError(true);
+      setEmailErrorText('');
+      setPasswordErrorText('Password is required.');
       triggerShake(passwordShakeAnim);
       showBannerAnimation();
       return;
     }
 
+    clearError();
     setLoading(true);
-    const res = await login(email, password);
+    const res = await login(trimmedEmail, password);
 
     if (!res.success) {
       setLoading(false);
       const code = (res.errorCode || res?.errors?.error_code || '').toUpperCase();
-      const msg = res.message || 'Login failed.';
+      const msg = res.message || 'Login failed. Please check your credentials.';
 
-      if (code === 'EMAIL_NOT_FOUND' || msg.toLowerCase().includes('no account found') || msg.toLowerCase().includes('email address')) {
+      if (
+        code === 'EMAIL_NOT_FOUND' ||
+        msg.toLowerCase().includes('no account found') ||
+        msg.toLowerCase().includes('email address')
+      ) {
         setErrorType('EMAIL_NOT_FOUND');
         setErrorMessage(msg);
-        setEmailFieldError(true);
-        setPasswordFieldError(false);
+        setEmailErrorText('No account found with this email.');
+        setPasswordErrorText('');
         triggerShake(emailShakeAnim);
         showBannerAnimation();
       } else if (code === 'ACCOUNT_BLOCKED' || msg.toLowerCase().includes('suspended')) {
@@ -153,8 +170,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       ) {
         setErrorType('ACCOUNT_LOCKED_TEMPORARY');
         setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(true);
+        setEmailErrorText('');
+        setPasswordErrorText('Account temporarily locked. Try again later.');
         triggerShake(passwordShakeAnim);
         showBannerAnimation();
       } else if (
@@ -165,15 +182,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       ) {
         setErrorType('WRONG_PASSWORD');
         setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(true);
+        setEmailErrorText('');
+        setPasswordErrorText("Password doesn't match. Please try again.");
         triggerShake(passwordShakeAnim);
         showBannerAnimation();
       } else {
         setErrorType('SERVER_ERROR');
         setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(false);
+        setEmailErrorText('');
+        setPasswordErrorText('');
         triggerShake(generalShakeAnim);
         showBannerAnimation();
       }
@@ -192,338 +209,446 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
+  const openForgotPassword = () => {
+    if (onNavigateToForgotPassword) {
+      onNavigateToForgotPassword();
+      return;
+    }
+    setResetEmail(email.trim());
+    setResetOtp('');
+    setResetNewPassword('');
+    setResetError('');
+    setResetStep('email');
+    setShowForgotModal(true);
+  };
+
+  const handleRequestResetOtp = async () => {
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
+      setResetError('Please enter a valid registered email address.');
+      return;
+    }
+    setResetLoading(true);
+    setResetError('');
+    const res = await apiFetch('/api/auth/request-otp/', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: cleanEmail,
+        purpose: 'password_reset',
+      }),
+    });
+    setResetLoading(false);
+    if (res.success) {
+      setResetStep('confirm');
+    } else {
+      setResetError(res.message || 'Could not send reset code.');
+    }
+  };
+
+  const handleConfirmResetPassword = async () => {
+    if (resetOtp.trim().length !== 6) {
+      setResetError('Enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    if (resetNewPassword.length < 8) {
+      setResetError('New password must be at least 8 characters.');
+      return;
+    }
+    setResetLoading(true);
+    setResetError('');
+    const res = await apiFetch('/api/auth/reset-password/', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: resetEmail.trim().toLowerCase(),
+        otp: resetOtp.trim(),
+        new_password: resetNewPassword,
+      }),
+    });
+    setResetLoading(false);
+    if (res.success) {
+      setShowForgotModal(false);
+      setEmail(resetEmail.trim().toLowerCase());
+      setPassword('');
+      Alert.alert(
+        'Password Updated',
+        'Your password has been reset. You can now sign in.'
+      );
+    } else {
+      setResetError(res.message || 'Unable to reset password. Check your OTP.');
+    }
+  };
+
+  const topPad = getSafeHeaderPaddingTop(insets.top);
+  const bottomPad = Math.max(insets.bottom, isCompact ? 14 : 20);
+  const horizontalPad = width < 350 ? 14 : 18;
+  const topSkyOffset = isCompact
+    ? 2
+    : Math.round(Math.min(Math.max((stableHeight - 720) * 0.12, 8), 22));
+  const planeWidth = Math.round(
+    Math.min(width * (isCompact ? 0.42 : 0.52), isCompact ? 152 : 208)
+  );
+  const planeHeight = Math.round(planeWidth / PLANE_ASPECT_RATIO);
+
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
-
-      {/* Aqua Water Fluid Gradient: Deep Aqua Water-Green blending into crisp Pure White */}
-      <LinearGradient
-        colors={['#A7F3D0', '#CCFBF1', '#E6FAF6', '#F4FBF9', '#FFFFFF', '#FFFFFF']}
-        locations={[0, 0.18, 0.38, 0.6, 0.85, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Decorative Water Glow Waves & Plane Watermark */}
-      <View style={styles.waterGlowCircle} pointerEvents="none" />
-      <View style={styles.planeArtWrap} pointerEvents="none">
-        <ExpoImage
-          source={require('../../../assets/images/home-header-plane.png')}
-          style={styles.planeArt}
-          contentFit="contain"
-          priority="high"
-        />
-      </View>
+      <AuthCanvasBackground />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardContainer}
+        style={styles.flexOne}
       >
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: getSafeHeaderPaddingTop(insets.top) + 6 },
+            {
+              paddingTop: topPad,
+              paddingBottom: bottomPad,
+              paddingHorizontal: horizontalPad,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          {/* Original Official Flyorago 3D Box & Flight Logo */}
-          <View style={styles.logoBlock}>
-            <ExpoImage
-              source={require('../../../assets/images/flyorago-original-symbol.png')}
-              style={styles.originalLogo}
-              contentFit="contain"
-              priority="high"
-            />
-            <Text style={styles.brandTitleText}>
-              FLYORA<Text style={styles.brandTitleAccent}>GO</Text>
-            </Text>
-          </View>
-
-          {/* Heading with Deep Forest Green & Crystal Aqua Theme */}
-          <View style={styles.headingBlock}>
-            <View style={styles.pillBadge}>
-              <Ionicons name="sparkles" size={13} color="#0D9488" />
-              <Text style={styles.pillBadgeText}>Smart Travel Logistics</Text>
-            </View>
-            <Text style={styles.welcomeTitle}>
-              Welcome <Text style={styles.welcomeAccent}>Back</Text>
-            </Text>
-            <Text style={styles.welcomeSub}>
-              Sign in to manage flights, luggage space & escrow securely
-            </Text>
-          </View>
-
-          {/* Quick 1-Tap Fill Test Credentials */}
-          <TouchableOpacity
-            style={styles.quickFillPill}
-            onPress={() => {
-              setEmail('akashbppatel001@gmail.com');
-              setPassword('12345678');
-              setErrorMessage('');
-            }}
-            activeOpacity={0.8}
+          <View
+            style={[
+              styles.innerColumn,
+              { maxWidth: formMaxWidth, paddingTop: topSkyOffset },
+            ]}
           >
-            <Ionicons name="flash" size={13} color="#0D9488" />
-            <Text style={styles.quickFillText}>Quick Fill (Akash)</Text>
-          </TouchableOpacity>
+            {/* Top Brand & Aviation Header (anchored higher in sky zone) */}
+            <View style={styles.topHeroGroup}>
+              <View style={styles.topHeaderBar}>
+                <AuthBrandLockup size={isCompact ? 'sm' : 'md'} />
+              </View>
 
-          {/* Advanced Inline Error Banner (Google/MNC Style with Top Color Bar) */}
-          {!!errorMessage && (
-            <Animated.View
-              style={[
-                styles.advancedErrorBanner,
-                errorType === 'EMAIL_NOT_FOUND' && styles.errorBannerAmber,
-                errorType === 'WRONG_PASSWORD' && styles.errorBannerRed,
-                errorType === 'ACCOUNT_LOCKED_TEMPORARY' && styles.errorBannerRose,
-                (!errorType || errorType === 'SERVER_ERROR') && styles.errorBannerRed,
-                {
-                  transform: [
-                    { scale: bannerScale },
-                    { translateX: generalShakeAnim },
-                  ],
-                },
-              ]}
-            >
-              {/* Top Accent Strip */}
               <View
                 style={[
-                  styles.errorAccentStrip,
-                  errorType === 'EMAIL_NOT_FOUND' ? { backgroundColor: '#F59E0B' } : { backgroundColor: '#EF4444' },
+                  styles.heroSkyStrip,
+                  isCompact && styles.heroSkyStripCompact,
                 ]}
-              />
-
-              <View style={styles.errorInnerContent}>
-                {/* Error Icon Circle */}
-                <View
-                  style={[
-                    styles.errorIconWrap,
-                    errorType === 'EMAIL_NOT_FOUND' ? { backgroundColor: '#FEF3C7' } : { backgroundColor: '#FEE2E2' },
-                  ]}
-                >
-                  {errorType === 'EMAIL_NOT_FOUND' ? (
-                    <Ionicons name="person-remove" size={18} color="#D97706" />
-                  ) : errorType === 'ACCOUNT_LOCKED_TEMPORARY' ? (
-                    <Ionicons name="shield-half" size={18} color="#E11D48" />
-                  ) : (
-                    <Ionicons name="key" size={18} color="#DC2626" />
-                  )}
-                </View>
-
-                {/* Error Text Details */}
-                <View style={styles.errorTextCol}>
-                  <Text
-                    style={[
-                      styles.errorTitleText,
-                      errorType === 'EMAIL_NOT_FOUND' ? { color: '#B45309' } : { color: '#991B1B' },
-                    ]}
-                  >
-                    {errorType === 'EMAIL_NOT_FOUND'
-                      ? 'Email not recognized'
-                      : errorType === 'ACCOUNT_LOCKED_TEMPORARY'
-                      ? 'Security Lockout (1 Hour)'
-                      : 'Incorrect password'}
-                  </Text>
-                  <Text style={styles.errorBodyText}>{errorMessage}</Text>
-                </View>
-
-                {/* Dismiss Button */}
-                <TouchableOpacity
-                  onPress={clearError}
-                  style={styles.errorDismissBtn}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <Ionicons name="close" size={18} color="#94A3B8" />
-                </TouchableOpacity>
+                pointerEvents="none"
+              >
+                <Image
+                  source={require('../../../assets/images/splash-plane.png')}
+                  style={{ width: planeWidth, height: planeHeight }}
+                  resizeMode="contain"
+                  fadeDuration={0}
+                />
               </View>
-            </Animated.View>
-          )}
+            </View>
 
-          {/* Seamless Open Aqua-White Water Glass Form (Clean, Modern, No Box Borders) */}
-          <View style={styles.formContainer}>
-            {/* Email Address */}
-            <View style={styles.fieldWrapper}>
-              <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
-              <Animated.View
+            {/* Lower Auth Card & Footer (anchored cleanly in lower screen) */}
+            <View style={styles.bottomAuthGroup}>
+              <View
                 style={[
-                  styles.inputAquaGlass,
-                  emailFieldError && styles.inputFieldError,
-                  { transform: [{ translateX: emailShakeAnim }] },
+                  styles.authCard,
+                  isCompact && styles.authCardCompact,
                 ]}
               >
-                <View style={[styles.inputIconCircle, emailFieldError && styles.inputIconCircleError]}>
-                  <Ionicons
-                    name="mail-outline"
-                    size={18}
-                    color={emailFieldError ? '#DC2626' : '#0D9488'}
+              <View style={styles.cardHeader}>
+                <Text
+                  style={[
+                    styles.pageTitle,
+                    isCompact && styles.pageTitleCompact,
+                  ]}
+                >
+                  Welcome back
+                </Text>
+                <Text style={styles.pageSub}>
+                  Sign in to manage flights, luggage & deliveries.
+                </Text>
+              </View>
+
+              {!!errorMessage && (
+                <Animated.View
+                  style={[
+                    styles.advancedErrorBanner,
+                    errorType === 'EMAIL_NOT_FOUND'
+                      ? styles.errorBannerAmber
+                      : styles.errorBannerRed,
+                    {
+                      transform: [
+                        { scale: bannerScale },
+                        { translateX: generalShakeAnim },
+                      ],
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.errorAccentStrip,
+                      errorType === 'EMAIL_NOT_FOUND'
+                        ? { backgroundColor: '#F59E0B' }
+                        : { backgroundColor: '#EF4444' },
+                    ]}
                   />
-                </View>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="name@flyorago.me"
-                  placeholderTextColor="#94A3B8"
+                  <View style={styles.errorInnerContent}>
+                    <View
+                      style={[
+                        styles.errorIconWrap,
+                        errorType === 'EMAIL_NOT_FOUND'
+                          ? { backgroundColor: '#FEF3C7' }
+                          : { backgroundColor: '#FEE2E2' },
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          errorType === 'EMAIL_NOT_FOUND'
+                            ? 'person-remove'
+                            : errorType === 'ACCOUNT_LOCKED_TEMPORARY'
+                              ? 'shield-half'
+                              : 'alert-circle'
+                        }
+                        size={17}
+                        color={
+                          errorType === 'EMAIL_NOT_FOUND'
+                            ? '#D97706'
+                            : '#DC2626'
+                        }
+                      />
+                    </View>
+                    <View style={styles.errorTextCol}>
+                      <Text
+                        style={[
+                          styles.errorTitleText,
+                          errorType === 'EMAIL_NOT_FOUND'
+                            ? { color: '#B45309' }
+                            : { color: '#991B1B' },
+                        ]}
+                      >
+                        {errorType === 'EMAIL_NOT_FOUND'
+                          ? 'Email not recognized'
+                          : errorType === 'ACCOUNT_LOCKED_TEMPORARY'
+                            ? 'Security Lockout (1 Hour)'
+                            : errorType === 'WRONG_PASSWORD'
+                              ? 'Incorrect password'
+                              : 'Unable to sign in'}
+                      </Text>
+                      <Text style={styles.errorBodyText}>{errorMessage}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={clearError}
+                      style={styles.errorDismissBtn}
+                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    >
+                      <Ionicons name="close" size={17} color="#94A3B8" />
+                    </TouchableOpacity>
+                  </View>
+                </Animated.View>
+              )}
+
+              <View style={styles.fieldsStack}>
+                <InsetAuthField
+                  label="Email address"
+                  iconName="mail-outline"
+                  placeholder="name@example.com"
                   value={email}
                   onChangeText={(text) => {
                     setEmail(text);
-                    if (emailFieldError) setEmailFieldError(false);
+                    if (emailErrorText) setEmailErrorText('');
+                    if (errorMessage) setErrorMessage('');
                   }}
                   autoCapitalize="none"
                   keyboardType="email-address"
                   autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  hasError={!!emailErrorText}
+                  errorText={emailErrorText}
+                  shakeAnim={emailShakeAnim}
+                  compact={isCompact}
                 />
-                {emailFieldError && (
-                  <View style={styles.fieldAlertIconWrap}>
-                    <Ionicons name="alert-circle" size={18} color="#DC2626" />
-                  </View>
-                )}
-              </Animated.View>
-              {emailFieldError && (
-                <View style={styles.fieldErrorFootnote}>
-                  <Ionicons name="person-remove-outline" size={12} color="#D97706" />
-                  <Text style={styles.fieldErrorFootnoteTextAmber}>
-                    No account found with this email
-                  </Text>
-                </View>
-              )}
-            </View>
 
-            {/* Password */}
-            <View style={styles.fieldWrapper}>
-              <Text style={styles.fieldLabel}>PASSWORD</Text>
-              <Animated.View
-                style={[
-                  styles.inputAquaGlass,
-                  passwordFieldError && styles.inputFieldError,
-                  { transform: [{ translateX: passwordShakeAnim }] },
-                ]}
-              >
-                <View style={[styles.inputIconCircle, passwordFieldError && styles.inputIconCircleError]}>
-                  <Ionicons
-                    name="lock-closed-outline"
-                    size={18}
-                    color={passwordFieldError ? '#DC2626' : '#0D9488'}
-                  />
-                </View>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="••••••••"
-                  placeholderTextColor="#94A3B8"
+                <InsetAuthField
+                  label="Password"
+                  labelRight={
+                    <TouchableOpacity
+                      onPress={openForgotPassword}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Text style={styles.forgotText}>Forgot password?</Text>
+                    </TouchableOpacity>
+                  }
+                  iconName="lock-closed-outline"
+                  placeholder="Enter your password"
                   value={password}
                   onChangeText={(text) => {
                     setPassword(text);
-                    if (passwordFieldError) setPasswordFieldError(false);
+                    if (passwordErrorText) setPasswordErrorText('');
+                    if (errorMessage) setErrorMessage('');
                   }}
                   secureTextEntry={!showPassword}
+                  autoComplete="password"
+                  textContentType="password"
+                  hasError={!!passwordErrorText}
+                  errorText={passwordErrorText}
+                  shakeAnim={passwordShakeAnim}
+                  compact={isCompact}
+                  rightElement={
+                    <TouchableOpacity
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                      style={styles.eyeBtn}
+                    >
+                      <Ionicons
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={19}
+                        color="#647E8B"
+                      />
+                    </TouchableOpacity>
+                  }
                 />
+
                 <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  style={styles.eyeBtn}
+                  style={styles.rememberRow}
+                  onPress={() => setRememberMe((prev) => !prev)}
+                  activeOpacity={0.8}
                 >
-                  <Ionicons
-                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={18}
-                    color="#64748B"
-                  />
-                </TouchableOpacity>
-              </Animated.View>
-              {passwordFieldError && (
-                <View style={styles.fieldErrorFootnote}>
-                  <Ionicons name="key-outline" size={12} color="#DC2626" />
-                  <Text style={styles.fieldErrorFootnoteTextRed}>
-                    Password doesn't match. Please try again.
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Options Row (Remember Me & Forgot Password) */}
-            <View style={styles.optionsRow}>
-              <TouchableOpacity
-                style={styles.rememberRow}
-                onPress={() => setRememberMe(!rememberMe)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.checkbox, rememberMe && styles.checkboxActive]}>
-                  {rememberMe && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
-                </View>
-                <Text style={styles.rememberText}>Remember me</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={
-                  onNavigateToForgotPassword ||
-                  (() => alert('Password reset instructions will be sent to your email.'))
-                }
-              >
-                <Text style={styles.forgotText}>Forgot password?</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Primary Action Button - Rich Emerald with Mint Reflection */}
-            <TouchableOpacity
-              style={styles.loginBtn}
-              onPress={handleLogin}
-              disabled={loading}
-              activeOpacity={0.88}
-            >
-              <LinearGradient
-                colors={['#0D9488', '#0F766E', '#065F56']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.btnGradient}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <View style={styles.btnContent}>
-                    <Text style={styles.loginBtnText}>Sign In</Text>
-                    <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                  <View
+                    style={[
+                      styles.checkbox,
+                      rememberMe && styles.checkboxActive,
+                    ]}
+                  >
+                    {rememberMe && (
+                      <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+                    )}
                   </View>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
+                  <Text style={styles.rememberText}>
+                    Keep me signed in on this device
+                  </Text>
+                </TouchableOpacity>
 
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or continue with</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Google Social Glass Button */}
-            <TouchableOpacity
-              style={styles.googleAquaBtn}
-              onPress={handleGoogleLogin}
-              disabled={googleLoading || loading}
-              activeOpacity={0.85}
-            >
-              {googleLoading ? (
-                <ActivityIndicator size="small" color="#0D9488" />
-              ) : (
-                <View style={styles.googleBtnInner}>
-                  <ExpoImage
-                    source={require('../../../assets/images/google-g.png')}
-                    style={styles.googleIcon}
-                    contentFit="contain"
+                <View style={styles.submitWrap}>
+                  <PrimaryAuthButton
+                    title="Sign In"
+                    loading={loading}
+                    compact={isCompact}
+                    onPress={handleLogin}
                   />
-                  <Text style={styles.googleBtnText}>Continue with Google</Text>
                 </View>
-              )}
-            </TouchableOpacity>
+              </View>
 
-            {/* Navigation Footer */}
-            <View style={styles.footerRow}>
-              <Text style={styles.footerPrompt}>Don't have an account? </Text>
-              <TouchableOpacity onPress={onNavigateToSignup}>
-                <Text style={styles.footerLink}>Create Account</Text>
-              </TouchableOpacity>
+              <View style={styles.dividerRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>or continue with</Text>
+                <View style={styles.dividerLine} />
+              </View>
+
+              <GoogleAuthButton
+                loading={googleLoading}
+                disabled={loading}
+                compact={isCompact}
+                onPress={handleGoogleLogin}
+              />
+              </View>
+
+              {/* Footer */}
+              <View style={styles.footerBlock}>
+                <View style={styles.footerRow}>
+                  <Text style={styles.footerPrompt}>New to FlyoraGo? </Text>
+                  <TouchableOpacity
+                    onPress={onNavigateToSignup}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                  >
+                    <Text style={styles.footerLink}>Create Account</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Account Suspended / Blocked MNC Style Modal */}
+      {/* Forgot Password Modal */}
+      <Modal
+        visible={showForgotModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowForgotModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.forgotCard}>
+            <View style={styles.forgotHeader}>
+              <View style={styles.forgotIconCircle}>
+                <Ionicons name="key-outline" size={22} color="#089A8D" />
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowForgotModal(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.forgotTitle}>
+              {resetStep === 'email' ? 'Reset password' : 'Enter reset code'}
+            </Text>
+            <Text style={styles.forgotSub}>
+              {resetStep === 'email'
+                ? 'Enter your registered email to receive a 6-digit verification code.'
+                : `Enter the 6-digit code sent to ${resetEmail} and choose a new password.`}
+            </Text>
+
+            {!!resetError && (
+              <View style={styles.resetErrorBox}>
+                <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                <Text style={styles.resetErrorText}>{resetError}</Text>
+              </View>
+            )}
+
+            {resetStep === 'email' ? (
+              <View style={styles.forgotFields}>
+                <InsetAuthField
+                  label="Email address"
+                  iconName="mail-outline"
+                  placeholder="name@example.com"
+                  value={resetEmail}
+                  onChangeText={setResetEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  autoCorrect={false}
+                />
+                <PrimaryAuthButton
+                  title="Send Verification Code"
+                  loading={resetLoading}
+                  onPress={handleRequestResetOtp}
+                />
+              </View>
+            ) : (
+              <View style={styles.forgotFields}>
+                <InsetAuthField
+                  label="6-digit code"
+                  iconName="keypad-outline"
+                  placeholder="123456"
+                  value={resetOtp}
+                  onChangeText={setResetOtp}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+                <InsetAuthField
+                  label="New password"
+                  iconName="lock-closed-outline"
+                  placeholder="Minimum 8 characters"
+                  value={resetNewPassword}
+                  onChangeText={setResetNewPassword}
+                  secureTextEntry
+                />
+                <PrimaryAuthButton
+                  title="Update Password"
+                  loading={resetLoading}
+                  onPress={handleConfirmResetPassword}
+                />
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Account Blocked Modal */}
       <Modal
         visible={showBlockedModal}
         transparent
@@ -532,35 +657,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       >
         <View style={styles.blockedModalOverlay}>
           <View style={styles.blockedModalCard}>
-            {/* Top Red Gradient Strip */}
             <View style={styles.blockedModalTopStrip} />
-
             <View style={styles.blockedModalHeaderZone}>
-              {/* Pulsing Shield Icon Ring */}
               <View style={styles.blockedShieldPulseCircle}>
                 <View style={styles.blockedShieldCore}>
-                  <Ionicons name="shield-sharp" size={36} color="#DC2626" />
+                  <Ionicons name="shield-sharp" size={34} color="#DC2626" />
                 </View>
               </View>
-
               <Text style={styles.blockedModalTitle}>Account Suspended</Text>
               <Text style={styles.blockedModalSub}>
                 An administrator has restricted access to your account.
               </Text>
             </View>
 
-            {/* Why Suspended Details */}
             <View style={styles.blockedReasonCard}>
               <Ionicons name="information-circle" size={20} color="#DC2626" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.blockedReasonHeading}>Why was my account blocked?</Text>
+              <View style={styles.flexOne}>
+                <Text style={styles.blockedReasonHeading}>
+                  Why was my account blocked?
+                </Text>
                 <Text style={styles.blockedReasonText}>
-                  Your account may have been suspended due to a security policy violation, suspicious login activity, or pending identity review.
+                  Your account may have been suspended due to a security policy
+                  violation, suspicious login activity, or pending identity
+                  review.
                 </Text>
               </View>
             </View>
 
-            {/* Action Buttons */}
             <View style={styles.blockedModalActions}>
               <TouchableOpacity
                 style={styles.blockedDismissBtn}
@@ -587,139 +710,161 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F9FCFB',
+    overflow: 'hidden',
   },
-  keyboardContainer: {
+  flexOne: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 22,
-    paddingBottom: 40,
-    justifyContent: 'center',
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
   },
-  waterGlowCircle: {
-    position: 'absolute',
-    top: -50,
-    left: -60,
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: 'rgba(45, 212, 191, 0.25)',
-    zIndex: 0,
-  },
-  planeArtWrap: {
-    position: 'absolute',
-    top: 20,
-    right: -25,
-    width: 240,
-    height: 240,
-    opacity: 0.14,
-    zIndex: 0,
-  },
-  planeArt: {
+  innerColumn: {
+    flexGrow: 1,
     width: '100%',
-    height: '100%',
+    justifyContent: 'flex-start',
   },
-  logoBlock: {
+  topHeroGroup: {
     alignItems: 'center',
-    marginBottom: 12,
-    zIndex: 2,
+    marginBottom: 20,
   },
-  originalLogo: {
-    width: 90,
-    height: 90,
-    marginBottom: 6,
+  bottomAuthGroup: {
+    width: '100%',
   },
-  brandTitleText: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#0A1628',
-    letterSpacing: 1.2,
-  },
-  brandTitleAccent: {
-    color: '#0D9488',
-  },
-  headingBlock: {
-    alignItems: 'center',
-    marginBottom: 14,
-    zIndex: 2,
-  },
-  pillBadge: {
+  topHeaderBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 16,
-    marginBottom: 8,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 1,
+    justifyContent: 'center',
+    marginBottom: 10,
   },
-  pillBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#0F766E',
-    letterSpacing: 0.4,
-  },
-  welcomeTitle: {
-    fontSize: 27,
-    fontWeight: '900',
-    color: '#062738',
-    letterSpacing: -0.5,
-  },
-  welcomeAccent: {
-    color: '#0D9488',
-  },
-  welcomeSub: {
-    fontSize: 13,
-    color: '#475569',
-    marginTop: 5,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 290,
-  },
-  quickFillPill: {
-    flexDirection: 'row',
+  heroSkyStrip: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    justifyContent: 'center',
+    minHeight: 54,
+  },
+  heroSkyStripCompact: {
+    minHeight: 42,
+  },
+  authCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#5EEAD4',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    borderColor: '#DFEEEC',
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    shadowColor: '#062738',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.07,
+    shadowRadius: 24,
+    elevation: 4,
+  },
+  authCardCompact: {
     borderRadius: 20,
-    alignSelf: 'center',
-    marginBottom: 16,
-    gap: 6,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    elevation: 2,
-    zIndex: 2,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
   },
-  quickFillText: {
-    fontSize: 11.5,
+  cardHeader: {
+    marginBottom: 18,
+  },
+  pageTitle: {
+    fontSize: 25,
+    fontWeight: '800',
+    color: '#062738',
+    letterSpacing: -0.6,
+    lineHeight: 30,
+  },
+  pageTitleCompact: {
+    fontSize: 22,
+    lineHeight: 26,
+  },
+  pageSub: {
+    marginTop: 4,
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#5A7482',
+    lineHeight: 19,
+  },
+  fieldsStack: {
+    gap: 14,
+  },
+  eyeBtn: {
+    padding: 4,
+  },
+  forgotText: {
+    fontSize: 12.5,
+    color: '#089A8D',
+    fontWeight: '600',
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 2,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5.5,
+    borderWidth: 1.5,
+    borderColor: '#88C9C1',
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxActive: {
+    backgroundColor: '#089A8D',
+    borderColor: '#089A8D',
+  },
+  rememberText: {
+    fontSize: 12.5,
+    color: '#466170',
+    fontWeight: '500',
+  },
+  submitWrap: {
+    marginTop: 2,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 16,
+    gap: 12,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#E5EFEA',
+  },
+  dividerText: {
+    fontSize: 12,
+    color: '#7A919C',
+    fontWeight: '600',
+  },
+  footerBlock: {
+    alignItems: 'center',
+    marginTop: 18,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  footerPrompt: {
+    fontSize: 13.5,
+    color: '#466170',
+    fontWeight: '500',
+  },
+  footerLink: {
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#089A8D',
   },
   advancedErrorBanner: {
-    borderRadius: 18,
+    borderRadius: 14,
     borderWidth: 1.2,
-    marginBottom: 16,
+    marginBottom: 14,
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    zIndex: 3,
   },
   errorBannerAmber: {
     backgroundColor: '#FFFBEB',
@@ -729,77 +874,109 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderColor: '#FECACA',
   },
-  errorBannerRose: {
-    backgroundColor: '#FFF1F2',
-    borderColor: '#FECDD3',
-  },
-  errorBannerSlate: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
-  },
   errorAccentStrip: {
-    height: 4,
+    height: 3,
     width: '100%',
   },
   errorInnerContent: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: 12,
+    padding: 11,
     gap: 10,
   },
   errorIconWrap: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    marginTop: 1,
   },
   errorTextCol: {
     flex: 1,
   },
   errorTitleText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     marginBottom: 2,
   },
   errorBodyText: {
     fontSize: 12,
     color: '#64748B',
-    lineHeight: 17,
+    lineHeight: 16,
     fontWeight: '500',
   },
   errorDismissBtn: {
-    padding: 4,
-    borderRadius: 8,
+    padding: 3,
   },
-  inputFieldError: {
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FEF2F2',
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 39, 56, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
   },
-  inputIconCircleError: {
-    backgroundColor: '#FEE2E2',
+  forgotCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: '#E1EFEA',
+    shadowColor: '#062738',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 8,
   },
-  fieldAlertIconWrap: {
-    paddingRight: 4,
-  },
-  fieldErrorFootnote: {
+  forgotHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  forgotIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#E8F7F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  forgotTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#062738',
+    letterSpacing: -0.4,
+  },
+  forgotSub: {
     marginTop: 5,
-    paddingLeft: 4,
+    fontSize: 13,
+    color: '#5A7482',
+    lineHeight: 18,
+    marginBottom: 16,
   },
-  fieldErrorFootnoteTextAmber: {
-    fontSize: 11.5,
-    color: '#D97706',
-    fontWeight: '700',
+  forgotFields: {
+    gap: 14,
   },
-  fieldErrorFootnoteTextRed: {
-    fontSize: 11.5,
+  resetErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  resetErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
     color: '#DC2626',
-    fontWeight: '700',
   },
   blockedModalOverlay: {
     flex: 1,
@@ -848,10 +1025,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#DC2626',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 5,
     elevation: 2,
   },
   blockedModalTitle: {
@@ -917,187 +1090,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    shadowColor: '#DC2626',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
     elevation: 3,
   },
   blockedSupportText: {
     fontSize: 13,
     fontWeight: '800',
     color: '#FFFFFF',
-  },
-  formContainer: {
-    width: '100%',
-    zIndex: 2,
-  },
-  fieldWrapper: {
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#0F766E',
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  inputAquaGlass: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderWidth: 1.4,
-    borderColor: '#CCFBF1',
-    borderRadius: 16,
-    height: 52,
-    paddingHorizontal: 12,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-  inputIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#E6FAF6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 14.5,
-    color: '#0F172A',
-    fontWeight: '600',
-  },
-  eyeBtn: {
-    padding: 6,
-  },
-  optionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 2,
-    marginBottom: 18,
-    paddingHorizontal: 4,
-  },
-  rememberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  checkbox: {
-    width: 19,
-    height: 19,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#5EEAD4',
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  checkboxActive: {
-    backgroundColor: '#0D9488',
-    borderColor: '#0D9488',
-  },
-  rememberText: {
-    fontSize: 13,
-    color: '#334155',
-    fontWeight: '600',
-  },
-  forgotText: {
-    fontSize: 13,
-    color: '#0D9488',
-    fontWeight: '700',
-  },
-  loginBtn: {
-    height: 52,
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 4,
-    marginBottom: 18,
-  },
-  btnGradient: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  btnContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  loginBtnText: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 12,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#E2E8F0',
-  },
-  dividerText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    fontWeight: '600',
-  },
-  googleAquaBtn: {
-    height: 50,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: '#CCFBF1',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
-    elevation: 1,
-  },
-  googleBtnInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  googleIcon: {
-    width: 20,
-    height: 20,
-  },
-  googleBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  footerPrompt: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  footerLink: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#0D9488',
   },
 });

@@ -5,6 +5,12 @@ import { Storage, STORAGE_KEYS } from './storage';
 // Automatically detect host IP from Expo Constants (works with Expo Go, real devices & emulators)
 function resolveDefaultBackendUrl(): string {
   if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+        return `http://${host}:8000`;
+      }
+    }
     return 'http://127.0.0.1:8000';
   }
 
@@ -17,7 +23,7 @@ function resolveDefaultBackendUrl(): string {
     }
   }
 
-  // 2. Active Wi-Fi LAN IP of machine
+  // 2. Active Wi-Fi LAN IP fallback
   return 'http://192.168.0.117:8000';
 }
 
@@ -25,8 +31,12 @@ export const LOCAL_BACKEND_URL = resolveDefaultBackendUrl();
 
 export const PRODUCTION_API_URL = 'https://api.flyorago.me';
 
-// Default to live production backend for standalone builds, or local for development
-export const DEFAULT_API_BASE_URL = PRODUCTION_API_URL;
+const ENV_API_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+const IS_DEV_RUNTIME = typeof __DEV__ !== 'undefined' && __DEV__;
+
+// Use local backend in dev (__DEV__) and production server in release builds
+export const DEFAULT_API_BASE_URL =
+  ENV_API_URL || (IS_DEV_RUNTIME ? LOCAL_BACKEND_URL : PRODUCTION_API_URL);
 
 let cachedBaseUrl: string = DEFAULT_API_BASE_URL;
 
@@ -36,8 +46,8 @@ export async function getApiBaseUrl(): Promise<string> {
     cachedBaseUrl = custom.trim().replace(/\/+$/, '');
     return cachedBaseUrl;
   }
-  cachedBaseUrl = PRODUCTION_API_URL;
-  return PRODUCTION_API_URL;
+  cachedBaseUrl = DEFAULT_API_BASE_URL;
+  return DEFAULT_API_BASE_URL;
 }
 
 export async function setApiBaseUrl(url: string): Promise<void> {

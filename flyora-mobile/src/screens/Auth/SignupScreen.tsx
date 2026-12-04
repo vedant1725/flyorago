@@ -1,46 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Dimensions,
+  Animated,
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../services/api';
 import { getSafeHeaderPaddingTop } from '../../constants/responsive';
-
-const { width } = Dimensions.get('window');
+import {
+  AuthBrandLockup,
+  AuthCanvasBackground,
+  GoogleAuthButton,
+  InsetAuthField,
+  PrimaryAuthButton,
+  useAuthLayoutMetrics,
+} from './AuthShared';
 
 interface SignupScreenProps {
   onNavigateToLogin: () => void;
 }
 
-export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin }) => {
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const SignupScreen: React.FC<SignupScreenProps> = ({
+  onNavigateToLogin,
+}) => {
   const { signup, verifyOtp, loginWithGoogle } = useAuth();
   const insets = useSafeAreaInsets();
+  const { isCompact, formMaxWidth, signupSkySpacer } =
+    useAuthLayoutMetrics();
 
-  // Form states
+  // Form states (single-step registration)
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [dialCode, setDialCode] = useState('+91');
-  const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreed, setAgreed] = useState(true);
+
+  // Field-level validation messages
+  const [nameError, setNameError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [confirmError, setConfirmError] = useState('');
 
   // Status states
   const [loading, setLoading] = useState(false);
@@ -55,13 +68,31 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
   const [resendCooldown, setResendCooldown] = useState(60);
   const [resending, setResending] = useState(false);
 
+  const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -5, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 40, useNativeDriver: true }),
+    ]).start();
+  };
+
   useEffect(() => {
-    let timer: any;
-    if (isOtpStep && resendCooldown > 0) {
-      timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
-    }
+    if (!isOtpStep || resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
   }, [isOtpStep, resendCooldown]);
+
+  const clearFieldErrors = () => {
+    setNameError('');
+    setEmailError('');
+    setPasswordError('');
+    setConfirmError('');
+    setErrorMessage('');
+  };
 
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || resending) return;
@@ -76,7 +107,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
         setOtpError(res.message || 'Failed to resend code.');
       } else {
         setResendCooldown(60);
-        Alert.alert('Code Sent', `A fresh 6-digit verification code was sent to ${email}`);
+        Alert.alert(
+          'Code Sent',
+          `A fresh 6-digit verification code was sent to ${email}`
+        );
       }
     } catch (e: any) {
       setOtpError(e.message || 'Error resending code.');
@@ -86,42 +120,52 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
   };
 
   const handleSignup = async () => {
-    if (!fullName.trim()) {
-      setErrorMessage('Please enter your full name.');
-      return;
+    clearFieldErrors();
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    let hasInvalidField = false;
+
+    if (trimmedName.length < 2) {
+      setNameError('Please enter your full name.');
+      hasInvalidField = true;
     }
-    if (!email.trim() || !email.includes('@')) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+      setEmailError('Please enter a valid email address.');
+      hasInvalidField = true;
     }
     if (!password || password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
-      return;
+      setPasswordError('Password must be at least 6 characters.');
+      hasInvalidField = true;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match. Please re-enter.');
+      setConfirmError('Passwords do not match.');
+      hasInvalidField = true;
+    }
+
+    if (hasInvalidField) {
+      triggerShake();
       return;
     }
+
     if (!agreed) {
-      setErrorMessage('You must agree to the Terms & Conditions and Privacy Policy.');
+      setErrorMessage(
+        'Please agree to the Terms of Service & Privacy Policy to continue.'
+      );
+      triggerShake();
       return;
     }
 
     setLoading(true);
-    setErrorMessage('');
-
-    const nameParts = fullName.trim().split(' ');
+    const nameParts = trimmedName.split(/\s+/);
     const firstName = nameParts[0] || 'Member';
     const lastName = nameParts.slice(1).join(' ') || '';
-
-    const cleanDigits = mobileNumber.replace(/\D/g, '');
-    const formattedPhone = cleanDigits.length >= 10 ? `${dialCode}${cleanDigits}` : '';
 
     const res = await signup({
       firstName,
       lastName,
-      email: email.trim().toLowerCase(),
-      phone: formattedPhone,
+      email: trimmedEmail,
+      phone: '',
       password,
     });
 
@@ -131,13 +175,16 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
       setIsOtpStep(true);
       setResendCooldown(60);
     } else {
-      setErrorMessage(res.message || 'Registration failed. Please check your details.');
+      setErrorMessage(
+        res.message || 'Registration failed. Please check your details.'
+      );
+      triggerShake();
     }
   };
 
   const handleVerifyOtp = async () => {
-    if (otpCode.length < 4) {
-      setOtpError('Please enter the OTP verification code.');
+    if (otpCode.trim().length < 4) {
+      setOtpError('Please enter the 6-digit verification code.');
       return;
     }
 
@@ -148,7 +195,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
     setOtpLoading(false);
 
     if (!res.success) {
-      setOtpError(res.message || 'Invalid or expired OTP code.');
+      setOtpError(res.message || 'Invalid or expired verification code.');
     }
   };
 
@@ -162,392 +209,337 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({ onNavigateToLogin })
     }
   };
 
+  const topPad = getSafeHeaderPaddingTop(insets.top);
+  const bottomPad = Math.max(insets.bottom, 16);
+  const skySpacerHeight = signupSkySpacer;
+
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
-
-      {/* Aqua Water Fluid Gradient: Deep Aqua Water-Green blending into crisp Pure White */}
-      <LinearGradient
-        colors={['#A7F3D0', '#CCFBF1', '#E6FAF6', '#F4FBF9', '#FFFFFF', '#FFFFFF']}
-        locations={[0, 0.18, 0.38, 0.6, 0.85, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Decorative Water Glow Waves & Plane Watermark */}
-      <View style={styles.waterGlowCircle} pointerEvents="none" />
-      <View style={styles.planeArtWrap} pointerEvents="none">
-        <ExpoImage
-          source={require('../../../assets/images/home-header-plane.png')}
-          style={styles.planeArt}
-          contentFit="contain"
-          priority="high"
-        />
-      </View>
+      <AuthCanvasBackground compactHero />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardContainer}
+        style={styles.flexOne}
       >
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: getSafeHeaderPaddingTop(insets.top) + 4 },
+            {
+              paddingTop: topPad,
+              paddingBottom: bottomPad,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          {/* Top Bar with Back Button */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={onNavigateToLogin}
-              hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
-            >
-              <Ionicons name="chevron-back" size={22} color="#0D9488" />
-            </TouchableOpacity>
-            <View style={{ width: 40 }} />
-          </View>
-
-          {/* Original Official Flyorago 3D Box & Flight Logo */}
-          <View style={styles.logoBlock}>
-            <ExpoImage
-              source={require('../../../assets/images/flyorago-original-symbol.png')}
-              style={styles.originalLogo}
-              contentFit="contain"
-              priority="high"
-            />
-            <Text style={styles.brandTitleText}>
-              FLYORA<Text style={styles.brandTitleAccent}>GO</Text>
-            </Text>
-          </View>
-
-          {/* Heading Greeting */}
-          <View style={styles.headingBlock}>
-            <View style={styles.pillBadge}>
-              <Ionicons name="globe-outline" size={13} color="#0D9488" />
-              <Text style={styles.pillBadgeText}>Global Community</Text>
-            </View>
-            <Text style={styles.welcomeTitle}>Create Account</Text>
-            <Text style={styles.welcomeSub}>
-              Earn money while traveling & send parcels globally with escrow security
-            </Text>
-          </View>
-
-          {/* Error Banner */}
-          {errorMessage ? (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={18} color="#DC2626" />
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
-          ) : null}
-
-          {/* OTP Step View */}
-          {isOtpStep ? (
-            <View style={styles.formContainer}>
-              <View style={styles.otpHeaderBox}>
-                <View style={styles.otpIconCircle}>
-                  <Ionicons name="mail-open" size={28} color="#0D9488" />
-                </View>
-                <Text style={styles.otpTitle}>Verify Your Email</Text>
-                <Text style={styles.otpDesc}>
-                  We sent a 6-digit confirmation code to{' '}
-                  <Text style={{ fontWeight: '800', color: '#0D9488' }}>{email}</Text>
-                </Text>
-              </View>
-
-              {otpError ? (
-                <View style={styles.errorBox}>
-                  <Ionicons name="alert-circle" size={17} color="#DC2626" />
-                  <Text style={styles.errorText}>{otpError}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>VERIFICATION CODE</Text>
-                <TextInput
-                  style={styles.otpInputField}
-                  placeholder="• • • • • •"
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  value={otpCode}
-                  onChangeText={setOtpCode}
-                />
-              </View>
-
+          <View style={[styles.innerColumn, { maxWidth: formMaxWidth }]}>
+            <View style={styles.topBar}>
               <TouchableOpacity
-                style={styles.loginBtn}
-                onPress={handleVerifyOtp}
-                disabled={otpLoading || otpCode.trim().length !== 6}
-                activeOpacity={0.88}
+                style={styles.backBtn}
+                onPress={
+                  isOtpStep ? () => setIsOtpStep(false) : onNavigateToLogin
+                }
+                hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
               >
-                <LinearGradient
-                  colors={['#0D9488', '#0F766E', '#065F56']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.btnGradient}
-                >
-                  {otpLoading ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <View style={styles.btnContent}>
-                      <Text style={styles.loginBtnText}>Verify & Continue</Text>
-                      <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                    </View>
-                  )}
-                </LinearGradient>
+                <Ionicons name="chevron-back" size={19} color="#062738" />
               </TouchableOpacity>
-
-              {/* Resend Code Button matching Web */}
-              <TouchableOpacity
-                style={styles.resendCodeRow}
-                onPress={handleResendOtp}
-                disabled={resendCooldown > 0 || resending}
-              >
-                <Ionicons
-                  name="refresh-outline"
-                  size={15}
-                  color={resendCooldown > 0 ? '#94A3B8' : '#0D9488'}
-                />
-                <Text
-                  style={[
-                    styles.resendCodeText,
-                    resendCooldown > 0 && { color: '#94A3B8' },
-                  ]}
-                >
-                  {resending
-                    ? 'Sending code...'
-                    : resendCooldown > 0
-                    ? `Resend Code (${resendCooldown}s)`
-                    : 'Resend Code'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.changeEmailBtn}
-                onPress={() => setIsOtpStep(false)}
-              >
-                <Text style={styles.changeEmailText}>Back to Signup</Text>
-              </TouchableOpacity>
+              <AuthBrandLockup size="sm" />
+              <View style={styles.topBarSpacer} />
             </View>
-          ) : (
-            /* Registration Form Fields in Seamless Aqua-White Layout */
-            <View style={styles.formContainer}>
-              {/* Full Name */}
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>FULL NAME</Text>
-                <View style={styles.inputAquaGlass}>
-                  <View style={styles.inputIconCircle}>
-                    <Ionicons name="person-outline" size={18} color="#0D9488" />
-                  </View>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Akash Patel"
-                    placeholderTextColor="#94A3B8"
-                    value={fullName}
-                    onChangeText={(text) => {
-                      setFullName(text);
-                      if (errorMessage) setErrorMessage('');
-                    }}
-                    autoCapitalize="words"
-                  />
-                </View>
-              </View>
 
-              {/* Email Address */}
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
-                <View style={styles.inputAquaGlass}>
-                  <View style={styles.inputIconCircle}>
-                    <Ionicons name="mail-outline" size={18} color="#0D9488" />
-                  </View>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="name@example.com"
-                    placeholderTextColor="#94A3B8"
-                    value={email}
-                    onChangeText={(text) => {
-                      setEmail(text);
-                      if (errorMessage) setErrorMessage('');
-                    }}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoCorrect={false}
-                  />
-                </View>
-              </View>
+            <View style={{ height: skySpacerHeight }} />
 
-              {/* Phone Number */}
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>MOBILE PHONE (OPTIONAL)</Text>
-                <View style={styles.inputAquaGlass}>
-                  <View style={styles.dialCodeBox}>
-                    <Text style={styles.dialCodeText}>{dialCode}</Text>
+            {isOtpStep ? (
+              <View style={styles.otpStage}>
+                <View style={styles.otpHeaderBox}>
+                  <View style={styles.otpIconCircle}>
+                    <Ionicons name="mail-open-outline" size={28} color="#089A8D" />
                   </View>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="98765 43210"
-                    placeholderTextColor="#94A3B8"
-                    value={mobileNumber}
-                    onChangeText={setMobileNumber}
-                    keyboardType="phone-pad"
-                  />
-                </View>
-              </View>
-
-              {/* Password */}
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>PASSWORD</Text>
-                <View style={styles.inputAquaGlass}>
-                  <View style={styles.inputIconCircle}>
-                    <Ionicons name="lock-closed-outline" size={18} color="#0D9488" />
-                  </View>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="At least 6 characters"
-                    placeholderTextColor="#94A3B8"
-                    value={password}
-                    onChangeText={(text) => {
-                      setPassword(text);
-                      if (errorMessage) setErrorMessage('');
-                    }}
-                    secureTextEntry={!showPassword}
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowPassword(!showPassword)}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    style={styles.eyeBtn}
-                  >
-                    <Ionicons
-                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={18}
-                      color="#64748B"
-                    />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Confirm Password */}
-              <View style={styles.fieldWrapper}>
-                <Text style={styles.fieldLabel}>CONFIRM PASSWORD</Text>
-                <View style={styles.inputAquaGlass}>
-                  <View style={styles.inputIconCircle}>
-                    <Ionicons name="shield-checkmark-outline" size={18} color="#0D9488" />
-                  </View>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Re-enter password"
-                    placeholderTextColor="#94A3B8"
-                    value={confirmPassword}
-                    onChangeText={(text) => {
-                      setConfirmPassword(text);
-                      if (errorMessage) setErrorMessage('');
-                    }}
-                    secureTextEntry={!showConfirmPassword}
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    style={styles.eyeBtn}
-                  >
-                    <Ionicons
-                      name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={18}
-                      color="#64748B"
-                    />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Terms and Privacy Checkbox */}
-              <TouchableOpacity
-                style={styles.termsRow}
-                onPress={() => setAgreed(!agreed)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.checkbox, agreed && styles.checkboxActive]}>
-                  {agreed && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
-                </View>
-                <Text style={styles.termsText}>
-                  I agree to Flyorago's{' '}
-                  <Text
-                    style={styles.termsLink}
-                    onPress={() => Alert.alert('Terms & Conditions', 'FlyoraGo luggage sharing policy.')}
-                  >
-                    Terms of Service
-                  </Text>{' '}
-                  &{' '}
-                  <Text
-                    style={styles.termsLink}
-                    onPress={() => Alert.alert('Privacy Policy', 'FlyoraGo privacy policy.')}
-                  >
-                    Privacy Policy
+                  <Text style={styles.pageTitle}>
+                    Verify email<Text style={styles.titleDot}>.</Text>
                   </Text>
-                </Text>
-              </TouchableOpacity>
+                  <Text style={styles.otpDesc}>
+                    Enter the 6-digit code sent to{' '}
+                    <Text style={styles.otpEmailHighlight}>{email}</Text>
+                  </Text>
+                </View>
 
-              {/* Create Account Button */}
-              <TouchableOpacity
-                style={styles.loginBtn}
-                onPress={handleSignup}
-                disabled={loading}
-                activeOpacity={0.88}
-              >
-                <LinearGradient
-                  colors={['#0D9488', '#0F766E', '#065F56']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.btnGradient}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <View style={styles.btnContent}>
-                      <Text style={styles.loginBtnText}>Create Account</Text>
-                      <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                    </View>
-                  )}
-                </LinearGradient>
-              </TouchableOpacity>
-
-              {/* Divider */}
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>or sign up with</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              {/* Google Social Button */}
-              <TouchableOpacity
-                style={styles.googleAquaBtn}
-                onPress={handleGoogleSignup}
-                disabled={googleLoading || loading}
-                activeOpacity={0.85}
-              >
-                {googleLoading ? (
-                  <ActivityIndicator size="small" color="#0D9488" />
-                ) : (
-                  <View style={styles.googleBtnInner}>
-                    <ExpoImage
-                      source={require('../../../assets/images/google-g.png')}
-                      style={styles.googleIcon}
-                      contentFit="contain"
-                    />
-                    <Text style={styles.googleBtnText}>Continue with Google</Text>
+                {!!otpError && (
+                  <View style={styles.errorBanner}>
+                    <Ionicons name="alert-circle" size={17} color="#DC2626" />
+                    <Text style={styles.errorBannerText}>{otpError}</Text>
                   </View>
                 )}
-              </TouchableOpacity>
 
-              {/* Footer Prompt */}
-              <View style={styles.footerRow}>
-                <Text style={styles.footerPrompt}>Already have an account? </Text>
-                <TouchableOpacity onPress={onNavigateToLogin}>
-                  <Text style={styles.footerLink}>Sign In</Text>
+                <View style={styles.otpInputWrap}>
+                  <Text style={styles.otpLabel}>Verification code</Text>
+                  <TextInput
+                    style={styles.otpInputField}
+                    placeholder="• • • • • •"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={otpCode}
+                    onChangeText={(t) => {
+                      setOtpCode(t);
+                      if (otpError) setOtpError('');
+                    }}
+                  />
+                </View>
+
+                <PrimaryAuthButton
+                  title="Verify & Continue"
+                  loading={otpLoading}
+                  disabled={otpCode.trim().length !== 6}
+                  onPress={handleVerifyOtp}
+                />
+
+                <TouchableOpacity
+                  style={styles.resendCodeRow}
+                  onPress={handleResendOtp}
+                  disabled={resendCooldown > 0 || resending}
+                >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={15}
+                    color={resendCooldown > 0 ? '#94A3B8' : '#089A8D'}
+                  />
+                  <Text
+                    style={[
+                      styles.resendCodeText,
+                      resendCooldown > 0 && { color: '#94A3B8' },
+                    ]}
+                  >
+                    {resending
+                      ? 'Sending code...'
+                      : resendCooldown > 0
+                        ? `Resend Code (${resendCooldown}s)`
+                        : 'Resend Code'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.changeEmailBtn}
+                  onPress={() => setIsOtpStep(false)}
+                >
+                  <Text style={styles.changeEmailText}>Back to Create Account</Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          )}
+            ) : (
+              <View style={styles.formStage}>
+                <View>
+                  <View style={styles.titleBlock}>
+                    <Text
+                      style={[
+                        styles.pageTitle,
+                        isCompact && styles.pageTitleCompact,
+                      ]}
+                    >
+                      Create account<Text style={styles.titleDot}>.</Text>
+                    </Text>
+                  </View>
+
+                  {!!errorMessage && (
+                    <Animated.View
+                      style={[
+                        styles.errorBanner,
+                        { transform: [{ translateX: shakeAnim }] },
+                      ]}
+                    >
+                      <Ionicons name="alert-circle" size={17} color="#DC2626" />
+                      <Text style={styles.errorBannerText}>{errorMessage}</Text>
+                    </Animated.View>
+                  )}
+
+                  <View style={styles.fieldsStack}>
+                    <InsetAuthField
+                      label="Full name"
+                      iconName="person-outline"
+                      placeholder="Akash Patel"
+                      value={fullName}
+                      onChangeText={(text) => {
+                        setFullName(text);
+                        if (nameError) setNameError('');
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      autoCapitalize="words"
+                      textContentType="name"
+                      hasError={!!nameError}
+                      errorText={nameError}
+                      compact={isCompact}
+                    />
+
+                    <InsetAuthField
+                      label="Email address"
+                      iconName="mail-outline"
+                      placeholder="name@example.com"
+                      value={email}
+                      onChangeText={(text) => {
+                        setEmail(text);
+                        if (emailError) setEmailError('');
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      autoCorrect={false}
+                      textContentType="emailAddress"
+                      hasError={!!emailError}
+                      errorText={emailError}
+                      compact={isCompact}
+                    />
+
+                    <InsetAuthField
+                      label="Password"
+                      iconName="lock-closed-outline"
+                      placeholder="At least 6 characters"
+                      value={password}
+                      onChangeText={(text) => {
+                        setPassword(text);
+                        if (passwordError) setPasswordError('');
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      secureTextEntry={!showPassword}
+                      textContentType="newPassword"
+                      hasError={!!passwordError}
+                      errorText={passwordError}
+                      compact={isCompact}
+                      rightElement={
+                        <TouchableOpacity
+                          onPress={() => setShowPassword((prev) => !prev)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          style={styles.eyeBtn}
+                        >
+                          <Ionicons
+                            name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                            size={18}
+                            color="#6B8390"
+                          />
+                        </TouchableOpacity>
+                      }
+                    />
+
+                    <InsetAuthField
+                      label="Confirm password"
+                      iconName="shield-checkmark-outline"
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChangeText={(text) => {
+                        setConfirmPassword(text);
+                        if (confirmError) setConfirmError('');
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      secureTextEntry={!showConfirmPassword}
+                      textContentType="newPassword"
+                      hasError={!!confirmError}
+                      errorText={confirmError}
+                      compact={isCompact}
+                      rightElement={
+                        <TouchableOpacity
+                          onPress={() =>
+                            setShowConfirmPassword((prev) => !prev)
+                          }
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          style={styles.eyeBtn}
+                        >
+                          <Ionicons
+                            name={
+                              showConfirmPassword
+                                ? 'eye-off-outline'
+                                : 'eye-outline'
+                            }
+                            size={18}
+                            color="#6B8390"
+                          />
+                        </TouchableOpacity>
+                      }
+                    />
+
+                    <TouchableOpacity
+                      style={styles.termsRow}
+                      onPress={() => {
+                        setAgreed((prev) => !prev);
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <View
+                        style={[
+                          styles.checkbox,
+                          agreed && styles.checkboxActive,
+                        ]}
+                      >
+                        {agreed && (
+                          <Ionicons
+                            name="checkmark"
+                            size={10}
+                            color="#FFFFFF"
+                          />
+                        )}
+                      </View>
+                      <Text style={styles.termsText}>
+                        I agree to{' '}
+                        <Text
+                          style={styles.termsLink}
+                          onPress={() =>
+                            Alert.alert(
+                              'Terms of Service',
+                              'FlyoraGo luggage sharing policy.'
+                            )
+                          }
+                        >
+                          Terms of Service
+                        </Text>{' '}
+                        &{' '}
+                        <Text
+                          style={styles.termsLink}
+                          onPress={() =>
+                            Alert.alert(
+                              'Privacy Policy',
+                              'FlyoraGo privacy policy.'
+                            )
+                          }
+                        >
+                          Privacy Policy
+                        </Text>
+                      </Text>
+                    </TouchableOpacity>
+
+                    <PrimaryAuthButton
+                      title="Create Account"
+                      loading={loading}
+                      compact={isCompact}
+                      onPress={handleSignup}
+                    />
+                  </View>
+
+                  <View style={styles.dividerRow}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerText}>or sign up with</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+
+                  <GoogleAuthButton
+                    loading={googleLoading}
+                    disabled={loading}
+                    compact={isCompact}
+                    onPress={handleGoogleSignup}
+                  />
+                </View>
+
+                <View style={styles.footerRow}>
+                  <Text style={styles.footerPrompt}>
+                    Already have an account?{' '}
+                  </Text>
+                  <TouchableOpacity onPress={onNavigateToLogin}>
+                    <Text style={styles.footerLink}>Sign In</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -558,364 +550,206 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
   },
-  keyboardContainer: {
+  flexOne: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 22,
-    paddingBottom: 40,
-    justifyContent: 'center',
+    alignItems: 'center',
   },
-  waterGlowCircle: {
-    position: 'absolute',
-    top: -50,
-    left: -60,
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: 'rgba(45, 212, 191, 0.25)',
-    zIndex: 0,
-  },
-  planeArtWrap: {
-    position: 'absolute',
-    top: 20,
-    right: -25,
-    width: 240,
-    height: 240,
-    opacity: 0.14,
-    zIndex: 0,
-  },
-  planeArt: {
+  innerColumn: {
+    flexGrow: 1,
     width: '100%',
-    height: '100%',
   },
   topBar: {
+    width: '100%',
+    minHeight: 34,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
-    zIndex: 2,
+    justifyContent: 'space-between',
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: '#D9EAE6',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#062738',
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowRadius: 8,
     elevation: 2,
   },
-  logoBlock: {
-    alignItems: 'center',
-    marginBottom: 10,
-    zIndex: 2,
+  topBarSpacer: {
+    width: 34,
   },
-  originalLogo: {
-    width: 90,
-    height: 90,
-    marginBottom: 6,
+  formStage: {
+    flexGrow: 1,
+    paddingTop: 6,
   },
-  brandTitleText: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#0A1628',
-    letterSpacing: 1.2,
-  },
-  brandTitleAccent: {
-    color: '#0D9488',
-  },
-  headingBlock: {
-    alignItems: 'center',
+  titleBlock: {
     marginBottom: 16,
-    zIndex: 2,
   },
-  pillBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 16,
-    marginBottom: 8,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  pillBadgeText: {
-    fontSize: 11,
+  pageTitle: {
+    fontSize: 25,
     fontWeight: '800',
-    color: '#0F766E',
-    letterSpacing: 0.4,
-  },
-  welcomeTitle: {
-    fontSize: 26,
-    fontWeight: '900',
     color: '#062738',
-    letterSpacing: -0.5,
+    letterSpacing: -0.8,
+    lineHeight: 29,
   },
-  welcomeSub: {
-    fontSize: 13,
-    color: '#475569',
-    marginTop: 4,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 290,
+  pageTitleCompact: {
+    fontSize: 23,
+    lineHeight: 27,
   },
-  errorBox: {
+  titleDot: {
+    color: '#089A8D',
+  },
+  errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: 'rgba(254, 242, 242, 0.95)',
     borderWidth: 1,
-    borderColor: '#FEE2E2',
+    borderColor: '#FECACA',
     borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginBottom: 16,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginBottom: 10,
     gap: 8,
-    zIndex: 2,
   },
-  errorText: {
-    fontSize: 12.5,
+  errorBannerText: {
+    fontSize: 12,
     color: '#DC2626',
     fontWeight: '600',
     flex: 1,
   },
-  formContainer: {
-    width: '100%',
-    zIndex: 2,
-  },
-  fieldWrapper: {
-    marginBottom: 13,
-  },
-  fieldLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#0F766E',
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  inputAquaGlass: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderWidth: 1.4,
-    borderColor: '#CCFBF1',
-    borderRadius: 16,
-    height: 52,
-    paddingHorizontal: 12,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-  inputIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#E6FAF6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  dialCodeBox: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: '#F0FDFA',
-    borderRadius: 8,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-  },
-  dialCodeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0D9488',
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 14.5,
-    color: '#0F172A',
-    fontWeight: '600',
+  fieldsStack: {
+    gap: 11,
   },
   eyeBtn: {
-    padding: 6,
+    padding: 4,
   },
   termsRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginTop: 4,
-    marginBottom: 18,
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
   },
   checkbox: {
-    width: 19,
-    height: 19,
-    borderRadius: 6,
+    width: 16,
+    height: 16,
+    borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: '#5EEAD4',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#7CC7BE',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 2,
   },
   checkboxActive: {
-    backgroundColor: '#0D9488',
-    borderColor: '#0D9488',
+    backgroundColor: '#089A8D',
+    borderColor: '#089A8D',
   },
   termsText: {
     flex: 1,
-    fontSize: 12,
-    color: '#475569',
-    lineHeight: 18,
+    fontSize: 11.5,
+    color: '#466170',
     fontWeight: '500',
   },
   termsLink: {
-    color: '#0D9488',
-    fontWeight: '700',
-  },
-  loginBtn: {
-    height: 52,
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 4,
-    marginBottom: 18,
-  },
-  btnGradient: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  btnContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  loginBtnText: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
+    color: '#089A8D',
+    fontWeight: '600',
   },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginVertical: 14,
     gap: 12,
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: 'rgba(6, 39, 56, 0.1)',
   },
   dividerText: {
-    fontSize: 12,
-    color: '#94A3B8',
+    fontSize: 11.5,
+    color: '#6B8390',
     fontWeight: '600',
-  },
-  googleAquaBtn: {
-    height: 50,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: '#CCFBF1',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
-    elevation: 1,
-  },
-  googleBtnInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  googleIcon: {
-    width: 20,
-    height: 20,
-  },
-  googleBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E293B',
   },
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 'auto',
+    paddingTop: 22,
+    paddingBottom: 6,
   },
   footerPrompt: {
-    fontSize: 13,
-    color: '#64748B',
+    fontSize: 13.5,
+    color: '#466170',
     fontWeight: '500',
   },
   footerLink: {
     fontSize: 13.5,
-    fontWeight: '900',
-    color: '#0D9488',
+    fontWeight: '700',
+    color: '#089A8D',
+  },
+  otpStage: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 12,
   },
   otpHeaderBox: {
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   otpIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#E6FAF6',
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: 'rgba(255, 255, 255, 0.86)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(8, 154, 141, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
   },
-  otpTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#062738',
-  },
   otpDesc: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#466170',
     textAlign: 'center',
     marginTop: 6,
-    lineHeight: 18,
+    lineHeight: 19,
   },
-  otpErrorText: {
-    color: '#DC2626',
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 10,
+  otpEmailHighlight: {
+    fontWeight: '700',
+    color: '#089A8D',
+  },
+  otpInputWrap: {
+    marginBottom: 16,
+  },
+  otpLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#546F7C',
+    marginBottom: 6,
+    marginLeft: 2,
   },
   otpInputField: {
     height: 56,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#0D9488',
+    borderColor: '#089A8D',
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
     fontSize: 24,
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: 8,
     color: '#062738',
   },
@@ -924,22 +758,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginBottom: 12,
+    marginTop: 14,
     paddingVertical: 6,
   },
   resendCodeText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#089A8D',
   },
   changeEmailBtn: {
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 6,
     paddingVertical: 6,
   },
   changeEmailText: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#466170',
     fontWeight: '600',
   },
 });

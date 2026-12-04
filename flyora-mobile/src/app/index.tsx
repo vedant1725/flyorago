@@ -91,7 +91,7 @@ export default function AppEntry() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowSplash(false);
-    }, 2200);
+    }, 9000);
     return () => clearTimeout(timer);
   }, []);
 
