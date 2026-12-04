@@ -68,15 +68,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           className="flex items-center gap-3 mb-8 px-2 cursor-pointer shrink-0 group relative z-10"
           onClick={() => navigate('/')}
         >
-          <div className="relative">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-flyora-teal to-teal-600 flex items-center justify-center shadow-lg shadow-teal-900/40 group-hover:scale-105 transition-transform duration-300 border border-teal-400/20">
-              <Send size={15} className="text-white transform -rotate-45 translate-x-0.5" />
-            </div>
-            <div className="absolute inset-0 bg-flyora-teal rounded-xl blur-md opacity-30 group-hover:opacity-60 transition-opacity" />
+          <div className="relative flex items-center justify-center p-0.5">
+            <div className="absolute inset-0 rounded-full bg-flyora-teal/30 blur-md group-hover:bg-flyora-teal/60 transition-all duration-300" />
+            <img
+              src="/images/flyorago-header-icon.png"
+              alt="Flyorago Logo"
+              className="relative w-9 h-9 object-contain transform group-hover:scale-108 transition-all duration-300 drop-shadow-[0_4px_10px_rgba(13,148,136,0.4)]"
+            />
           </div>
-          <span className="text-lg font-black text-white tracking-wider">
-            FLYORA<span className="text-flyora-teal">GO</span>
-          </span>
+          <div className="flex flex-col leading-none">
+            <span className="text-lg font-black text-white tracking-wider">
+              FLYORA<span className="text-flyora-teal">GO</span>
+            </span>
+            <span className="text-[7.5px] font-extrabold text-teal-300/60 tracking-widest uppercase mt-0.5">
+              Ship Smarter
+            </span>
+          </div>
         </div>
 
         {/* Navigation Items Area */}
@@ -155,36 +162,84 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
         </div>
       </aside>
 
-      {/* ─── Mobile Header Top Bar (Brand Navy Theme) ─── */}
-      <div className="lg:hidden flex items-center justify-between h-[60px] px-4 bg-[#0A1628] text-white sticky top-0 z-40 border-b border-teal-900/30 shadow-md">
-        <div className="flex items-center gap-2.5 cursor-pointer select-none" onClick={() => navigate('/')}>
-          <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-flyora-teal to-teal-600 flex items-center justify-center text-white shadow-sm border border-teal-400/20">
-            <Send size={13} className="transform -rotate-45 translate-x-0.5" />
-          </div>
-          <span className="text-base font-black text-white tracking-wider">
+      {/* ─── Mobile Header Top Bar (MNC Frosted Navy + Official Logo) ─── */}
+      <div className="lg:hidden flex items-center justify-between h-14 px-4 bg-[#0A1628]/95 backdrop-blur-xl text-white sticky top-0 z-40 border-b border-teal-900/30 shadow-[0_4px_20px_rgba(10,22,40,0.12)]">
+        <div className="flex items-center gap-2.5 cursor-pointer select-none min-w-0" onClick={() => navigate('/')}>
+          <img
+            src="/images/flyorago-header-icon.png"
+            alt="Flyorago Logo"
+            className="w-7 h-7 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(13,148,136,0.45)]"
+          />
+          <span className="text-[15px] font-black text-white tracking-wider shrink-0">
             FLYORA<span className="text-flyora-teal">GO</span>
+          </span>
+          <span className="text-[10px] font-bold text-teal-300/90 bg-white/10 px-2 py-0.5 rounded-full truncate max-w-[110px]">
+            {activeItem}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => openAI()}
-            className="w-8 h-8 rounded-lg bg-flyora-teal/20 text-flyora-teal-bright flex items-center justify-center"
+            className="w-8 h-8 rounded-xl bg-flyora-teal/20 hover:bg-flyora-teal/30 text-flyora-teal-bright flex items-center justify-center active:scale-95 transition"
             aria-label="Flyora AI"
           >
-            <Sparkles size={16} />
+            <Sparkles size={15} />
           </button>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 text-white flex items-center justify-center active:scale-95 transition"
             aria-label="Open navigation menu"
           >
-            <Menu size={18} />
+            <Menu size={17} />
           </button>
         </div>
       </div>
+
+      {/* ─── Mobile Fixed Bottom Navigation Dock (Google / Revolut MNC Mobile App Feel) ─── */}
+      <nav
+        aria-label="Mobile dashboard navigation"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200/80 shadow-[0_-8px_30px_rgba(10,22,40,0.06)] px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
+      >
+        <div className="grid grid-cols-5 items-center max-w-md mx-auto">
+          {[
+            { label: 'Dashboard', shortLabel: 'Home', icon: Home, route: '/dashboard' },
+            { label: 'Trip', shortLabel: 'Trips', icon: Car, route: '/traveler' },
+            { label: 'Sender', shortLabel: 'Send', icon: Send, route: '/sender' },
+            { label: 'Wallet', shortLabel: 'Wallet', icon: Wallet, route: '/wallet' },
+            { label: 'Settings', shortLabel: 'Settings', icon: Settings, route: '/settings' },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              activeItem.toLowerCase() === item.label.toLowerCase() ||
+              (activeItem === 'Traveler' && item.label === 'Trip') ||
+              (activeItem === 'Trips' && item.label === 'Trip');
+            return (
+              <button
+                key={`mob-dock-${item.label}`}
+                type="button"
+                onClick={() => handleNav(item.route)}
+                className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all active:scale-95 ${
+                  isActive ? 'text-flyora-teal' : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                <div
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    isActive ? 'bg-teal-50 text-flyora-teal' : 'bg-transparent'
+                  }`}
+                >
+                  <Icon size={18} strokeWidth={isActive ? 2.4 : 1.9} />
+                </div>
+                <span className={`text-[10px] mt-0.5 leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+                  {item.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* ─── Mobile Drawer (Brand Navy #0A1628 Theme) ─── */}
       {drawerOpen && (
@@ -196,16 +251,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
           <div className="relative flex flex-col w-[280px] max-w-[85vw] bg-gradient-to-b from-[#0A1628] via-[#091524] to-[#050A11] h-full shadow-2xl p-5 border-r border-teal-900/30 overflow-y-auto no-scrollbar">
             {/* Drawer Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-flyora-teal to-teal-600 flex items-center justify-center text-white">
-                  <Send size={13} className="transform -rotate-45 translate-x-0.5" />
-                </div>
+              <div className="flex items-center gap-2.5" onClick={() => handleNav('/')}>
+                <img
+                  src="/images/flyorago-header-icon.png"
+                  alt="Flyorago Logo"
+                  className="w-8 h-8 object-contain"
+                />
                 <span className="text-base font-black text-white tracking-wider">FLYORA<span className="text-flyora-teal">GO</span></span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center active:scale-95"
               >
                 <X size={16} />
               </button>
@@ -218,20 +275,51 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem, activeSubItem, onS
                 const isActive = activeItem.toLowerCase() === item.label.toLowerCase() ||
                   (activeItem === 'Traveler' && item.label === 'Trip');
                 return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                      isActive ? 'bg-gradient-to-r from-flyora-teal to-teal-700 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-white/5'
-                    }`}
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      handleNav(item.route);
-                    }}
-                  >
-                    <Icon size={17} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'text-white' : 'text-slate-400'} />
-                    <span className="flex-1 text-left">{item.label}</span>
-                  </button>
+                  <div key={item.label} className="flex flex-col">
+                    <button
+                      type="button"
+                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                        isActive ? 'bg-gradient-to-r from-flyora-teal to-teal-700 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        handleNav(item.route);
+                      }}
+                    >
+                      <Icon size={17} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'text-white' : 'text-slate-400'} />
+                      <span className="flex-1 text-left">{item.label}</span>
+                    </button>
+
+                    {isActive && item.label === 'Settings' && onSubItemClick && (
+                      <div className="flex flex-col gap-1 mt-1.5 mb-1.5 pl-4">
+                        {[
+                          { id: 'profile', label: 'My Profile', icon: UserRound },
+                          { id: 'notifications', label: 'Notification Setting', icon: Bell },
+                          { id: 'guidelines', label: 'Community Guidelines', icon: ShieldCheck },
+                          { id: 'support', label: 'Help & Support', icon: Headphones }
+                        ].map(sub => {
+                          const SubIcon = sub.icon;
+                          const isSubActive = activeSubItem === sub.id;
+                          return (
+                            <button
+                              key={`mob-sub-${sub.id}`}
+                              type="button"
+                              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                                isSubActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'
+                              }`}
+                              onClick={() => {
+                                onSubItemClick(sub.id);
+                                setDrawerOpen(false);
+                              }}
+                            >
+                              <SubIcon size={14} className="shrink-0" />
+                              <span className="truncate">{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </nav>

@@ -79,8 +79,39 @@ const TRUST_BADGES = [
   { label: 'Secure Deliveries', icon: CheckCircle2, color: '#0284c7', bg: 'rgba(2,132,199,0.08)' },
 ];
 
+const MOBILE_SPOTLIGHTS = [
+  {
+    title: 'Urgent Documents & Essentials',
+    route: 'India ➔ UK / Canada',
+    note: 'Send official paperwork or personal essentials reliably through verified travelers.',
+    tag: 'OTP Verified Handover',
+  },
+  {
+    title: 'Gifts & Family Care Packages',
+    route: 'India ➔ USA / UAE',
+    note: 'Share festival gifts or home items across borders with open safety checks.',
+    tag: 'Open Safety Inspection',
+  },
+  {
+    title: 'Spare Baggage Sharing',
+    route: 'International Flights',
+    note: 'Flyers turn unused luggage space into extra travel value with escrow release.',
+    tag: 'Protected Escrow Payout',
+  },
+];
+
 const CommunityTestimonials: React.FC = () => {
   const [sectionRef, inView] = useInView(0.1);
+  const [mobileSpotlightIdx, setMobileSpotlightIdx] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setMobileSpotlightIdx((prev) => (prev + 1) % MOBILE_SPOTLIGHTS.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const activeSpotlight = MOBILE_SPOTLIGHTS[mobileSpotlightIdx];
 
   return (
     <section
@@ -120,7 +151,7 @@ const CommunityTestimonials: React.FC = () => {
 
         {/* ── Header ── */}
         <div
-          className="text-center mb-14"
+          className="text-center mb-8 lg:mb-14"
           style={{
             opacity: inView ? 1 : 0,
             transform: inView ? 'translateY(0)' : 'translateY(28px)',
@@ -128,15 +159,15 @@ const CommunityTestimonials: React.FC = () => {
           }}
         >
           {/* Badge */}
-          <div className="inline-flex items-center gap-2 mb-4">
+          <div className="inline-flex items-center gap-2 mb-3.5">
             <span className="px-4 py-1.5 rounded-full bg-teal-50 border border-teal-200/70 text-teal-700 font-extrabold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shadow-xs">
               <Sparkles size={12} className="text-teal-600" />
-              REAL EXPERIENCES
+              COMMUNITY & USE CASES
             </span>
           </div>
 
           {/* Title */}
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 mb-4 leading-tight tracking-tight">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-slate-900 mb-3 leading-tight tracking-tight">
             Trusted by{' '}
             <span className="bg-gradient-to-r from-teal-600 via-cyan-500 to-teal-500 bg-clip-text text-transparent">
               Travellers.
@@ -147,15 +178,55 @@ const CommunityTestimonials: React.FC = () => {
             </span>
           </h2>
 
-          <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed font-medium">
-            People use Flyorago to make international shipping simpler, safer, and more affordable through trusted community connections.
+          <p className="text-xs sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed font-medium">
+            Built for safe personal parcels, urgent documents, and verified luggage sharing across flights.
           </p>
         </div>
 
       </div>
 
-      {/* ── Marquee Track Container (Full Width) ── */}
-      <div className="relative w-full overflow-hidden py-4">
+      {/* ════════════════════════════════════════════════════════════════════════
+          MOBILE VIEW ONLY (lg:hidden): Sweeping Box-Free Editorial Use-Case Spotlight
+      ════════════════════════════════════════════════════════════════════════ */}
+      <div className="lg:hidden max-w-[440px] mx-auto px-5 relative z-10">
+        <div
+          key={activeSpotlight.title}
+          className="animate-fade-in-fast py-4 border-y border-slate-200/75 text-center"
+        >
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-flyora-teal-dark uppercase tracking-widest mb-2">
+            <Plane size={12} className="text-flyora-teal" />
+            <span>{activeSpotlight.route}</span>
+            <span className="text-slate-300">•</span>
+            <span>{activeSpotlight.tag}</span>
+          </div>
+          <h3 className="text-xl font-black text-flyora-navy tracking-tight mb-2">
+            {activeSpotlight.title}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed max-w-xs mx-auto">
+            {activeSpotlight.note}
+          </p>
+        </div>
+
+        {/* Minimal Dot Switcher */}
+        <div className="flex items-center justify-center gap-2 mt-4">
+          {MOBILE_SPOTLIGHTS.map((item, idx) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => setMobileSpotlightIdx(idx)}
+              aria-label={`View ${item.title}`}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                mobileSpotlightIdx === idx
+                  ? 'w-7 bg-flyora-teal'
+                  : 'w-1.5 bg-slate-300'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* ── Marquee Track Container (Desktop Only) ── */}
+      <div className="hidden lg:block relative w-full overflow-hidden py-4">
         {/* Left & Right Fade Shadows */}
         <div className="absolute left-0 top-0 bottom-0 w-24 sm:w-40 bg-gradient-to-r from-slate-50 to-transparent z-20 pointer-events-none" />
         <div className="absolute right-0 top-0 bottom-0 w-24 sm:w-40 bg-gradient-to-l from-slate-50 to-transparent z-20 pointer-events-none" />
@@ -214,8 +285,8 @@ const CommunityTestimonials: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Bottom Trust Badges Bar ── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 mt-12">
+      {/* ── Bottom Trust Badges Bar (Desktop pill boxes, Mobile plain inline) ── */}
+      <div className="hidden lg:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 mt-12">
         <div
           className="flex flex-wrap items-center justify-center gap-3 max-w-4xl mx-auto"
           style={{

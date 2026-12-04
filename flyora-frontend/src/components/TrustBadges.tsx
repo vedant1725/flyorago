@@ -26,15 +26,15 @@ const TrustBadges: React.FC = () => {
             {TRUST_BADGES.map((badge, index) => (
               <div
                 key={badge.id}
-                className="flex items-center gap-3 px-5 py-3.5 bg-white border border-flyora-gray-100 rounded-2xl shadow-sm hover:shadow-card hover:border-flyora-teal/30 transition-all duration-300 group cursor-default shrink-0"
+                className="flex items-center gap-2.5 lg:gap-3 px-2 lg:px-5 py-2 lg:py-3.5 bg-transparent lg:bg-white border-0 lg:border lg:border-flyora-gray-100 rounded-none lg:rounded-2xl shadow-none lg:shadow-sm lg:hover:shadow-card lg:hover:border-flyora-teal/30 transition-all duration-300 group cursor-default shrink-0"
                 id={badge.id}
               >
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-flyora-teal/10 to-flyora-teal-light/20 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform duration-300">
+                <div className="w-7 h-7 lg:w-8 lg:h-8 rounded-full lg:rounded-xl bg-teal-50/70 lg:bg-gradient-to-br lg:from-flyora-teal/10 lg:to-flyora-teal-light/20 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform duration-300">
                   {iconMap[badge.icon]}
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-flyora-navy leading-tight">{badge.title}</p>
-                  <p className="text-xs text-flyora-gray-500 leading-tight">{badge.subtitle}</p>
+                  <p className="text-xs lg:text-sm font-bold text-flyora-navy leading-tight">{badge.title}</p>
+                  <p className="hidden lg:block text-xs text-flyora-gray-500 leading-tight">{badge.subtitle}</p>
                 </div>
               </div>
             ))}
@@ -44,14 +44,14 @@ const TrustBadges: React.FC = () => {
             {TRUST_BADGES.map((badge, index) => (
               <div
                 key={`dup-${badge.id}`}
-                className="flex items-center gap-3 px-5 py-3.5 bg-white border border-flyora-gray-100 rounded-2xl shadow-sm hover:shadow-card hover:border-flyora-teal/30 transition-all duration-300 group cursor-default shrink-0"
+                className="flex items-center gap-2.5 lg:gap-3 px-2 lg:px-5 py-2 lg:py-3.5 bg-transparent lg:bg-white border-0 lg:border lg:border-flyora-gray-100 rounded-none lg:rounded-2xl shadow-none lg:shadow-sm lg:hover:shadow-card lg:hover:border-flyora-teal/30 transition-all duration-300 group cursor-default shrink-0"
               >
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-flyora-teal/10 to-flyora-teal-light/20 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform duration-300">
+                <div className="w-7 h-7 lg:w-8 lg:h-8 rounded-full lg:rounded-xl bg-teal-50/70 lg:bg-gradient-to-br lg:from-flyora-teal/10 lg:to-flyora-teal-light/20 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform duration-300">
                   {iconMap[badge.icon]}
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-flyora-navy leading-tight">{badge.title}</p>
-                  <p className="text-xs text-flyora-gray-500 leading-tight">{badge.subtitle}</p>
+                  <p className="text-xs lg:text-sm font-bold text-flyora-navy leading-tight">{badge.title}</p>
+                  <p className="hidden lg:block text-xs text-flyora-gray-500 leading-tight">{badge.subtitle}</p>
                 </div>
               </div>
             ))}

@@ -243,7 +243,7 @@ const DashboardPage: React.FC = () => {
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans relative overflow-x-hidden">
       <Sidebar activeItem="Dashboard" />
 
-      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-20 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
 
         {/* ─── Elegant Subtle Flyora Teal Wave Gradient in Background ─── */}
         <div className="absolute top-0 right-0 w-full h-[460px] overflow-hidden pointer-events-none -z-0">
@@ -262,7 +262,7 @@ const DashboardPage: React.FC = () => {
         </div>
 
         {/* ─── Top Header with Global Search ─── */}
-        <header className="flex h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-4 sm:gap-6 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-3 sm:gap-6 relative z-30">
 
           {/* Global Search Pill */}
           <div className="relative flex-1 max-w-md" ref={searchRef}>
@@ -332,17 +332,17 @@ const DashboardPage: React.FC = () => {
         <div className="px-4 sm:px-8 xl:px-10 space-y-6 sm:space-y-8 relative z-20">
 
           {/* ─── Top Section: Welcome Back & 4 Metric Cards (Balanced 12-col Grid) ─── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch pt-2">
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-5 items-stretch pt-1 sm:pt-2">
 
             {/* Left: Welcome Greeting (3 cols) */}
-            <div className="sm:col-span-2 lg:col-span-3 flex flex-col justify-center">
-              <h2 className="text-slate-800 text-xl sm:text-2xl font-bold leading-tight">
+            <div className="col-span-2 lg:col-span-3 flex flex-col justify-center">
+              <h2 className="text-slate-800 text-lg sm:text-2xl font-bold leading-tight">
                 Welcome Back,
               </h2>
-              <h1 className="text-3xl sm:text-4xl lg:text-[40px] font-black text-flyora-teal-dark tracking-tight leading-none mt-1">
+              <h1 className="text-2xl sm:text-4xl lg:text-[40px] font-black text-flyora-teal-dark tracking-tight leading-none mt-1">
                 {firstName}!
               </h1>
-              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-2 leading-relaxed">
+              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 sm:mt-2 leading-relaxed">
                 Manage your trips and track your activity easily.
               </p>
             </div>
@@ -350,7 +350,7 @@ const DashboardPage: React.FC = () => {
             {/* Card 1: Trust Score Card (3 cols) */}
             <div
               onClick={() => navigate('/trust')}
-              className="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex items-center gap-3.5 xl:gap-4 group"
+              className="col-span-2 lg:col-span-3 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex items-center gap-3.5 xl:gap-4 group"
             >
               {/* Score Circular Gauge */}
               <div className="relative w-18 h-18 lg:w-20 lg:h-20 shrink-0">
@@ -391,7 +391,7 @@ const DashboardPage: React.FC = () => {
             {/* Card 2: Active Trips Card (2 cols) */}
             <div
               onClick={() => validateAction(() => navigate('/traveler'))}
-              className="sm:col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
+              className="col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
             >
               <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center mb-3">
                 <Plane size={18} className="transform -rotate-45" />
@@ -410,7 +410,7 @@ const DashboardPage: React.FC = () => {
             {/* Card 3: Pending Card (2 cols) */}
             <div
               onClick={() => validateAction(() => navigate('/sender'))}
-              className="sm:col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
+              className="col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
             >
               <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center mb-3">
                 <Package size={18} />
@@ -429,7 +429,7 @@ const DashboardPage: React.FC = () => {
             {/* Card 4: Rejected Card (2 cols) */}
             <div
               onClick={() => validateAction(() => navigate('/sender'))}
-              className="sm:col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
+              className="col-span-2 sm:col-span-1 lg:col-span-2 bg-white rounded-2xl lg:rounded-3xl p-4 lg:p-5 border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg hover:border-slate-200 transition-all cursor-pointer flex flex-col justify-between"
             >
               <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-teal-50 text-flyora-teal flex items-center justify-center mb-3">
                 <RotateCcw size={18} />
@@ -476,28 +476,28 @@ const DashboardPage: React.FC = () => {
                 title="Click to view trip details & requests"
               >
                 <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-                  <div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wider mb-4">
+                  <div className="min-w-0 w-full">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-[11px] sm:text-xs font-bold uppercase tracking-wider mb-4">
                       <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
                       <span>Active Journey</span>
                       <span>•</span>
                       <span>{activeTrip.departure_date}</span>
                     </div>
-                    <div className="flex items-center gap-6">
-                      <div>
+                    <div className="flex flex-wrap items-center gap-3 sm:gap-6">
+                      <div className="min-w-0">
                         <p className="text-teal-200 text-xs font-bold uppercase">From</p>
-                        <p className="text-xl sm:text-2xl font-black mt-0.5">{activeTrip.from_location}</p>
+                        <p className="text-lg sm:text-2xl font-black mt-0.5 truncate max-w-[140px] sm:max-w-none">{activeTrip.from_location}</p>
                       </div>
-                      <div className="w-12 h-0.5 bg-white/30 relative">
+                      <div className="w-8 sm:w-12 h-0.5 bg-white/30 relative shrink-0">
                         <Plane size={16} className="absolute left-1/2 -top-2 -translate-x-1/2 rotate-90" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-teal-200 text-xs font-bold uppercase">To</p>
-                        <p className="text-xl sm:text-2xl font-black mt-0.5">{activeTrip.to_location}</p>
+                        <p className="text-lg sm:text-2xl font-black mt-0.5 truncate max-w-[140px] sm:max-w-none">{activeTrip.to_location}</p>
                       </div>
                     </div>
                   </div>
-                  <div className="bg-black/15 p-4 sm:p-6 rounded-2xl border border-white/10 text-right">
+                  <div className="w-full lg:w-auto bg-black/15 p-4 sm:p-6 rounded-2xl border border-white/10 text-left lg:text-right shrink-0">
                     <p className="text-teal-200 text-xs font-bold uppercase">Available Space</p>
                     <p className="text-2xl font-black mt-0.5">{activeTrip.available_weight} <span className="text-sm font-normal text-white/70">/ {activeTrip.capacity_weight} KG</span></p>
                   </div>

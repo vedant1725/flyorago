@@ -111,6 +111,37 @@ const STATS_DATA = [
   },
 ];
 
+const MOBILE_PLATFORM_PILLARS = [
+  {
+    icon: Users,
+    title: 'KYC Verified',
+    subtitle: 'ID-checked users',
+    color: '#0d9488',
+    bg: 'rgba(13,148,136,0.08)',
+  },
+  {
+    icon: Shield,
+    title: 'Escrow Held',
+    subtitle: 'Safe payments',
+    color: '#4f46e5',
+    bg: 'rgba(79,70,229,0.08)',
+  },
+  {
+    icon: Package,
+    title: 'OTP Lock',
+    subtitle: 'Verified handover',
+    color: '#0284c7',
+    bg: 'rgba(2,132,199,0.08)',
+  },
+  {
+    icon: Globe,
+    title: 'Global Routes',
+    subtitle: 'India & Worldwide',
+    color: '#059669',
+    bg: 'rgba(5,150,105,0.08)',
+  },
+];
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 const Stats: React.FC = () => {
   const [sectionRef, inView] = useInView(0.12);
@@ -119,9 +150,9 @@ const Stats: React.FC = () => {
   return (
     <section
       ref={sectionRef}
-      className="relative py-20 lg:py-24 overflow-hidden bg-white"
+      className="relative py-14 lg:py-24 overflow-hidden bg-white"
       id="stats"
-      aria-label="Flyorago platform statistics"
+      aria-label="Flyorago platform highlights"
     >
       {/* Background Decor */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -139,7 +170,7 @@ const Stats: React.FC = () => {
 
         {/* ── Section Header ── */}
         <div
-          className="text-center mb-12 lg:mb-16"
+          className="text-center mb-8 lg:mb-16"
           style={{
             opacity: inView ? 1 : 0,
             transform: inView ? 'translateY(0)' : 'translateY(24px)',
@@ -147,20 +178,52 @@ const Stats: React.FC = () => {
           }}
         >
           {/* Badge */}
-          <div className="inline-flex items-center gap-2 mb-4">
+          <div className="inline-flex items-center gap-2 mb-3.5">
             <span className="px-4 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-extrabold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shadow-xs">
-              <Star size={12} className="text-amber-500 fill-amber-500" />
-              BUILT ON TRUST
+              <Shield size={12} className="text-flyora-teal" />
+              PLATFORM STANDARDS
             </span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 mb-3 tracking-tight">
-            Numbers That Speak for Themselves
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-slate-900 mb-2.5 tracking-tight">
+            <span className="lg:hidden">Designed for Safe Delivery</span>
+            <span className="hidden lg:inline">Numbers That Speak for Themselves</span>
           </h2>
-          <p className="text-sm sm:text-base text-slate-500 max-w-xl mx-auto font-medium">
-            Real metrics driving trusted international luggage sharing and courier delivery worldwide.
+          <p className="text-xs sm:text-base text-slate-500 max-w-xl mx-auto font-medium">
+            <span className="lg:hidden">Every trip and shipment follows verified identity, escrow, and OTP handover rules.</span>
+            <span className="hidden lg:inline">Real metrics driving trusted international luggage sharing and courier delivery worldwide.</span>
           </p>
         </div>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            MOBILE VIEW ONLY (lg:hidden): Plain Hairline Cross-Grid (Zero Card Boxes)
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="lg:hidden grid grid-cols-2 max-w-[420px] mx-auto border-y border-slate-200/75 divide-slate-200/75">
+          {MOBILE_PLATFORM_PILLARS.map((pillar, idx) => {
+            const Icon = pillar.icon;
+            const borderClasses = `${idx % 2 === 0 ? 'border-r border-slate-200/75' : ''} ${idx < 2 ? 'border-b border-slate-200/75' : ''}`;
+            return (
+              <div
+                key={pillar.title}
+                className={`py-5 px-3 text-center flex flex-col items-center justify-center ${borderClasses}`}
+                style={{
+                  opacity: inView ? 1 : 0,
+                  transform: inView ? 'translateY(0)' : 'translateY(14px)',
+                  transition: `all 0.5s cubic-bezier(0.16,1,0.3,1) ${idx * 70}ms`,
+                }}
+              >
+                <Icon size={20} style={{ color: pillar.color }} className="mb-2" />
+                <p className="text-sm font-black text-flyora-navy tracking-tight">{pillar.title}</p>
+                <p className="text-[11px] font-medium text-slate-500 mt-0.5">{pillar.subtitle}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            DESKTOP VIEW ONLY (hidden lg:block): Preserved Unchanged
+        ════════════════════════════════════════════════════════════════════════ */}
+        <div className="hidden lg:block">
 
         {/* ── 5-Column Stats Grid ── */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5 mb-12">
@@ -276,6 +339,7 @@ const Stats: React.FC = () => {
             <CheckCircle2 size={15} className="text-teal-600 shrink-0" />
             <span>Average Rating from our community</span>
           </div>
+        </div>
         </div>
 
       </div>

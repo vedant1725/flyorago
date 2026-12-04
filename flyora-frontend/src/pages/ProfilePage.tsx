@@ -240,7 +240,7 @@ const ProfilePage: React.FC = () => {
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans">
       <Sidebar activeItem="Settings" />
 
-      <main className="flex-1 lg:ml-[240px] flex flex-col h-[calc(100vh-60px)] lg:h-screen overflow-hidden">
+      <main className="flex-1 lg:ml-[240px] flex flex-col min-h-[calc(100vh-56px)] lg:h-screen overflow-y-auto lg:overflow-hidden">
         {/* Top Header */}
         <header className="hidden lg:flex h-[80px] bg-white border-b border-slate-100 items-center justify-between px-8 shrink-0">
           <label className="flex-1 max-w-[400px] bg-slate-50 border border-slate-200 rounded-full flex items-center gap-3 px-4 py-2">

@@ -310,7 +310,7 @@ const WalletPage: React.FC = () => {
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans relative overflow-x-hidden">
       <Sidebar activeItem="Wallet" />
 
-      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-20 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
         {/* Subtle Ambient Flyora Teal Wave Gradient in Background */}
         <div className="absolute top-0 right-0 w-full h-[460px] overflow-hidden pointer-events-none -z-0">
           <svg className="w-full h-full" viewBox="0 0 1440 460" fill="none" preserveAspectRatio="none">
@@ -328,7 +328,7 @@ const WalletPage: React.FC = () => {
         </div>
 
         {/* Top Header */}
-        <header className="flex h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-4 sm:gap-6 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-4 sm:gap-6 relative z-30">
           <div className="flex items-center gap-2">
             <h2 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">My Wallet</h2>
           </div>
@@ -363,35 +363,35 @@ const WalletPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            <div className="bg-white border border-slate-200 rounded-[24px] p-6 shadow-sm relative overflow-hidden group">
-              <div className="w-12 h-12 bg-teal-50 rounded-full flex items-center justify-center text-flyora-teal mb-4 group-hover:scale-110 transition-transform">
-                <CreditCard size={24} />
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-6 mb-8 sm:mb-10">
+            <div className="col-span-2 md:col-span-1 bg-white border border-slate-200 rounded-[22px] sm:rounded-[24px] p-4 sm:p-6 shadow-sm relative overflow-hidden group">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-teal-50 rounded-full flex items-center justify-center text-flyora-teal mb-3 sm:mb-4 group-hover:scale-110 transition-transform">
+                <CreditCard size={20} className="sm:w-6 sm:h-6" />
               </div>
               <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Total Earnings</div>
-              <div className="text-3xl font-black text-slate-800">₹{walletStats.totalEarnings.toFixed(2)}</div>
+              <div className="text-2xl sm:text-3xl font-black text-slate-800 truncate">₹{walletStats.totalEarnings.toFixed(2)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-[24px] p-6 shadow-sm relative overflow-hidden group">
-              <div className="w-12 h-12 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mb-4 group-hover:scale-110 transition-transform">
-                <Wallet size={24} />
+            <div className="bg-white border border-slate-200 rounded-[22px] sm:rounded-[24px] p-4 sm:p-6 shadow-sm relative overflow-hidden group">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mb-3 sm:mb-4 group-hover:scale-110 transition-transform">
+                <Wallet size={20} className="sm:w-6 sm:h-6" />
               </div>
               <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Current Balance</div>
-              <div className="text-3xl font-black text-slate-800">₹{walletStats.walletBalance.toFixed(2)}</div>
+              <div className="text-xl sm:text-3xl font-black text-slate-800 truncate">₹{walletStats.walletBalance.toFixed(2)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-[24px] p-6 shadow-sm relative overflow-hidden group">
-              <div className="w-12 h-12 bg-blue-50 rounded-full flex items-center justify-center text-blue-500 mb-4 group-hover:scale-110 transition-transform">
-                <Lock size={24} />
+            <div className="bg-white border border-slate-200 rounded-[22px] sm:rounded-[24px] p-4 sm:p-6 shadow-sm relative overflow-hidden group">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-50 rounded-full flex items-center justify-center text-blue-500 mb-3 sm:mb-4 group-hover:scale-110 transition-transform">
+                <Lock size={20} className="sm:w-6 sm:h-6" />
               </div>
               <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">In Escrow</div>
-              <div className="text-3xl font-black text-slate-800">₹{walletStats.escrowBalance.toFixed(2)}</div>
+              <div className="text-xl sm:text-3xl font-black text-slate-800 truncate">₹{walletStats.escrowBalance.toFixed(2)}</div>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-[24px] overflow-hidden shadow-sm">
-            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="text-lg font-extrabold text-slate-800">Transaction History</h2>
-              <div className="flex items-center gap-3">
-                <div className="relative">
+            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-800">Transaction History</h2>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
@@ -403,7 +403,7 @@ const WalletPage: React.FC = () => {
                 </div>
                 <div className="relative">
                   <select
-                    className="appearance-none bg-slate-50 border border-slate-200 text-slate-600 pl-4 pr-8 py-2 rounded-lg text-sm font-bold outline-none focus:border-flyora-teal transition cursor-pointer"
+                    className="appearance-none bg-slate-50 border border-slate-200 text-slate-600 pl-4 pr-8 py-2 rounded-lg text-sm font-bold outline-none focus:border-flyora-teal transition cursor-pointer w-full sm:w-auto"
                     value={filterType}
                     onChange={(e) => setFilterType(e.target.value)}
                   >
@@ -416,7 +416,58 @@ const WalletPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Native App Transaction Cards (md:hidden) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredTransactions.length === 0 ? (
+                <div className="py-10 px-4 text-center text-slate-500 text-xs font-medium">
+                  No transactions found matching your criteria.
+                </div>
+              ) : (
+                filteredTransactions.map((tx) => {
+                  const isHold = tx.category.toLowerCase().includes('hold');
+                  const isRelease = tx.category.toLowerCase().includes('release');
+                  return (
+                    <div
+                      key={`mob-tx-${tx.id}`}
+                      onClick={() => setSelectedTxForDetail(tx)}
+                      className="p-4 flex items-center justify-between gap-3 active:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isHold ? 'bg-amber-50 text-amber-600 border border-amber-200' :
+                          isRelease ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' :
+                          tx.type === 'credit' ? 'bg-teal-50 text-teal-600 border border-teal-200' :
+                          'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}>
+                          {isHold ? <Lock size={16} /> :
+                           isRelease ? <ShieldCheck size={16} /> :
+                           tx.type === 'credit' ? <ArrowDownLeft size={16} /> :
+                           <ArrowUpRight size={16} />}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-slate-800 truncate">{tx.description}</p>
+                          <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400 font-semibold">
+                            <span>{tx.date}</span>
+                            <span>•</span>
+                            <span className="truncate">{tx.category}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className={`text-sm font-black ${tx.type === 'credit' ? 'text-emerald-600' : 'text-slate-800'}`}>
+                          {tx.type === 'credit' ? '+' : '-'}₹{tx.amount.toFixed(2)}
+                        </p>
+                        <span className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider block mt-0.5">
+                          {tx.status}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/50">

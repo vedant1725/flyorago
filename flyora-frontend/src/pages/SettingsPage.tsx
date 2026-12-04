@@ -497,16 +497,16 @@ const SettingsPage: React.FC = () => {
           </p>
 
           {/* Copy Link Input Bar */}
-          <div className="flex items-center gap-2 max-w-md pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-md pt-2">
             <input 
               type="text" 
               readOnly 
               value={`https://flyorago.me/signup?ref=${firstName.toLowerCase()}`}
-              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-700 outline-none"
+              className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-700 outline-none"
             />
             <button
               onClick={handleCopyInviteLink}
-              className="px-4 py-2.5 rounded-xl bg-flyora-teal hover:bg-[#0F766E] text-white text-xs font-bold transition flex items-center gap-1.5 shrink-0"
+              className="px-4 py-2.5 rounded-xl bg-flyora-teal hover:bg-[#0F766E] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0"
             >
               {copiedLink ? <Check size={14} /> : <Copy size={14} />}
               <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
@@ -636,7 +636,7 @@ const SettingsPage: React.FC = () => {
         onSubItemClick={(id) => setActiveSubTab(id as any)} 
       />
 
-      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-20 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
         {/* Subtle Ambient Flyora Teal Background Wave */}
         <div className="absolute top-0 right-0 w-full h-[460px] overflow-hidden pointer-events-none -z-0">
           <svg className="w-full h-full" viewBox="0 0 1440 460" fill="none" preserveAspectRatio="none">
@@ -654,7 +654,7 @@ const SettingsPage: React.FC = () => {
         </div>
 
         {/* ─── Top Header (Global Search + Notification + Profile) ─── */}
-        <header className="flex h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-4 sm:gap-6 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-3 sm:gap-6 relative z-30">
           <div className="relative flex-1 max-w-md">
             <div className="flex items-center gap-3 bg-white border border-slate-200/80 hover:border-slate-300 rounded-full px-4 py-2.5 shadow-[0_2px_8px_rgba(10,22,40,0.02)] transition-all">
               <Search size={16} className="text-slate-400 shrink-0" />

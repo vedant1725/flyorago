@@ -9,8 +9,12 @@ import {
 interface RouteData {
   id: string;
   fromCity: string;
+  fromCode: string;
+  fromCountry: string;
   fromFlag: string;
   toCity: string;
+  toCode: string;
+  toCountry: string;
   toFlag: string;
   deliveryWindow: string;
   status: string;
@@ -22,8 +26,12 @@ const routes: RouteData[] = [
   {
     id: 'r1',
     fromCity: 'Ahmedabad',
+    fromCode: 'AMD',
+    fromCountry: 'in',
     fromFlag: '🇮🇳',
     toCity: 'London',
+    toCode: 'LHR',
+    toCountry: 'gb',
     toFlag: '🇬🇧',
     deliveryWindow: '2–5 Days',
     status: 'Active',
@@ -33,8 +41,12 @@ const routes: RouteData[] = [
   {
     id: 'r2',
     fromCity: 'Mumbai',
+    fromCode: 'BOM',
+    fromCountry: 'in',
     fromFlag: '🇮🇳',
     toCity: 'Dubai',
+    toCode: 'DXB',
+    toCountry: 'ae',
     toFlag: '🇦🇪',
     deliveryWindow: '1–3 Days',
     status: 'Active',
@@ -44,8 +56,12 @@ const routes: RouteData[] = [
   {
     id: 'r3',
     fromCity: 'Delhi',
+    fromCode: 'DEL',
+    fromCountry: 'in',
     fromFlag: '🇮🇳',
     toCity: 'Toronto',
+    toCode: 'YYZ',
+    toCountry: 'ca',
     toFlag: '🇨🇦',
     deliveryWindow: '3–6 Days',
     status: 'Active',
@@ -55,8 +71,12 @@ const routes: RouteData[] = [
   {
     id: 'r4',
     fromCity: 'Bengaluru',
+    fromCode: 'BLR',
+    fromCountry: 'in',
     fromFlag: '🇮🇳',
     toCity: 'New York',
+    toCode: 'JFK',
+    toCountry: 'us',
     toFlag: '🇺🇸',
     deliveryWindow: '2–6 Days',
     status: 'Active',
@@ -67,24 +87,25 @@ const routes: RouteData[] = [
 
 const PopularRoutes: React.FC = () => {
   return (
-    <section className="py-20 lg:py-28 bg-white relative overflow-hidden" id="routes">
+    <section className="py-14 lg:py-28 bg-white relative overflow-hidden" id="routes">
       <div className="absolute inset-0 pointer-events-none z-0">
         <div className="absolute top-1/4 left-0 w-full h-[500px] bg-[radial-gradient(ellipse_at_center,rgba(20,184,166,0.03),transparent_70%)]" />
         <div className="absolute inset-0 world-map-bg opacity-5 mix-blend-overlay" />
       </div>
 
       <div className="container-flyora relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 lg:gap-6 mb-8 lg:mb-14">
           <div className="max-w-2xl">
-            <span className="inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-xs uppercase tracking-widest mb-4">
+            <span className="inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-[11px] lg:text-xs uppercase tracking-widest mb-3 lg:mb-4">
               Global Network
             </span>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black text-flyora-navy mb-4 leading-tight tracking-tight">
+            <h2 className="text-[28px] md:text-4xl lg:text-5xl font-black text-flyora-navy mb-2.5 lg:mb-4 leading-tight tracking-tight">
               Popular Corridors Connecting <br className="hidden md:block" />
               India &amp; the World
             </h2>
-            <p className="text-lg text-flyora-gray-600 leading-relaxed">
-              Explore high-demand international flight corridors where KYC-verified travelers share spare luggage capacity with senders.
+            <p className="text-xs sm:text-base lg:text-lg text-flyora-gray-600 leading-relaxed">
+              <span className="lg:hidden">High-demand flight routes shared by verified travelers.</span>
+              <span className="hidden lg:inline">Explore high-demand international flight corridors where KYC-verified travelers share spare luggage capacity with senders.</span>
             </p>
           </div>
           <Link to="/international-package-delivery" className="inline-flex items-center gap-2 text-flyora-teal font-bold group hover:text-flyora-navy transition-colors shrink-0">
@@ -93,7 +114,54 @@ const PopularRoutes: React.FC = () => {
           </Link>
         </div>
 
-        <div className="flex md:grid md:grid-cols-2 xl:grid-cols-4 gap-6 overflow-x-auto md:overflow-visible pb-8 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-4 px-4 md:mx-0 md:px-0">
+        {/* MOBILE VIEW ONLY (md:hidden): Apple/Google-Grade Airport Corridor List (Zero Emoji Bugs, Zero Boxes) */}
+        <div className="md:hidden divide-y divide-slate-200/75 border-y border-slate-200/75">
+          {routes.map((route) => (
+            <Link
+              key={`mob-${route.id}`}
+              to={route.to}
+              className="flex items-center justify-between py-4 px-1 group active:opacity-75 transition-all"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                {/* Crisp Circular Dual Country Flag Stack */}
+                <div className="flex items-center -space-x-2 shrink-0">
+                  <img
+                    src={`https://flagcdn.com/w40/${route.fromCountry}.png`}
+                    alt={route.fromCity}
+                    className="w-7 h-7 rounded-full object-cover border-2 border-white shadow-xs"
+                  />
+                  <img
+                    src={`https://flagcdn.com/w40/${route.toCountry}.png`}
+                    alt={route.toCity}
+                    className="w-7 h-7 rounded-full object-cover border-2 border-white shadow-xs"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[14.5px] font-black text-flyora-navy tracking-tight">
+                    <span>{route.fromCity}</span>
+                    <Plane size={12} className="text-flyora-teal shrink-0 animate-plane-gentle" />
+                    <span>{route.toCity}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium mt-0.5">
+                    <span className="font-bold text-flyora-teal-dark">{route.fromCode} → {route.toCode}</span>
+                    <span className="text-slate-300">•</span>
+                    <span>{route.deliveryWindow}</span>
+                    <span className="text-slate-300">•</span>
+                    <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Active
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <ArrowRight size={16} className="text-flyora-teal shrink-0 group-hover:translate-x-1 transition-transform" />
+            </Link>
+          ))}
+        </div>
+
+        {/* DESKTOP VIEW ONLY (hidden md:grid): Preserved Unchanged */}
+        <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-6 pb-0">
           {routes.map((route) => (
             <Link
               key={route.id}

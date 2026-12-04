@@ -393,7 +393,7 @@ const SenderPage: React.FC = () => {
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans relative overflow-x-hidden">
       <Sidebar activeItem="Sender" />
 
-      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-20 lg:pb-12">
+      <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
         {/* Subtle Ambient Flyora Teal Background Wave */}
         <div className="absolute top-0 right-0 w-full h-[460px] overflow-hidden pointer-events-none -z-0">
           <svg className="w-full h-full" viewBox="0 0 1440 460" fill="none" preserveAspectRatio="none">
@@ -411,7 +411,7 @@ const SenderPage: React.FC = () => {
         </div>
 
         {/* ─── Top Header (Global Search + Notification + Profile) ─── */}
-        <header className="flex h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-4 sm:gap-6 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-3 sm:gap-6 relative z-30">
           {/* Global Search Pill */}
           <div className="relative flex-1 max-w-md">
             <div className="flex items-center gap-3 bg-white border border-slate-200/80 hover:border-slate-300 rounded-full px-4 py-2.5 shadow-[0_2px_8px_rgba(10,22,40,0.02)] transition-all">
@@ -456,7 +456,7 @@ const SenderPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-3 w-full sm:w-auto shrink-0">
               <div className="relative hidden sm:block w-64 md:w-72">
                 <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input

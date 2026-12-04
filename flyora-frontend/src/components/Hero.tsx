@@ -5,8 +5,7 @@ import {
 import { Link } from 'react-router-dom';
 import airportBackground from '../assets/airport-background.webp';
 import heroWomanCutout from '../assets/hero-woman-cutout.webp';
-import heroMobileImageV2 from '../assets/hero-mobile-traveler.webp';
-import AdvancedHeroBgAnimation from './AdvancedHeroBgAnimation';
+import MobileHeroShowcase from './MobileHeroShowcase';
 import { trackEvent } from '../utils/analytics';
 
 const Hero: React.FC = () => {
@@ -88,14 +87,14 @@ const Hero: React.FC = () => {
       </div>
 
       {/* LAYER 5 — Unified Responsive Content (Single H1 across mobile and desktop) */}
-      <div className="relative z-30 w-full pt-[120px] lg:pt-36 lg:pb-16 flex flex-col justify-center lg:min-h-[100dvh] bg-gradient-to-b from-white via-flyora-gray-50/50 to-flyora-teal/10 lg:bg-none overflow-hidden lg:overflow-visible">
+      <div className="relative z-30 w-full pt-[96px] sm:pt-[110px] lg:pt-36 lg:pb-16 flex flex-col justify-center lg:min-h-[100dvh] bg-gradient-to-b from-white via-[#F6FBFA] to-white lg:bg-none overflow-hidden lg:overflow-visible">
         {/* Mobile Background Abstract Elements */}
         <div className="lg:hidden absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-flyora-teal/10 blur-[60px] pointer-events-none" />
-        <div className="lg:hidden absolute bottom-1/4 left-0 -ml-16 w-56 h-56 rounded-full bg-flyora-blue/5 blur-[50px] pointer-events-none" />
+        <div className="lg:hidden absolute top-1/3 left-0 -ml-16 w-56 h-56 rounded-full bg-flyora-blue/5 blur-[50px] pointer-events-none" />
 
-        <div className="container-flyora relative z-20">
+        <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-8 lg:px-12 relative z-20">
           <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-14 items-center">
-            <div className="max-w-lg w-full mx-auto lg:mx-0 flex flex-col items-center text-center lg:items-start lg:text-left z-30">
+            <div className="max-w-xl w-full mx-auto lg:mx-0 flex flex-col items-center text-center lg:items-start lg:text-left z-30">
               {/* Top Badge */}
               <div className="inline-flex items-center gap-2.5 bg-white/80 backdrop-blur-xl border border-flyora-gray-200/60 lg:border-flyora-teal/25 rounded-full p-1.5 pr-4 lg:pl-3 lg:py-2 mb-6 shadow-[0_4px_15px_rgba(0,0,0,0.03)] lg:shadow-sm w-max">
                 <div className="lg:hidden w-7 h-7 rounded-full bg-gradient-to-br from-flyora-teal to-flyora-teal-light flex items-center justify-center shadow-inner">
@@ -135,7 +134,7 @@ const Hero: React.FC = () => {
               </p>
 
               {/* CTA Buttons */}
-              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3.5 lg:gap-3 mb-8 lg:mb-10 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
+              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:gap-3 mb-6 lg:mb-10 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
                 <Link
                   id="hero-find-traveler-btn"
                   to={senderCtaTarget}
@@ -181,26 +180,12 @@ const Hero: React.FC = () => {
           </div>
         </div>
 
-        {/* Mobile Hero Image */}
-        <div className="lg:hidden relative w-full flex justify-end mt-6 z-10 overflow-hidden">
-          <div className="absolute inset-0 z-0">
-            <AdvancedHeroBgAnimation />
-          </div>
-          <div className="absolute top-10 -right-10 w-[120%] h-[100%] bg-gradient-to-t from-flyora-teal/30 via-flyora-teal/5 to-transparent z-10 blur-2xl rounded-t-full" />
-          <img
-            src={heroMobileImageV2}
-            alt="Flyorago verified international traveler"
-            width={880}
-            height={1320}
-            {...({ fetchpriority: 'high' } as Record<string, string>)}
-            decoding="async"
-            className="w-full max-w-[440px] object-contain drop-shadow-[0_25px_45px_rgba(13,148,136,0.35)] z-20 scale-[1.3] origin-top-right -mr-6 pb-12 relative"
-          />
-        </div>
+        {/* Mobile Hero Visual Showcase (Google / Meta Tier Animated Multi-Image Deck) */}
+        <MobileHeroShowcase />
       </div>
 
-      {/* Bottom fade to white */}
-      <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-white to-transparent pointer-events-none z-30" />
+      {/* Bottom fade to white (Desktop only so mobile trust strip stays crisp) */}
+      <div className="hidden lg:block absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-white to-transparent pointer-events-none z-30" />
     </section>
   );
 };

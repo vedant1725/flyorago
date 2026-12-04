@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   LayoutGrid, Plane, Package, CalendarDays, Wallet, CreditCard,
   Headphones, Gift, UserRound, Settings, Search, Bell, ChevronDown,
-  ArrowRight, ShieldCheck, BadgeCheck, FileText, Send, Paperclip,
+  ArrowRight, ArrowLeft, ShieldCheck, BadgeCheck, FileText, Send, Paperclip,
   Image, Mic, CheckCheck, Circle, Star, Info, Volume2, Download, Eye
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
@@ -46,6 +46,7 @@ const MessagesPage: React.FC = () => {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string>('');
+  const [mobileShowChat, setMobileShowChat] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [typedMessage, setTypedMessage] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -199,11 +200,11 @@ const MessagesPage: React.FC = () => {
         
         <Sidebar activeItem="Messages" />
 
-        {/* Main Panel */}
-        <main className="fly-main-panel flex flex-row p-0 min-h-[calc(100vh-140px)] gap-0 overflow-hidden bg-white rounded-3xl border border-gray-100 shadow-sm">
+        {/* Main Panel (Responsive Master-Detail on Mobile, Split Pane on Desktop) */}
+        <main className="fly-main-panel flex flex-col md:flex-row p-0 h-[calc(100vh-152px)] md:min-h-[calc(100vh-140px)] md:h-auto gap-0 overflow-hidden bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm">
           
           {/* Chat List Column */}
-          <div className="w-[320px] shrink-0 border-r border-gray-100 flex flex-col h-full bg-slate-50/20">
+          <div className={`${mobileShowChat ? 'hidden md:flex' : 'flex'} w-full md:w-[320px] shrink-0 border-r border-gray-100 flex-col h-full bg-slate-50/20`}>
             {/* Search */}
             <div className="p-4 border-b border-gray-100">
               <div className="relative">
@@ -224,7 +225,7 @@ const MessagesPage: React.FC = () => {
                 <button
                   key={conv.id}
                   type="button"
-                  onClick={() => setSelectedConvId(conv.id)}
+                  onClick={() => { setSelectedConvId(conv.id); setMobileShowChat(true); }}
                   className={`w-full p-4 text-left flex gap-3 hover:bg-slate-50/70 transition-all ${
                     selectedConvId === conv.id ? 'bg-teal-50/40 border-l-[3px] border-flyora-teal pl-[13px]' : ''
                   }`}
@@ -261,12 +262,20 @@ const MessagesPage: React.FC = () => {
           </div>
 
           {/* Active Chat Window Column */}
-          <div className="flex-1 flex flex-col h-full bg-white relative">
+          <div className={`${mobileShowChat ? 'flex' : 'hidden md:flex'} flex-1 flex-col h-full bg-white relative min-w-0`}>
             {activeConv ? (
               <>
                 {/* Chat Header */}
-                <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-white shadow-sm/5 z-10">
-                  <div className="flex gap-3 items-center">
+                <div className="p-3.5 sm:p-4 border-b border-gray-100 flex justify-between items-center bg-white shadow-sm/5 z-10 gap-2">
+                  <div className="flex gap-2.5 sm:gap-3 items-center min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowChat(false)}
+                      className="md:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-flyora-navy shrink-0 active:scale-95"
+                      aria-label="Back to conversations"
+                    >
+                      <ArrowLeft size={16} />
+                    </button>
                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-flyora-teal to-teal-500 text-white flex items-center justify-center font-bold text-sm">
                       {activeConv.avatar}
                     </div>
