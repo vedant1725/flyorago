@@ -22,7 +22,14 @@ const TravelerPage: React.FC = () => {
   const [headerSearchQuery, setHeaderSearchQuery] = useState('');
   const [filterText, setFilterText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [trips, setTrips] = useState<any[]>([]);
+  const [trips, setTrips] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('flyora_cache_traveler_trips');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [bookingRequests, setBookingRequests] = useState<any[]>([]);
   const [totalEarnings, setTotalEarnings] = useState<number>(0);
   const [completedCount, setCompletedCount] = useState<number>(0);
@@ -34,7 +41,9 @@ const TravelerPage: React.FC = () => {
       const data = res?.data || {};
 
       if (Array.isArray(data.trips)) {
-        setTrips(data.trips.filter((t: any) => t.airline !== 'SENDER_REQUEST'));
+        const filtered = data.trips.filter((t: any) => t.airline !== 'SENDER_REQUEST');
+        setTrips(filtered);
+        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
       }
       if (Array.isArray(data.bookings)) {
         setBookingRequests(data.bookings);
@@ -49,7 +58,18 @@ const TravelerPage: React.FC = () => {
         setDeliveredCount(data.delivered_packages);
       }
     } catch (err: any) {
-      console.error("Error fetching traveler overview:", err);
+      console.error("Error fetching traveler overview, falling back to /api/trips/:", err);
+      try {
+        const fallbackRes = await apiFetch('/api/trips/?user_only=true');
+        const list = Array.isArray(fallbackRes?.data)
+          ? fallbackRes.data
+          : (Array.isArray(fallbackRes?.results) ? fallbackRes.results : (Array.isArray(fallbackRes) ? fallbackRes : []));
+        const filtered = list.filter((t: any) => t.airline !== 'SENDER_REQUEST');
+        setTrips(filtered);
+        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
+      } catch (fallbackErr) {
+        console.error("Fallback trips fetch failed:", fallbackErr);
+      }
     }
   };
 
