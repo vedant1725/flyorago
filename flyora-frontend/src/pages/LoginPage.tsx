@@ -137,7 +137,7 @@ const AccountBlockedModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             Go Back
           </button>
           <a
-            href="mailto:support@flyorago.com"
+            href="mailto:support@flyorago.me"
             className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-red-200 hover:shadow-red-300 transition-all hover:scale-[1.02]"
           >
             <MessageCircle size={15} />
@@ -326,7 +326,6 @@ const LoginPage: React.FC = () => {
       const kycStatus = (data.kycStatus || 'APPROVED').toUpperCase();
       localStorage.setItem('flyora_kyc_status', kycStatus);
 
-      sessionStorage.setItem('flyora_show_welcome', 'true');
       navigate('/dashboard');
     } catch (err: any) {
       setErrorType('SERVER_ERROR');
@@ -438,7 +437,6 @@ const LoginPage: React.FC = () => {
       } else if (kycStatus === 'NOT_SUBMITTED') {
         navigate('/kyc');
       } else {
-        sessionStorage.setItem('flyora_show_welcome', 'true');
         navigate('/dashboard');
       }
     } catch (err: any) {

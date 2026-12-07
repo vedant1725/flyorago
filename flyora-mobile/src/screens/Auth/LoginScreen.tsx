@@ -694,7 +694,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
               <TouchableOpacity
                 style={styles.blockedSupportBtn}
-                onPress={() => Linking.openURL('mailto:support@flyorago.com')}
+                onPress={() => Linking.openURL('mailto:support@flyorago.me')}
               >
                 <Ionicons name="mail" size={16} color="#FFFFFF" />
                 <Text style={styles.blockedSupportText}>Contact Support</Text>

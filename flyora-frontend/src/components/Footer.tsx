@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, Phone, ArrowRight } from 'lucide-react';
+import { Mail, MapPin, ArrowRight } from 'lucide-react';
 import { FOOTER_LINKS } from '../constants/routes';
 
 const Footer: React.FC = () => {
@@ -53,18 +53,12 @@ const Footer: React.FC = () => {
               </p>
 
               <div className="space-y-2.5 mb-6">
-                <a href="mailto:hello@flyorago.com" className="flex items-center gap-2.5 text-slate-600 hover:text-flyora-teal text-xs sm:text-[13px] font-semibold transition-colors">
+                <a href="mailto:support@flyorago.me" className="flex items-center gap-2.5 text-slate-600 hover:text-flyora-teal text-xs sm:text-[13px] font-semibold transition-colors">
                   <span className="w-6 h-6 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal flex-shrink-0 shadow-xs">
                     <Mail size={12} />
                   </span>
-                  hello@flyorago.com
+                  support@flyorago.me
                 </a>
-                <div className="flex items-center gap-2.5 text-slate-600 text-xs sm:text-[13px] font-medium">
-                  <span className="w-6 h-6 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal flex-shrink-0 shadow-xs">
-                    <Phone size={12} />
-                  </span>
-                  +1 (800) FLYORA-1
-                </div>
                 <div className="flex items-center gap-2.5 text-slate-600 text-xs sm:text-[13px] font-medium">
                   <span className="w-6 h-6 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal flex-shrink-0 shadow-xs">
                     <MapPin size={12} />

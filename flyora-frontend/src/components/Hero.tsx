@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  ArrowRight, Plane, Globe, Users, Package, CheckCircle, Send
+  ArrowRight, Plane, Send
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import airportBackground from '../assets/airport-background.webp';
@@ -134,7 +134,7 @@ const Hero: React.FC = () => {
               </p>
 
               {/* CTA Buttons */}
-              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:gap-3 mb-6 lg:mb-10 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
+              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:gap-3 mb-6 lg:mb-0 w-full max-w-[320px] sm:max-w-[340px] lg:max-w-none lg:w-auto relative z-30">
                 <Link
                   id="hero-find-traveler-btn"
                   to={senderCtaTarget}
@@ -155,24 +155,6 @@ const Hero: React.FC = () => {
                   Post Your Trip
                   <ArrowRight size={16} className="hidden lg:inline" />
                 </Link>
-              </div>
-
-              {/* Desktop Stats Row */}
-              <div className="hidden lg:grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-6">
-                {[
-                  { icon: <Users size={16} />, value: '50K+', label: 'Happy Users' },
-                  { icon: <Globe size={16} />, value: '120+', label: 'Countries' },
-                  { icon: <Package size={16} />, value: '250K+', label: 'Shipments' },
-                  { icon: <CheckCircle size={16} />, value: '99.8%', label: 'Success Rate' },
-                ].map((s) => (
-                  <div key={s.label} className="flex items-center gap-2">
-                    <span className="text-flyora-teal">{s.icon}</span>
-                    <div>
-                      <p className="text-base font-black text-flyora-navy leading-none">{s.value}</p>
-                      <p className="text-[10px] text-flyora-gray-500 leading-none mt-0.5 whitespace-nowrap">{s.label}</p>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
 

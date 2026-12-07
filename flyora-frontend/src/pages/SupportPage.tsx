@@ -460,7 +460,7 @@ const SupportPage: React.FC = () => {
                     Submit complex queries and booking documentation. We reply within 12 hours.
                   </p>
                 </div>
-                <button type="button" className="fly-btn fly-btn-secondary fly-btn-full mt-6" onClick={() => alert('Compose email to support@flyorago.com')}>support@flyorago.com</button>
+                <a href="mailto:support@flyorago.me" className="fly-btn fly-btn-secondary fly-btn-full mt-6 inline-flex items-center justify-center">support@flyorago.me</a>
               </article>
 
               {/* Hotline support */}

@@ -46,7 +46,7 @@ export function getOrganizationSchema() {
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'customer support',
-      email: 'hello@flyorago.com',
+      email: 'support@flyorago.me',
       availableLanguage: ['English'],
     },
   };

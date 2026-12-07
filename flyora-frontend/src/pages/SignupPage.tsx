@@ -94,7 +94,6 @@ const SignupPage: React.FC = () => {
       const kycStatus = (data.kycStatus || 'APPROVED').toUpperCase();
       localStorage.setItem('flyora_kyc_status', kycStatus);
 
-      sessionStorage.setItem('flyora_show_welcome', 'true');
       trackEvent('signup_completed', { method: 'google', role: userRole });
       navigate('/dashboard');
     } catch (err: any) {
