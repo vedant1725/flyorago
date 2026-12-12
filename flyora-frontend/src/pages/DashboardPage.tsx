@@ -11,7 +11,6 @@ import { KycValidationModal } from '../components/ui/KycValidationModal';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { FoldedMapIllustration } from '../components/ui/FoldedMapIllustration';
-import { WelcomeToFlyoraModal } from '../components/common/WelcomeToFlyoraModal';
 import { useSocket } from '../context/SocketContext';
 import { deriveEffectiveTripStatus, getLinkedBookingsForTrip } from '../utils/tripStatus';
 import { useFlyoraAI } from '../context/FlyoraAIContext';
@@ -53,17 +52,6 @@ const DashboardPage: React.FC = () => {
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Welcome modal on login (showing team photo & FlyoraGo details)
-  const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(() => {
-    return sessionStorage.getItem('flyora_show_welcome') === 'true';
-  });
-
-  const handleCloseWelcomeModal = () => {
-    setShowWelcomeModal(false);
-    sessionStorage.removeItem('flyora_show_welcome');
-    sessionStorage.setItem('flyora_welcome_seen', 'true');
-  };
 
   // Helper to extract array from any API response format
   const extractArray = (res: any): any[] => {
@@ -823,7 +811,6 @@ const DashboardPage: React.FC = () => {
       </main>
 
       <KycValidationModal isOpen={isModalOpen} onClose={closeModal} kycStatus={kycStatus} />
-      <WelcomeToFlyoraModal isOpen={showWelcomeModal} onClose={handleCloseWelcomeModal} />
     </div>
   );
 };

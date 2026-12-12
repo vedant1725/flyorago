@@ -5,6 +5,12 @@ import { Storage, STORAGE_KEYS } from './storage';
 // Automatically detect host IP from Expo Constants (works with Expo Go, real devices & emulators)
 function resolveDefaultBackendUrl(): string {
   if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+        return `http://${host}:8000`;
+      }
+    }
     return 'http://127.0.0.1:8000';
   }
 

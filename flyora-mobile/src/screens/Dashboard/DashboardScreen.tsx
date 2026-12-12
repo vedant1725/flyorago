@@ -49,6 +49,10 @@ interface DashboardCache {
   trips: Trip[];
   shipments: Shipment[];
   trustScore: number;
+  deliverySuccessRate: number;
+  walletBalance: number;
+  escrowBalance: number;
+  totalEarnings: number;
   activeTrip: any;
   activeSenderRequest: any;
   pendingCount: number;
@@ -59,6 +63,62 @@ interface DashboardCache {
   totalEarnings: number;
   recentTxs: RecentTxPreview[];
 }
+
+const PENDING_BOOKING_STATUSES = new Set([
+  'PENDING',
+  'REQUEST_CREATED',
+  'REQUEST_SENT',
+  'REQUEST_RECEIVED',
+  'MATCH_FOUND',
+  'WAITING TRAVELLER',
+  'BOOKING REQUESTED',
+  'PAYMENT PENDING',
+]);
+
+const COMPLETED_BOOKING_STATUSES = new Set([
+  'DELIVERED',
+  'PAYMENT_RELEASED',
+  'RATED',
+  'COMPLETED',
+]);
+
+const IN_TRANSIT_BOOKING_STATUSES = new Set([
+  'ACCEPTED',
+  'PAID',
+  'PARCEL_VERIFIED',
+  'IN_TRANSIT',
+  'IN TRANSIT',
+  'ARRIVED',
+  'OUT_FOR_DELIVERY',
+  'OUT FOR DELIVERY',
+  'OTP_GENERATED',
+  'TRAVELLER ACCEPTED',
+  'PAYMENT COMPLETED',
+  'PICKUP SCHEDULED',
+  'PARCEL VERIFICATION',
+  'RISK ANALYSIS',
+  'READY FOR TRANSIT',
+  'FLIGHT LANDED',
+]);
+
+const CANCELLED_BOOKING_STATUSES = new Set([
+  'REJECTED',
+  'CANCELLED',
+  'DISPUTE_REJECTED',
+]);
+
+const formatCurrencyCompact = (value: number): string => {
+  if (!Number.isFinite(value)) return '₹0';
+  if (Math.abs(value) >= 100000) {
+    return `₹${(value / 1000).toFixed(1)}k`;
+  }
+  return Number.isInteger(value) ? `₹${value.toLocaleString('en-IN')}` : `₹${value.toFixed(2)}`;
+};
+
+const formatWeightKg = (value: number): string => {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+};
 
 let cachedDashboardData: DashboardCache | null = null;
 
@@ -125,6 +185,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [trips, setTrips] = useState<Trip[]>(() => cachedDashboardData?.trips || []);
   const [shipments, setShipments] = useState<Shipment[]>(() => cachedDashboardData?.shipments || []);
   const [trustScore, setTrustScore] = useState<number>(() => cachedDashboardData?.trustScore || 850);
+  const [deliverySuccessRate, setDeliverySuccessRate] = useState<number>(() => cachedDashboardData?.deliverySuccessRate ?? 100);
+  const [walletBalance, setWalletBalance] = useState<number>(() => cachedDashboardData?.walletBalance ?? 0);
+  const [escrowBalance, setEscrowBalance] = useState<number>(() => cachedDashboardData?.escrowBalance ?? 0);
+  const [totalEarnings, setTotalEarnings] = useState<number>(() => cachedDashboardData?.totalEarnings ?? 0);
   const [activeTrip, setActiveTrip] = useState<any>(() => cachedDashboardData?.activeTrip || null);
   const [activeSenderRequest, setActiveSenderRequest] = useState<any>(() => cachedDashboardData?.activeSenderRequest || null);
   const [pendingCount, setPendingCount] = useState<number>(() => cachedDashboardData?.pendingCount || 0);
@@ -287,19 +351,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           parsedActiveTrip = data.trips.find(
             (t: any) =>
               t.airline !== 'SENDER_REQUEST' &&
-              (t.status === 'Active' || t.status === 'IN_TRANSIT' || t.status === 'REQUEST_CREATED')
+              ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED', 'REQUEST_CREATED'].includes(String(t.status || '').toUpperCase().trim())
           ) || null;
           setActiveTrip(parsedActiveTrip);
 
           parsedActiveSenderRequest = data.trips.find(
             (t: any) =>
               t.airline === 'SENDER_REQUEST' &&
-              (t.status === 'Active' || t.status === 'IN_TRANSIT' || t.status === 'REQUEST_CREATED')
+              ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED', 'REQUEST_CREATED'].includes(String(t.status || '').toUpperCase().trim())
           ) || null;
           setActiveSenderRequest(parsedActiveSenderRequest);
 
           parsedActiveTripCount = data.trips.filter(
-            (t: any) => t.airline !== 'SENDER_REQUEST' && (t.status === 'Active' || t.status === 'IN_TRANSIT')
+            (t: any) =>
+              t.airline !== 'SENDER_REQUEST' &&
+              ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED'].includes(String(t.status || '').toUpperCase().trim())
           ).length;
           setActiveTripCount(parsedActiveTripCount);
         } else {
@@ -401,7 +467,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }, []);
 
   useEffect(() => {
-    loadData();
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   const onRefresh = async () => {
@@ -1122,7 +1191,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  topBar: {
+  topUtilityBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

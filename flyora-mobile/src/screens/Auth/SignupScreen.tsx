@@ -1,21 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Dimensions,
+  Animated,
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { promptGoogleAuth } from '../../services/googleAuth';
@@ -42,8 +39,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
 }) => {
   const { signup, verifyOtp, loginWithGoogle } = useAuth();
   const insets = useSafeAreaInsets();
+  const { isCompact, formMaxWidth, signupSkySpacer } =
+    useAuthLayoutMetrics();
 
-  // Form states
+  // Form states (single-step registration)
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [dialCode, setDialCode] = useState('+91');
@@ -74,13 +73,31 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   const [resendCooldown, setResendCooldown] = useState(autoOpenOtp ? 45 : 60);
   const [resending, setResending] = useState(false);
 
+  const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -5, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 40, useNativeDriver: true }),
+    ]).start();
+  };
+
   useEffect(() => {
-    let timer: any;
-    if (isOtpStep && resendCooldown > 0) {
-      timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
-    }
+    if (!isOtpStep || resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
   }, [isOtpStep, resendCooldown]);
+
+  const clearFieldErrors = () => {
+    setNameError('');
+    setEmailError('');
+    setPasswordError('');
+    setConfirmError('');
+    setErrorMessage('');
+  };
 
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || resending) return;
@@ -95,7 +112,10 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
         setOtpError(res.message || 'Failed to resend code.');
       } else {
         setResendCooldown(60);
-        Alert.alert('Code Sent', `A fresh 6-digit verification code was sent to ${email}`);
+        Alert.alert(
+          'Code Sent',
+          `A fresh 6-digit verification code was sent to ${email}`
+        );
       }
     } catch (e: any) {
       setOtpError(e.message || 'Error resending code.');
@@ -105,38 +125,42 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   };
 
   const handleSignup = async () => {
-    if (!fullName.trim()) {
-      setErrorMessage('Please enter your full name.');
-      return;
+    clearFieldErrors();
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    let hasInvalidField = false;
+
+    if (trimmedName.length < 2) {
+      setNameError('Please enter your full name.');
+      hasInvalidField = true;
     }
-    if (!email.trim() || !email.includes('@')) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+      setEmailError('Please enter a valid email address.');
+      hasInvalidField = true;
     }
     if (!password || password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
-      return;
+      setPasswordError('Password must be at least 6 characters.');
+      hasInvalidField = true;
     }
     if (!agreed) {
-      setErrorMessage('You must agree to the Terms & Conditions and Privacy Policy.');
+      setErrorMessage(
+        'Please agree to the Terms of Service & Privacy Policy to continue.'
+      );
+      triggerShake();
       return;
     }
 
     setLoading(true);
-    setErrorMessage('');
-
-    const nameParts = fullName.trim().split(' ');
+    const nameParts = trimmedName.split(/\s+/);
     const firstName = nameParts[0] || 'Member';
     const lastName = nameParts.slice(1).join(' ') || '';
-
-    const cleanDigits = mobileNumber.replace(/\D/g, '');
-    const formattedPhone = cleanDigits.length >= 10 ? `${dialCode}${cleanDigits}` : '';
 
     const res = await signup({
       firstName,
       lastName,
-      email: email.trim().toLowerCase(),
-      phone: formattedPhone,
+      email: trimmedEmail,
+      phone: '',
       password,
     });
 
@@ -146,13 +170,16 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
       setIsOtpStep(true);
       setResendCooldown(60);
     } else {
-      setErrorMessage(res.message || 'Registration failed. Please check your details.');
+      setErrorMessage(
+        res.message || 'Registration failed. Please check your details.'
+      );
+      triggerShake();
     }
   };
 
   const handleVerifyOtp = async () => {
-    if (otpCode.length < 4) {
-      setOtpError('Please enter the OTP verification code.');
+    if (otpCode.trim().length < 4) {
+      setOtpError('Please enter the 6-digit verification code.');
       return;
     }
 
@@ -163,7 +190,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
     setOtpLoading(false);
 
     if (!res.success) {
-      setOtpError(res.message || 'Invalid or expired OTP code.');
+      setOtpError(res.message || 'Invalid or expired verification code.');
     }
   };
 
@@ -210,28 +237,11 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
-
-      {/* Aqua Water Fluid Gradient: Deep Aqua Water-Green blending into crisp Pure White */}
-      <LinearGradient
-        colors={['#A7F3D0', '#CCFBF1', '#E6FAF6', '#F4FBF9', '#FFFFFF', '#FFFFFF']}
-        locations={[0, 0.18, 0.38, 0.6, 0.85, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Decorative Water Glow Waves & Plane Watermark */}
-      <View style={styles.waterGlowCircle} pointerEvents="none" />
-      <View style={styles.planeArtWrap} pointerEvents="none">
-        <ExpoImage
-          source={require('../../../assets/images/home-header-plane.png')}
-          style={styles.planeArt}
-          contentFit="contain"
-          priority="high"
-        />
-      </View>
+      <AuthCanvasBackground compactHero />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardContainer}
+        style={styles.flexOne}
       >
         <ScrollView
           contentContainerStyle={[
@@ -239,6 +249,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
             { paddingTop: getSafeHeaderPaddingTop(insets.top) + 2 },
           ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
@@ -578,8 +589,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
   },
-  keyboardContainer: {
+  flexOne: {
     flex: 1,
   },
   scrollContent: {
@@ -612,11 +624,11 @@ const styles = StyleSheet.create({
   },
   planeArt: {
     width: '100%',
-    height: '100%',
   },
   topBar: {
+    width: '100%',
+    minHeight: 34,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: verticalScale(6),
     zIndex: 2,
@@ -626,14 +638,14 @@ const styles = StyleSheet.create({
     height: moderateScale(38),
     borderRadius: moderateScale(12),
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: '#D9EAE6',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#062738',
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowRadius: 8,
     elevation: 2,
   },
   logoBlock: {
@@ -687,7 +699,8 @@ const styles = StyleSheet.create({
     fontSize: fontScale(24),
     fontWeight: '900',
     color: '#062738',
-    letterSpacing: -0.5,
+    letterSpacing: -0.8,
+    lineHeight: 29,
   },
   welcomeSub: {
     fontSize: fontScale(12.5),
@@ -698,10 +711,13 @@ const styles = StyleSheet.create({
     lineHeight: fontScale(17),
     maxWidth: 300,
   },
-  errorBox: {
+  titleDot: {
+    color: '#089A8D',
+  },
+  errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: 'rgba(254, 242, 242, 0.95)',
     borderWidth: 1,
     borderColor: '#FEE2E2',
     borderRadius: moderateScale(14),
@@ -709,7 +725,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: moderateScale(12),
     marginBottom: verticalScale(14),
     gap: 8,
-    zIndex: 2,
   },
   errorText: {
     fontSize: fontScale(12),
@@ -792,15 +807,14 @@ const styles = StyleSheet.create({
     height: moderateScale(19),
     borderRadius: moderateScale(6),
     borderWidth: 1.5,
-    borderColor: '#5EEAD4',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#7CC7BE',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 2,
   },
   checkboxActive: {
-    backgroundColor: '#0D9488',
-    borderColor: '#0D9488',
+    backgroundColor: '#089A8D',
+    borderColor: '#089A8D',
   },
   termsText: {
     flex: 1,
@@ -852,7 +866,7 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: 'rgba(6, 39, 56, 0.1)',
   },
   dividerText: {
     fontSize: fontScale(11.5),
@@ -894,6 +908,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 'auto',
+    paddingTop: 22,
+    paddingBottom: 6,
   },
   footerPrompt: {
     fontSize: fontScale(12.8),
@@ -943,7 +960,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: moderateScale(15),
     borderWidth: 1.5,
-    borderColor: '#0D9488',
+    borderColor: '#089A8D',
     textAlign: 'center',
     fontSize: fontScale(22),
     fontWeight: '900',
@@ -961,7 +978,7 @@ const styles = StyleSheet.create({
   resendCodeText: {
     fontSize: fontScale(13),
     fontWeight: '700',
-    color: '#0D9488',
+    color: '#089A8D',
   },
   changeEmailBtn: {
     alignItems: 'center',

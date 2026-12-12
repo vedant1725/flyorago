@@ -1,18 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   Animated,
-  Dimensions,
   Platform,
   Easing,
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image as ExpoImage } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +19,17 @@ interface SplashViewProps {
   onFinish?: () => void;
 }
 
+const GLOBE_ASPECT_RATIO = 768 / 486;
+const PLANE_ASPECT_RATIO = 374 / 113;
+const HORIZON_IMAGE_MAX_WIDTH = 540;
+
+/**
+ * Production launch splash screen with asset-ready gating so animations never
+ * clip on slower dev/Expo Go loads:
+ * 1) Frosted globe & landmarks rise gently
+ * 2) Airliner glides smoothly upward across the sky
+ * 3) Brand emblem, wordmark, and tagline reveal in sequence
+ */
 export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -109,7 +119,7 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
         duration: 400,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
 
     // 3. Center Logo: Springs cleanly into dead-center
     Animated.sequence([
@@ -176,7 +186,7 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
       Animated.sequence([
         Animated.timing(progressAnim, {
           toValue: 1,
-          duration: 1100,
+          duration: 1150,
           easing: Easing.bezier(0.4, 0, 0.2, 1),
           useNativeDriver: true,
         }),
@@ -186,15 +196,109 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
           useNativeDriver: true,
         }),
       ])
-    ).start();
+    );
 
     // Smooth handoff to main app
     const timer = setTimeout(() => {
       if (onFinish) onFinish();
     }, 2800);
 
-    return () => clearTimeout(timer);
-  }, []);
+    const finishTimer = setTimeout(() => {
+      if (onFinishRef.current) onFinishRef.current();
+    }, 2800);
+
+    return () => {
+      clearTimeout(finishTimer);
+      floatLoop.stop();
+      progressLoop.stop();
+    };
+  }, [
+    assetsReady,
+    globeOpacity,
+    globeTranslateY,
+    logoOpacity,
+    logoScale,
+    logoTranslateY,
+    planeFloatY,
+    planeOpacity,
+    planeScale,
+    planeTranslateX,
+    planeTranslateY,
+    progressAnim,
+    textOpacity,
+    textTranslateY,
+    width,
+  ]);
+
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? 28 : 16);
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 18);
+  const usableHeight = Math.max(height - topInset - bottomInset, 420);
+  const isCompactHeight = usableHeight < 620;
+
+  const topSpacing = Math.round(
+    Math.min(Math.max(usableHeight * (isCompactHeight ? 0.03 : 0.06), 14), 52)
+  );
+  const logoSize = Math.round(
+    Math.max(82, Math.min(usableHeight * 0.165, width * 0.34, 140))
+  );
+  const logoMarginBottom = isCompactHeight ? 6 : 10;
+  const wordmarkFontSize = Math.round(
+    Math.min(Math.max(usableHeight * 0.049, 28), 42)
+  );
+  const tmFontSize = Math.max(8, Math.round(wordmarkFontSize * 0.24));
+  const taglineFontSize = Math.round(
+    Math.min(Math.max(usableHeight * 0.019, 12.5), 15.5)
+  );
+  const taglineMarginTop = isCompactHeight ? 4 : 8;
+  const mottoFontSize = Math.round(
+    Math.min(Math.max(usableHeight * 0.016, 11), 13)
+  );
+
+  const brandBlockHeight =
+    topSpacing +
+    logoSize +
+    logoMarginBottom +
+    Math.round(wordmarkFontSize * 1.12) +
+    taglineMarginTop +
+    Math.round(taglineFontSize * 1.45) +
+    12;
+  const footerBlockHeight = 56;
+  const fallbackHorizonHeight = Math.max(
+    usableHeight - brandBlockHeight - footerBlockHeight - 24,
+    130
+  );
+
+  const stageWidth =
+    horizonLayout && horizonLayout.width > 0
+      ? Math.min(horizonLayout.width, HORIZON_IMAGE_MAX_WIDTH)
+      : Math.max(240, Math.min(width, HORIZON_IMAGE_MAX_WIDTH));
+  const stageHeight =
+    horizonLayout && horizonLayout.height > 0
+      ? horizonLayout.height
+      : fallbackHorizonHeight;
+
+  // Fit globe cleanly inside lower portion and position airplane cleanly above it
+  const maxGlobeHeight = Math.round(stageHeight * 0.72);
+  const globeHeight = Math.max(
+    90,
+    Math.floor(Math.min(stageWidth / GLOBE_ASPECT_RATIO, maxGlobeHeight))
+  );
+  const globeWidth = Math.round(globeHeight * GLOBE_ASPECT_RATIO);
+
+  const rawPlaneWidth = Math.round(globeWidth * 0.52);
+  const rawPlaneHeight = Math.round(rawPlaneWidth / PLANE_ASPECT_RATIO);
+  const idealPlaneBottom = Math.round(globeHeight * 0.98);
+  const planeBottomOffset = Math.max(
+    Math.round(globeHeight * 0.72),
+    Math.min(idealPlaneBottom, stageHeight - rawPlaneHeight - 12)
+  );
+  const maxPlaneHeight = Math.max(28, stageHeight - planeBottomOffset - 8);
+  const planeHeight = Math.min(rawPlaneHeight, maxPlaneHeight);
+  const planeWidth = Math.round(planeHeight * PLANE_ASPECT_RATIO);
+  const planeLeftOffset = Math.round((globeWidth - planeWidth) * 0.62);
+
+  const trackWidth = Math.round(Math.min(Math.max(width * 0.34, 120), 160));
+  const sliderWidth = Math.round(trackWidth * 0.44);
 
   // Responsive Airplane trajectory interpolation
   const planeTranslateX = planeProgress.interpolate({
@@ -239,8 +343,10 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
   const SLIDER_WIDTH = Math.round(TRACK_WIDTH * 0.42);
   const translateX = progressAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [-SLIDER_WIDTH, TRACK_WIDTH],
+    outputRange: [-sliderWidth, trackWidth],
   });
+
+  const combinedPlaneY = Animated.add(planeTranslateY, planeFloatY);
 
   return (
     <View style={styles.rootContainer}>
@@ -336,7 +442,6 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
             ],
           },
         ]}
-        pointerEvents="none"
       >
         <ExpoImage
           source={require('../../assets/images/splash-flight-airplane.png')}
@@ -418,19 +523,52 @@ export const SplashView: React.FC<SplashViewProps> = ({ onFinish }) => {
         <View style={[styles.loaderTrack, { width: TRACK_WIDTH }]}>
           <Animated.View
             style={[
-              styles.loaderSlider,
+              styles.textGroup,
               {
-                width: SLIDER_WIDTH,
-                transform: [{ translateX }],
+                opacity: textOpacity,
+                transform: [{ translateY: textTranslateY }],
               },
             ]}
           >
-            <LinearGradient
-              colors={['#2DD4BF', '#0D9488', '#0F766E']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.gradientBar}
-            />
+            <View style={styles.wordmarkRow}>
+              <Text
+                allowFontScaling={false}
+                style={[
+                  styles.wordmarkText,
+                  {
+                    fontSize: wordmarkFontSize,
+                    lineHeight: Math.round(wordmarkFontSize * 1.12),
+                  },
+                ]}
+              >
+                flyora<Text style={styles.wordmarkAccent}>go</Text>
+              </Text>
+              <Text
+                allowFontScaling={false}
+                style={[
+                  styles.tmText,
+                  {
+                    fontSize: tmFontSize,
+                    marginTop: Math.round(wordmarkFontSize * 0.14),
+                  },
+                ]}
+              >
+                TM
+              </Text>
+            </View>
+
+            <Text
+              maxFontSizeMultiplier={1.15}
+              style={[
+                styles.taglineText,
+                {
+                  fontSize: taglineFontSize,
+                  marginTop: taglineMarginTop,
+                },
+              ]}
+            >
+              Ship. <Text style={styles.taglineAccent}>Travel.</Text> Connect.
+            </Text>
           </Animated.View>
         </View>
 
@@ -580,7 +718,7 @@ const styles = StyleSheet.create({
   },
   loaderSlider: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 999,
     overflow: 'hidden',
   },
   gradientBar: {
