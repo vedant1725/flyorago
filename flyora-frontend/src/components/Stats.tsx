@@ -72,37 +72,6 @@ const MOBILE_PLATFORM_PILLARS = [
   },
 ];
 
-const MOBILE_PLATFORM_PILLARS = [
-  {
-    icon: Users,
-    title: 'KYC Verified',
-    subtitle: 'ID-checked users',
-    color: '#0d9488',
-    bg: 'rgba(13,148,136,0.08)',
-  },
-  {
-    icon: Shield,
-    title: 'Escrow Held',
-    subtitle: 'Safe payments',
-    color: '#4f46e5',
-    bg: 'rgba(79,70,229,0.08)',
-  },
-  {
-    icon: Package,
-    title: 'OTP Lock',
-    subtitle: 'Verified handover',
-    color: '#0284c7',
-    bg: 'rgba(2,132,199,0.08)',
-  },
-  {
-    icon: Globe,
-    title: 'Global Routes',
-    subtitle: 'India & Worldwide',
-    color: '#059669',
-    bg: 'rgba(5,150,105,0.08)',
-  },
-];
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 const Stats: React.FC = () => {
   const [sectionRef, inView] = useInView(0.12);
@@ -273,7 +242,6 @@ const Stats: React.FC = () => {
             />
             <span>End-to-end KYC, escrow &amp; OTP verification built into every corridor.</span>
           </div>
-        </div>
         </div>
 
       </div>
