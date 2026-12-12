@@ -3127,9 +3127,82 @@ const AdminDashboardPage: React.FC = () => {
           filter: drop-shadow(0px 3px 6px rgba(13, 148, 136, 0.2));
         }
 
-        /* ── PROGRESS FILL ── */
+        /* ── PROGRESS FILL & MNC DATA-SCIENTIST THEME OVERRIDES ── */
         .animate-progress-fill {
           animation: admin-progress-fill 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .admin-section-bg {
+          background-color: #F7FAFC !important;
+          background-image: none !important;
+        }
+        .admin-header {
+          background: rgba(255, 255, 255, 0.92) !important;
+          backdrop-filter: blur(12px);
+          border-bottom: 1px solid #E2E8F0 !important;
+        }
+        .admin-stat-card {
+          background: #FFFFFF !important;
+          border: 1px solid rgba(226, 232, 240, 0.9) !important;
+          border-radius: 16px !important;
+          box-shadow: 0 4px 18px -8px rgba(10, 22, 40, 0.05) !important;
+          font-variant-numeric: tabular-nums;
+          transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .admin-stat-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(13, 148, 136, 0.35) !important;
+          box-shadow: 0 12px 28px -10px rgba(13, 148, 136, 0.14) !important;
+        }
+        .admin-table-card {
+          background: #FFFFFF !important;
+          border: 1px solid rgba(226, 232, 240, 0.9) !important;
+          border-radius: 18px !important;
+          box-shadow: 0 4px 20px -10px rgba(10, 22, 40, 0.05) !important;
+        }
+        .admin-table-head th {
+          background: #F8FAFC !important;
+          color: #64748B !important;
+          font-size: 10.5px !important;
+          font-weight: 800 !important;
+          letter-spacing: 0.06em !important;
+          border-bottom: 1px solid #E2E8F0 !important;
+        }
+        .glass-panel {
+          background: #FFFFFF !important;
+          border: 1px solid rgba(226, 232, 240, 0.85) !important;
+          box-shadow: 0 4px 20px -10px rgba(10, 22, 40, 0.05) !important;
+        }
+        /* ── CLEAN WHITE MNC SIDEBAR (Matching User Dashboard) ── */
+        .admin-sidebar {
+          background: #FFFFFF !important;
+          border-right: 1px solid #E2E8F0 !important;
+          box-shadow: none !important;
+        }
+        .admin-sidebar-logo {
+          border-bottom: 1px solid #F1F5F9 !important;
+        }
+        .admin-nav-item {
+          border-radius: 12px !important;
+          color: #475569 !important;
+        }
+        .admin-nav-item:hover {
+          background: #F8FAFC !important;
+          color: #0A1628 !important;
+          transform: none !important;
+        }
+        .admin-nav-item.active {
+          background: #F0FDFA !important;
+          color: #0F766E !important;
+          box-shadow: inset 0 0 0 1px rgba(13, 148, 136, 0.16) !important;
+        }
+        .admin-nav-item.active::before {
+          display: none !important;
+        }
+        .admin-chart-card {
+          background: #FFFFFF !important;
+          border: 1px solid rgba(226, 232, 240, 0.9) !important;
+          border-radius: 20px !important;
+          box-shadow: 0 4px 20px -10px rgba(10, 22, 40, 0.05) !important;
         }
       `}</style>
 
@@ -3172,7 +3245,7 @@ const AdminDashboardPage: React.FC = () => {
 
             {/* Nav */}
             <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-0.5 max-h-[calc(100vh-180px)]">
-              <p className="text-[9px] font-black uppercase tracking-widest px-3 pb-2 text-white/70" style={{ letterSpacing: '0.15em' }}>MANAGEMENT</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-widest px-3 pb-2 text-slate-400" style={{ letterSpacing: '0.12em' }}>MANAGEMENT</p>
               {navItems.map((item, idx) => (
                 <button
                   key={item.tab}
@@ -3187,9 +3260,9 @@ const AdminDashboardPage: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <item.icon
                       size={16}
-                      style={{ color: tab === item.tab ? '#0D9488' : 'rgba(255,255,255,0.85)', transition: 'color .2s ease' }}
+                      style={{ color: tab === item.tab ? '#0D9488' : '#64748B', transition: 'color .2s ease' }}
                     />
-                    <span className="text-[13px] font-bold" style={{ color: tab === item.tab ? '#0F766E' : 'rgba(255,255,255,0.92)' }}>{item.label}</span>
+                    <span className="text-[13px] font-semibold" style={{ color: tab === item.tab ? '#0F766E' : '#334155' }}>{item.label}</span>
                   </div>
                   {(item.badge ?? 0) > 0 && (
                     <span
@@ -3218,12 +3291,12 @@ const AdminDashboardPage: React.FC = () => {
           </div>
 
           {/* Bottom user + sign out */}
-          <div className="p-3" style={{ borderTop: '1px solid rgba(255,255,255,0.15)' }}>
-            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl mb-1" style={{ background: 'rgba(0,0,0,0.12)' }}>
-              <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-black bg-white text-[#0D9488] shadow-sm">A</div>
+          <div className="p-3 border-t border-slate-100">
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl mb-1.5 bg-slate-50 border border-slate-200/70">
+              <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-black bg-[#0D9488] text-white shadow-2xs">A</div>
               <div className="min-w-0">
-                <p className="text-[12px] font-bold truncate text-white">System Admin</p>
-                <p className="text-[9px] font-extrabold uppercase tracking-wider text-white/70">Super Admin</p>
+                <p className="text-[12px] font-bold truncate text-[#0A1628]">System Admin</p>
+                <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Super Admin</p>
               </div>
             </div>
             <button
@@ -3238,7 +3311,7 @@ const AdminDashboardPage: React.FC = () => {
                 sessionStorage.removeItem('flyora_admin_stats');
                 navigate('/admin/login');
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-white/80 hover:text-white hover:bg-white/10"
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-slate-600 hover:text-rose-600 hover:bg-rose-50"
             >
               <LogOut size={15} />
               <span className="text-[13px] font-bold">Sign Out</span>
@@ -3342,18 +3415,18 @@ const AdminDashboardPage: React.FC = () => {
           {tab === 'overview' && (
             <div className="admin-tab-content space-y-6">
               {/* Page Header */}
-              <div className="flex flex-col sm:flex-row sm:items-start sm:items-center justify-between gap-4 pb-2">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-2xl md:text-3xl font-black tracking-tight" style={{ color: '#0A1628' }}>
-                      {greet}, Administrator
-                    </h1>
-                    <span className="text-xl">👋</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                    <span>Here's your platform metrics summary.</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
-                    <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 rounded-full font-bold select-none">
+              <div className="bg-white rounded-[20px] border border-slate-200/80 shadow-[0_6px_24px_-12px_rgba(10,22,40,0.06)] px-5 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[11px] font-bold text-[#0D9488] uppercase tracking-wider">
+                    Executive Telemetry Console
+                  </p>
+                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[#0A1628]">
+                    {greet}, Administrator
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+                    <span>Real-time platform metrics &amp; risk overview</span>
+                    <span className="hidden sm:inline w-1 h-1 rounded-full bg-slate-300" />
+                    <div className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-2.5 py-0.5 rounded-full text-[11px] font-bold select-none">
                       <span className="relative flex h-2 w-2">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -3362,61 +3435,59 @@ const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 self-start sm:self-auto">
-                  <div
-                    className="flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-2xl glass-panel text-slate-700 shadow-sm"
-                  >
-                    <Calendar size={13} className="text-teal-600" />{dateStr}
+                <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+                  <div className="flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700">
+                    <Calendar size={13} className="text-[#0D9488]" />{dateStr}
                   </div>
                 </div>
               </div>
 
               {/* ── Stat Cards ── */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                {statCards.map((c, i) => (
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                {statCards.map((c, i) => {
+                  const mncAccent = i === 4 && c.val > 0 ? '#D97706' : (i % 2 === 0 ? '#0D9488' : '#0A1628');
+                  return (
                   <div
                     key={i}
-                    className="admin-stat-card p-5 cursor-pointer flex flex-col justify-between h-[156px] relative select-none"
+                    className="admin-stat-card p-4 sm:p-5 cursor-pointer flex flex-col justify-between min-h-[136px] sm:h-[152px] relative select-none"
                     onClick={() => { if (i === 4) setTab('kyc'); else if (i === 0) setTab('users'); else if (i === 1) setTab('trips'); else if (i === 2) setTab('bookings'); else setTab('shipments'); }}
                   >
                     {/* Top row */}
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{c.label}</span>
+                    <div className="flex items-center justify-between mb-2 gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">{c.label}</span>
                       <div
-                        className="admin-stat-icon"
-                        style={{ background: `${c.color}10`, color: c.color }}
+                        className="admin-stat-icon shrink-0"
+                        style={{ background: '#F0FDFA', color: '#0D9488' }}
                       >
-                        <c.icon size={18} />
+                        <c.icon size={17} />
                       </div>
                     </div>
 
                     {/* Value + Sparkline */}
                     <div className="flex items-baseline justify-between gap-2 my-auto">
-                      <div className="text-3xl font-extrabold text-slate-900 tracking-tight leading-none">
+                      <div className="text-2xl sm:text-3xl font-black text-[#0A1628] tracking-tight leading-none tabular-nums">
                         {loading ? (
                           <span className="inline-block w-16 h-8 rounded-lg admin-shimmer" />
                         ) : (
                           c.val.toLocaleString()
                         )}
                       </div>
-                      <div className="opacity-90">
-                        <Sparkline data={c.spark} color={c.color} />
+                      <div className="opacity-85 shrink-0">
+                        <Sparkline data={c.spark} color={mncAccent} />
                       </div>
                     </div>
 
                     {/* Bottom row: Trend indicator */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100/80">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${c.up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                          }`}>
-                          <TrendingUp size={11} className={c.up ? '' : 'rotate-180'} />
-                          {c.sub}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-medium text-slate-400">vs last week</span>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${c.up ? 'bg-teal-50 text-[#0F766E]' : 'bg-amber-50 text-amber-700'}`}>
+                        <TrendingUp size={11} className={c.up ? '' : 'rotate-180'} />
+                        {c.sub}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-400 whitespace-nowrap">vs last week</span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* ── Charts Row ── */}
