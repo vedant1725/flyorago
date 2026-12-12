@@ -22,20 +22,80 @@ import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, fontScale, scale } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
-import { apiFetch } from '../../services/api';
+import { apiFetch, extractParcelImages } from '../../services/api';
 import { Storage, STORAGE_KEYS } from '../../services/storage';
 import { GlobalNotificationSync } from '../../services/notificationSync';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { QrViewModal } from '../../components/QrViewModal';
 import { DeliverySuccessModal } from '../../components/DeliverySuccessModal';
+import { NativeQRCode } from '../../components/NativeQRCode';
+import { UserAvatar } from '../../components/UserAvatar';
 
 const { width } = Dimensions.get('window');
+
+// In-memory cache for 0ms instant opening on SenderDetailsScreen
+const SENDER_DETAILS_MEMORY_CACHE = new Map<string, { booking: any; wallet: number }>();
+
+function buildSeedBookingFromRequest(requestId: string | number, req: any) {
+  if (!req || typeof req !== 'object') return null;
+  const imgs = extractParcelImages(
+    req.parcel_images,
+    req.accepted_parcel_types,
+    req.package_images,
+    req.package_image,
+    req.verification_images
+  );
+  const safeWeight = parseFloat(req.capacity_weight || req.weight || 1) || 1.0;
+  let noteRecName = '';
+  let noteRecPhone = '';
+  let noteRecAddr = '';
+  if (req.notes) {
+    try {
+      const parsed = typeof req.notes === 'string' ? JSON.parse(req.notes) : req.notes;
+      if (parsed?.receiver_name) noteRecName = String(parsed.receiver_name).trim();
+      if (parsed?.receiver_phone) noteRecPhone = String(parsed.receiver_phone).trim();
+      if (parsed?.receiver_address) noteRecAddr = String(parsed.receiver_address).trim();
+    } catch {}
+  }
+  const directName = String(req.receiver_name || '').trim();
+  const seedRecName = noteRecName || (directName && directName.toLowerCase() !== 'receiver' ? directName : '') || (req.terminal_from && !['N/A', 'Receiver'].includes(req.terminal_from) ? req.terminal_from : 'Receiver');
+  const seedRecPhone = noteRecPhone || String(req.receiver_phone || '').trim() || (req.terminal_to && req.terminal_to !== 'N/A' ? req.terminal_to : '');
+  const seedRecAddr = noteRecAddr || String(req.receiver_address || '').trim() || req.to_location || '';
+
+  return {
+    rawId: req.id || requestId,
+    id: `#REQ${req.id || requestId}`,
+    status: req.status === 'Active' ? 'Searching for Traveler' : (req.status || 'Searching for Traveler'),
+    createdAt: 'Loading latest...',
+    packageName: req.aircraft || req.package_name || 'Parcel Request',
+    packageCategory: req.aircraft || req.package_category || 'General',
+    packageImages: imgs,
+    weight: safeWeight,
+    reward: safeWeight * 10.0,
+    deliveryOtp: String(((Number(req.id || requestId || 1) * 3791 + 100000) % 900000) + 100000),
+    deliveryQrCode: null,
+    route: {
+      from: req.from_location || req.route?.from || 'Origin',
+      to: req.to_location || req.route?.to || 'Destination',
+      depDate: req.departure_date || 'Flexible',
+    },
+    traveler: null,
+    linkedBookingId: null,
+    paymentStatus: 'Unpaid',
+    escrowStatus: 'Not Locked',
+    receiver: {
+      name: seedRecName,
+      phone: seedRecPhone,
+      address: seedRecAddr,
+    },
+  };
+}
 
 interface SenderDetailsScreenProps {
   requestId: string | number;
   initialRequest?: any;
   onBack: () => void;
-  onOpenChat?: () => void;
+  onOpenChat?: (target?: { userId?: number; userName?: string }) => void;
 }
 
 export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
@@ -45,15 +105,26 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
   onOpenChat,
 }) => {
   const insets = useSafeAreaInsets();
-  const [booking, setBooking] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = String(requestId || '');
+  const [booking, setBooking] = useState<any>(() => {
+    if (cacheKey && SENDER_DETAILS_MEMORY_CACHE.has(cacheKey)) {
+      return SENDER_DETAILS_MEMORY_CACHE.get(cacheKey)!.booking;
+    }
+    return buildSeedBookingFromRequest(requestId, initialRequest);
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (cacheKey && SENDER_DETAILS_MEMORY_CACHE.has(cacheKey)) return false;
+    return !initialRequest;
+  });
   const [refreshing, setRefreshing] = useState(false);
 
   // Escrow Payment Modal State
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'upi' | 'wallet'>('upi');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [senderWalletBalance, setSenderWalletBalance] = useState<number>(0);
+  const [senderWalletBalance, setSenderWalletBalance] = useState<number>(() => {
+    return (cacheKey && SENDER_DETAILS_MEMORY_CACHE.get(cacheKey)?.wallet) || 0;
+  });
 
   // Dispute Modal State
   const [showDisputeModal, setShowDisputeModal] = useState(false);
@@ -114,20 +185,17 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         setLoading(true);
       }
 
-      // Parallel async fetch for instant response time
-      const [bookingsRes, tripsRes] = await Promise.all([
-        apiFetch('/api/bookings/?user_only=true&page_size=50').catch(() => null),
-        apiFetch('/api/trips/?user_only=true&page_size=50').catch(() => null),
+      // Parallel 3-way async fetch for instant response time
+      const [bookingsRes, tripsRes, walletRes] = await Promise.all([
+        apiFetch('/api/bookings/?user_only=true&page_size=25').catch(() => null),
+        apiFetch('/api/trips/?user_only=true&page_size=25').catch(() => null),
+        apiFetch('/api/wallet/summary').catch(() => null),
       ]);
 
-      // Also fetch sender wallet balance
-      try {
-        const walletRes = await apiFetch('/api/wallet/summary');
-        if ((walletRes as any)?.data?.balance_available !== undefined) {
-          setSenderWalletBalance(parseFloat((walletRes as any).data.balance_available) || 0);
-        }
-      } catch (wErr) {
-        // silent
+      let latestWallet = senderWalletBalance;
+      if ((walletRes as any)?.data?.balance_available !== undefined) {
+        latestWallet = parseFloat((walletRes as any).data.balance_available) || 0;
+        setSenderWalletBalance(latestWallet);
       }
 
       let bookingsData: any[] = [];
@@ -228,6 +296,7 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
               id: typeof tData === 'object' ? tData.id : null,
               name: tName,
               email: typeof tData === 'object' && tData.email ? tData.email : 'traveler@flyorago.com',
+              avatar: typeof tData === 'object' ? (tData.avatar || '') : '',
               phone: typeof tData === 'object' && tData.phone ? tData.phone : '',
               flightNo: (typeof tData === 'object' && tData.flightNo) || trDetails.flight_number || linkedBooking.flight_number || 'FL-782',
               airline: (typeof tData === 'object' && tData.airline) || trDetails.airline || linkedBooking.airline || 'Commercial Airline',
@@ -268,34 +337,60 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
           linkedBooking?.deliveryOtp ||
           String(((Number(targetBookingId) * 3791 + 100000) % 900000) + 100000);
 
-        // Collect photos
-        const allImgs: string[] = [];
-        if (senderTrip?.accepted_parcel_types && Array.isArray(senderTrip.accepted_parcel_types)) {
-          allImgs.push(...senderTrip.accepted_parcel_types);
-        }
-        if (linkedBooking?.package_image) {
-          try {
-            const parsed = JSON.parse(linkedBooking.package_image);
-            if (Array.isArray(parsed)) allImgs.push(...parsed);
-          } catch {
-            if (typeof linkedBooking.package_image === 'string' && linkedBooking.package_image.length > 30) {
-              allImgs.push(linkedBooking.package_image);
-            }
-          }
-        }
+        // Collect photos (resolving /media/... paths against active backend base URL)
+        const allImgs = extractParcelImages(
+          senderTrip?.parcel_images,
+          senderTrip?.accepted_parcel_types,
+          linkedBooking?.package_images,
+          linkedBooking?.package_image,
+          linkedBooking?.accepted_parcel_types,
+          linkedBooking?.verification_images
+        );
 
-        // Parse receiver info safely
-        let recName = linkedBooking?.receiver_name || (senderTrip?.terminal_from && senderTrip?.terminal_from !== 'N/A' ? senderTrip.terminal_from : '') || 'Receiver';
-        let recPhone = linkedBooking?.receiver_phone || (senderTrip?.terminal_to && senderTrip?.terminal_to !== 'N/A' ? senderTrip.terminal_to : '') || '';
-        let recAddress = linkedBooking?.receiver_address || senderTrip?.to_location || '';
+        // Parse receiver info safely: prefer full notes/booking receiver over 20-char terminal_from/to
+        let noteName = '';
+        let notePhone = '';
+        let noteAddress = '';
         if (senderTrip?.notes) {
           try {
-            const parsed = JSON.parse(senderTrip.notes);
-            if (parsed.receiver_name) recName = parsed.receiver_name;
-            if (parsed.receiver_phone) recPhone = parsed.receiver_phone;
-            if (parsed.receiver_address) recAddress = parsed.receiver_address;
+            const parsed = typeof senderTrip.notes === 'string' ? JSON.parse(senderTrip.notes) : senderTrip.notes;
+            if (parsed?.receiver_name) noteName = String(parsed.receiver_name).trim();
+            if (parsed?.receiver_phone) notePhone = String(parsed.receiver_phone).trim();
+            if (parsed?.receiver_address) noteAddress = String(parsed.receiver_address).trim();
           } catch { }
         }
+
+        const rawBookingRecName = String(linkedBooking?.receiver_name || linkedBooking?.receiver?.name || '').trim();
+        const validBookingRecName =
+          rawBookingRecName && !['receiver', 'designated receiver', 'recipient'].includes(rawBookingRecName.toLowerCase())
+            ? rawBookingRecName
+            : '';
+        const tripRecName = String(senderTrip?.receiver_name || '').trim();
+        const validTripRecName =
+          tripRecName && !['receiver', 'designated receiver', 'recipient'].includes(tripRecName.toLowerCase())
+            ? tripRecName
+            : '';
+
+        const recName =
+          noteName ||
+          validBookingRecName ||
+          validTripRecName ||
+          (senderTrip?.terminal_from && !['N/A', 'Receiver'].includes(senderTrip.terminal_from) ? senderTrip.terminal_from : '') ||
+          'Receiver';
+
+        const recPhone =
+          notePhone ||
+          String(linkedBooking?.receiver_phone || linkedBooking?.receiver?.phone || '').trim() ||
+          String(senderTrip?.receiver_phone || '').trim() ||
+          (senderTrip?.terminal_to && senderTrip.terminal_to !== 'N/A' ? senderTrip.terminal_to : '') ||
+          '';
+
+        const recAddress =
+          noteAddress ||
+          String(linkedBooking?.receiver_address || linkedBooking?.receiver?.address || '').trim() ||
+          String(senderTrip?.receiver_address || '').trim() ||
+          senderTrip?.to_location ||
+          '';
 
         let createdAtFormatted = 'Recently Created';
         if (senderTrip?.created_at) {
@@ -324,6 +419,7 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
           weight: safeWeight,
           reward: safeReward,
           deliveryOtp: rawOtp,
+          deliveryQrCode: linkedBooking?.delivery_qr_code || linkedBooking?.deliveryQrCode || null,
           route: {
             from: senderTrip?.from_location || linkedBooking?.from_location || (linkedBooking?.route?.from) || 'Origin',
             to: senderTrip?.to_location || linkedBooking?.to_location || (linkedBooking?.route?.to) || 'Destination',
@@ -353,12 +449,19 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         }
 
         previousStatusRef.current = resolvedStatus;
+        if (cacheKey) {
+          SENDER_DETAILS_MEMORY_CACHE.set(cacheKey, {
+            booking: nextBooking,
+            wallet: latestWallet,
+          });
+        }
         setBooking(nextBooking);
       }
     } catch (err: any) {
       console.error('Failed to load booking details:', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [requestId, initialRequest]);
 
@@ -809,12 +912,21 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
                 onPress={() => setShowQrModal(true)}
                 activeOpacity={0.85}
               >
-                <Image
-                  source={{
-                    uri: `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=FLYORA-OTP-${booking.deliveryOtp}`,
-                  }}
-                  style={styles.qrImage}
-                />
+                {booking.deliveryQrCode ? (
+                  <ExpoImage
+                    source={{ uri: booking.deliveryQrCode }}
+                    style={{ width: 90, height: 90, borderRadius: 8 }}
+                    contentFit="contain"
+                  />
+                ) : (
+                  <NativeQRCode
+                    value={`FLYORA-DELIVERY:${booking.linkedBookingId || booking.rawId || booking.id || 1}:${booking.deliveryOtp}`}
+                    size={90}
+                    color="#0F172A"
+                    backgroundColor="#FFFFFF"
+                    quietZoneModules={1}
+                  />
+                )}
                 <View style={styles.viewQrBadge}>
                   <Ionicons name="expand-outline" size={11} color="#089A8D" />
                   <Text style={styles.viewQrText}>View QR</Text>
@@ -957,11 +1069,12 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
           {booking.traveler ? (
             <View style={styles.travelerCardBox}>
               <View style={styles.travelerHeader}>
-                <View style={styles.travelerAvatarCircle}>
-                  <Text style={styles.travelerAvatarText}>
-                    {(booking.traveler.name || 'T')[0].toUpperCase()}
-                  </Text>
-                </View>
+                <UserAvatar
+                  uri={booking.traveler.avatar}
+                  name={booking.traveler.name || 'Traveler'}
+                  size={36}
+                  fontSize={14}
+                />
                 <View style={{ flex: 1, marginLeft: 10 }}>
                   <Text style={styles.travelerNameText}>{booking.traveler.name}</Text>
                   <Text style={styles.travelerEmailText}>{booking.traveler.email}</Text>
@@ -1023,7 +1136,15 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
               )}
 
               {onOpenChat && (
-                <TouchableOpacity style={styles.chatTravelerBtn} onPress={onOpenChat}>
+                <TouchableOpacity
+                  style={styles.chatTravelerBtn}
+                  onPress={() =>
+                    onOpenChat({
+                      userId: booking.traveler?.id,
+                      userName: booking.traveler?.name,
+                    })
+                  }
+                >
                   <Ionicons name="chatbubble-ellipses" size={15} color="#FFFFFF" />
                   <Text style={styles.chatTravelerBtnText}>Chat with Traveler</Text>
                 </TouchableOpacity>
@@ -1049,7 +1170,14 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
               {booking.packageImages.map((img: string, idx: number) => (
-                <Image key={idx} source={{ uri: img }} style={styles.photoThumbLarge} />
+                <ExpoImage
+                  key={`${img}-${idx}`}
+                  source={{ uri: img }}
+                  style={styles.photoThumbLarge}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
+                />
               ))}
             </ScrollView>
           )}
@@ -1211,8 +1339,9 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         visible={showQrModal}
         onClose={() => setShowQrModal(false)}
         otpCode={booking.deliveryOtp || '849201'}
+        qrCodeUrl={booking.deliveryQrCode || null}
         packageName={booking.packageName || 'Parcel'}
-        requestId={booking.id}
+        requestId={booking.linkedBookingId || booking.rawId || booking.id}
         receiverName={booking.recipient?.name || booking.recipientName || 'Recipient'}
       />
 
@@ -1401,6 +1530,7 @@ const styles = StyleSheet.create({
   },
   headerRouteCol: {
     flex: 1,
+    minWidth: 0,
   },
   headerRouteLabel: {
     fontSize: 9,
@@ -1431,6 +1561,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     backgroundColor: '#FEF3C7',
     borderRadius: 16,
     padding: 14,
@@ -1475,12 +1607,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     paddingBottom: 10,
     marginBottom: 12,
   },
   cardTitleWrap: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

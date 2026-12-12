@@ -124,7 +124,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
       }
     }
 
-    return merged.slice(0, 10);
+    return merged.slice(0, 15);
   }, [liveSuggestions, localSuggestions]);
 
   // Click outside listener

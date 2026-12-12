@@ -7,7 +7,7 @@ import {
   MapPin, CheckCircle2, User, Lock, Edit3, Trash2, Plus, X, Camera
 } from 'lucide-react';
 import { Sidebar } from '../components/Sidebar';
-import { apiFetch } from '../utils/api';
+import { apiFetch, resolveMediaUrl } from '../utils/api';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
 import './dashboard.css';
 
@@ -89,11 +89,14 @@ const ProfilePage: React.FC = () => {
             setUserPhone(d.phone_number);
             localStorage.setItem('flyora_user_phone', d.phone_number);
           }
-          if (!localStorage.getItem('flyora_user_avatar') && (d.avatar || d.avatar_url)) {
-            const avatarVal = d.avatar || d.avatar_url;
-            setUserAvatar(avatarVal);
-            localStorage.setItem('flyora_user_avatar', avatarVal);
+          const fetchedAvatar = resolveMediaUrl(d.avatar || d.avatar_url || '');
+          setUserAvatar(fetchedAvatar);
+          if (fetchedAvatar) {
+            localStorage.setItem('flyora_user_avatar', fetchedAvatar);
+          } else {
+            localStorage.removeItem('flyora_user_avatar');
           }
+          window.dispatchEvent(new Event('profileUpdated'));
           if (!localStorage.getItem('flyora_user_bio') && d.bio) {
             setUserBio(d.bio);
             localStorage.setItem('flyora_user_bio', d.bio);
@@ -135,21 +138,24 @@ const ProfilePage: React.FC = () => {
     reader.onloadend = async () => {
       const base64String = reader.result as string;
 
-      // 1. Immediately update UI state & LocalStorage
+      // 1. Optimistically preview UI state immediately
       setUserAvatar(base64String);
-      localStorage.setItem('flyora_user_avatar', base64String);
-      window.dispatchEvent(new Event('profileUpdated'));
-      setSuccessMessage('Profile photo updated successfully!');
-      setTimeout(() => setSuccessMessage(''), 3500);
 
-      // 2. Sync to API in background
+      // 2. Persist on backend and store canonical /media/avatars/... URL
       try {
-        await apiFetch('/api/profiles/me', {
+        const res = await apiFetch('/api/profiles/me', {
           method: 'PATCH',
           body: JSON.stringify({ avatar: base64String, avatar_url: base64String }),
         });
+        const savedAvatar = resolveMediaUrl(res?.data?.avatar || res?.data?.avatar_url || '') || base64String;
+        setUserAvatar(savedAvatar);
+        localStorage.setItem('flyora_user_avatar', savedAvatar);
+        window.dispatchEvent(new Event('profileUpdated'));
+        setSuccessMessage('Profile photo saved & synced across your account!');
+        setTimeout(() => setSuccessMessage(''), 3500);
       } catch (err) {
-        console.error('API notice updating avatar:', err);
+        console.error('Failed updating avatar:', err);
+        alert('Could not save profile photo to server. Please try a smaller image.');
       }
     };
     reader.readAsDataURL(file);
@@ -181,29 +187,39 @@ const ProfilePage: React.FC = () => {
     setSuccessMessage('Profile details & preferences saved successfully!');
     setTimeout(() => setSuccessMessage(''), 3500);
 
-    // 4. Optionally sync with backend
+    // 4. Sync with backend & refresh canonical saved avatar URL
     try {
       const nameParts = trimmedName.split(' ');
       const firstName = nameParts[0] || '';
       const lastName = nameParts.slice(1).join(' ') || '';
 
-      await apiFetch('/api/profiles/me', {
+      const payload: Record<string, any> = {
+        first_name: firstName,
+        last_name: lastName,
+        email: trimmedEmail,
+        phone_number: trimmedPhone,
+        bio: trimmedBio,
+        languages: trimmedLanguages,
+        pref_fragile: prefFragile,
+        pref_electronics: prefElectronics,
+        pref_documents: prefDocuments,
+        pref_liquid: prefLiquid
+      };
+      if (userAvatar) {
+        payload.avatar = userAvatar;
+        payload.avatar_url = userAvatar;
+      }
+
+      const res = await apiFetch('/api/profiles/me', {
         method: 'PATCH',
-        body: JSON.stringify({
-          first_name: firstName,
-          last_name: lastName,
-          email: trimmedEmail,
-          phone_number: trimmedPhone,
-          bio: trimmedBio,
-          languages: trimmedLanguages,
-          avatar: userAvatar,
-          avatar_url: userAvatar,
-          pref_fragile: prefFragile,
-          pref_electronics: prefElectronics,
-          pref_documents: prefDocuments,
-          pref_liquid: prefLiquid
-        })
+        body: JSON.stringify(payload)
       });
+      const savedAvatar = resolveMediaUrl(res?.data?.avatar || res?.data?.avatar_url || '');
+      if (savedAvatar) {
+        setUserAvatar(savedAvatar);
+        localStorage.setItem('flyora_user_avatar', savedAvatar);
+        window.dispatchEvent(new Event('profileUpdated'));
+      }
     } catch (err) {
       console.log('Background sync notice:', err);
     }

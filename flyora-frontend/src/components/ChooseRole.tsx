@@ -1,32 +1,215 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Plane, Package, Check, ArrowRight,
-  Sparkles, TrendingUp, ShieldCheck
+  Plane, Package, ArrowRight, ArrowLeftRight
 } from 'lucide-react';
+import { useInViewReveal } from '../hooks/useElementScrollProgress';
+
+const TRAVELLER_STEPS = [
+  {
+    title: 'Publish Your Itinerary',
+    desc: 'Share departure, destination, travel date, and spare baggage allowance.',
+  },
+  {
+    title: 'Inspect & Accept Requests',
+    desc: 'Review parcel details and perform an open-box safety check before flight.',
+  },
+  {
+    title: 'Deliver & Receive Payout',
+    desc: 'Confirm handover with receiver 6-digit OTP to unlock wallet payout.',
+  },
+];
+
+const SENDER_STEPS = [
+  {
+    title: 'Post Package Details',
+    desc: 'Enter item category, weight, corridor, and preferred delivery window.',
+  },
+  {
+    title: 'Match KYC-Verified Flyer',
+    desc: 'Connect directly with a verified traveller flying your exact route.',
+  },
+  {
+    title: 'Escrow & OTP Handover',
+    desc: 'Payment stays protected in escrow until the receiver verifies OTP.',
+  },
+];
+
+interface RoleSpotlightCardProps {
+  role: 'traveller' | 'sender';
+  visible: boolean;
+  delayMs: number;
+}
+
+const RoleSpotlightCard: React.FC<RoleSpotlightCardProps> = ({ role, visible, delayMs }) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState({ x: 50, y: 20, active: false });
+
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setSpot({
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100,
+      active: true,
+    });
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    setSpot((prev) => ({ ...prev, active: false }));
+  }, []);
+
+  const isSender = role === 'sender';
+  const steps = isSender ? SENDER_STEPS : TRAVELLER_STEPS;
+
+  return (
+    <div
+      ref={cardRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      className="group relative rounded-[28px] p-[1px] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5"
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'translateY(0)' : 'translateY(28px)',
+        transitionDelay: `${delayMs}ms`,
+        background: spot.active
+          ? `radial-gradient(460px circle at ${spot.x}% ${spot.y}%, rgba(13,148,136,0.42), rgba(226,232,240,0.8) 55%)`
+          : 'linear-gradient(145deg, rgba(226,232,240,0.9), rgba(241,245,249,0.6))',
+      }}
+    >
+      <div className="relative h-full rounded-[27px] bg-white p-9 xl:p-10 overflow-hidden flex flex-col justify-between shadow-[0_18px_50px_-20px_rgba(10,22,40,0.08)] group-hover:shadow-[0_28px_70px_-20px_rgba(13,148,136,0.16)] transition-shadow duration-500">
+        {/* Microsoft Fluent / Stripe Cursor Spotlight Aura */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+          style={{
+            opacity: spot.active ? 1 : 0,
+            background: `radial-gradient(420px circle at ${spot.x}% ${spot.y}%, rgba(20,184,166,0.07), transparent 65%)`,
+          }}
+        />
+
+        <div className="relative z-10">
+          {/* Header Row with Subtle Floating Brand Accent */}
+          <div className="flex items-start justify-between gap-4 mb-6">
+            <div>
+              <div
+                className={`inline-flex items-center justify-center w-12 h-12 rounded-2xl mb-4 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 ${
+                  isSender
+                    ? 'bg-teal-50 text-flyora-teal group-hover:bg-flyora-teal group-hover:text-white shadow-xs'
+                    : 'bg-slate-100 text-flyora-navy group-hover:bg-flyora-navy group-hover:text-white shadow-xs'
+                }`}
+              >
+                {isSender ? (
+                  <Package
+                    size={21}
+                    strokeWidth={2.1}
+                    className="transition-transform duration-500 group-hover:-translate-y-0.5"
+                  />
+                ) : (
+                  <Plane
+                    size={21}
+                    strokeWidth={2.1}
+                    className="-rotate-45 transition-transform duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  />
+                )}
+              </div>
+
+              <h3 className="text-2xl font-black text-flyora-navy tracking-tight">
+                {isSender ? 'For Senders' : 'For Travellers'}
+              </h3>
+            </div>
+
+            {/* Clean Visual Brand Object (Levitates Gently on Hover) */}
+            <div className="w-16 h-16 flex items-center justify-center">
+              <img
+                src={isSender ? '/images/flyorago-parcel-3d.png' : '/images/flyorago-header-icon.png'}
+                alt=""
+                aria-hidden="true"
+                className="w-14 h-14 object-contain opacity-90 drop-shadow-[0_10px_18px_rgba(10,22,40,0.12)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 group-hover:-translate-y-1"
+              />
+            </div>
+          </div>
+
+          <p className="text-sm text-slate-500 leading-relaxed font-normal mb-7 max-w-md">
+            {isSender
+              ? 'Send documents and personal parcels safely with KYC-verified travellers flying your route.'
+              : 'Share spare luggage space on your upcoming flight and receive payout after handover.'}
+          </p>
+
+          {/* Clean Open Hairline Steps (Zero Nested Grey Boxes) */}
+          <div className="divide-y divide-slate-200/75 border-y border-slate-200/75 mb-8">
+            {steps.map((st, i) => (
+              <div
+                key={st.title}
+                className="flex items-start gap-4 py-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                style={{ transitionDelay: `${i * 40}ms` }}
+              >
+                <span className="text-xs font-black tracking-widest text-flyora-teal pt-0.5 tabular-nums">
+                  0{i + 1}
+                </span>
+                <div>
+                  <h4 className="text-sm font-bold text-flyora-navy tracking-tight">
+                    {st.title}
+                  </h4>
+                  <p className="text-xs text-slate-500 leading-relaxed mt-0.5 font-normal">
+                    {st.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Hero-Matched Specular CTA Button */}
+        <Link
+          to={isSender ? '/sender' : '/traveler'}
+          className={`relative z-10 overflow-hidden w-full py-4 px-6 rounded-xl font-bold text-sm flex items-center justify-center gap-2.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
+            isSender
+              ? 'bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white shadow-[0_12px_28px_-6px_rgba(13,148,136,0.45)] hover:shadow-[0_16px_36px_-6px_rgba(13,148,136,0.60)]'
+              : 'bg-flyora-navy hover:bg-flyora-navy-light text-white shadow-[0_12px_28px_-6px_rgba(10,22,40,0.32)] hover:shadow-[0_16px_36px_-6px_rgba(10,22,40,0.44)]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-hero-sheen"
+          />
+          <span className="relative z-10">
+            {isSender ? 'Post a Package Request' : 'Register as a Traveller'}
+          </span>
+          <ArrowRight
+            size={15}
+            className="relative z-10 transition-transform duration-300 group-hover:translate-x-1"
+          />
+        </Link>
+      </div>
+    </div>
+  );
+};
 
 const ChooseRole: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'all' | 'traveller' | 'sender'>('all');
   const [mobileRole, setMobileRole] = useState<'traveller' | 'sender'>('sender');
+  const desktopSectionRef = useRef<HTMLDivElement>(null);
+  const desktopInView = useInViewReveal(desktopSectionRef, 0.12);
 
   return (
     <section
-      className="relative py-14 lg:py-28 bg-white border-b border-slate-200/60 overflow-hidden select-none"
+      className="relative py-14 lg:py-24 bg-white border-b border-slate-200/60 overflow-hidden select-none"
       id="choose-role"
       aria-label="Choose Your Role"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 shadow-xs mb-3">
+        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-14">
+          <div className="lg:hidden inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 shadow-xs mb-3">
             <span className="w-2 h-2 rounded-full bg-flyora-teal" />
             <span className="text-[11px] font-bold text-slate-700 tracking-wide uppercase">
               Two Ways to Use Flyorago
             </span>
           </div>
 
-          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.18] mb-2.5 lg:mb-4">
+          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.18] mb-2.5 lg:mb-3">
             Built for Travellers and Senders
           </h2>
 
@@ -34,24 +217,24 @@ const ChooseRole: React.FC = () => {
             Carry approved items using spare baggage space, or send packages safely with verified flyers.
           </p>
 
-          {/* Desktop Segmented Tab Switcher */}
-          <div className="hidden lg:inline-flex mt-8 items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+          {/* Mobile Apple-Style Underline Role Switcher (No Box) */}
+          <div className="lg:hidden mt-6 flex items-center justify-center gap-8 border-b border-slate-200/80 max-w-[300px] mx-auto">
             {[
-              { id: 'all', label: 'View Both' },
-              { id: 'traveller', label: 'For Travellers' },
               { id: 'sender', label: 'For Senders' },
+              { id: 'traveller', label: 'For Travellers' },
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-white text-flyora-navy shadow-xs border border-slate-200/80'
-                    : 'text-slate-500 hover:text-flyora-navy'
+                onClick={() => setMobileRole(tab.id as 'traveller' | 'sender')}
+                className={`relative pb-3 text-sm font-extrabold transition-colors ${
+                  mobileRole === tab.id ? 'text-flyora-navy' : 'text-slate-400'
                 }`}
               >
                 {tab.label}
+                {mobileRole === tab.id && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-flyora-teal rounded-full" />
+                )}
               </button>
             ))}
           </div>
@@ -159,118 +342,27 @@ const ChooseRole: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            DESKTOP VIEW ONLY (hidden lg:grid): Preserved Unchanged
+            DESKTOP VIEW ONLY (hidden lg:block): Google / Microsoft Reveal Spotlight Dual Panels
         ════════════════════════════════════════════════════════════════════════ */}
-        <div className="hidden lg:grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-
-          {/* Card 1: For Travellers */}
-          {(activeTab === 'all' || activeTab === 'traveller') && (
-            <div className={`bg-[#F8FAFC] rounded-3xl p-6 sm:p-8 lg:p-10 border border-slate-200/90 shadow-xs flex flex-col justify-between ${
-              activeTab === 'traveller' ? 'lg:col-span-2 max-w-3xl mx-auto w-full' : ''
-            }`}>
-              <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal shadow-xs">
-                    <Plane size={22} className="-rotate-45" />
-                  </div>
-
-                  <span className="px-3 py-1 rounded-full bg-white border border-teal-200/70 text-flyora-teal-dark font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 shadow-2xs">
-                    <TrendingUp size={12} />
-                    Earn Up to ₹35,000 / Trip
-                  </span>
-                </div>
-
-                <h3 className="text-2xl font-black text-flyora-navy tracking-tight mb-2">
-                  For Travellers
-                </h3>
-                <p className="text-slate-500 text-sm leading-relaxed mb-8 font-normal">
-                  Monetize your unused flight luggage capacity. Offset the cost of your plane ticket by safely carrying verified items for senders.
-                </p>
-
-                {/* Steps */}
-                <div className="space-y-3.5 mb-8">
-                  {[
-                    { title: 'Publish Flight Details', desc: 'Enter departure, destination, date, and available weight in kilograms.' },
-                    { title: 'Accept Verified Requests', desc: 'Review item contents, dimensions, and agreed payout reward before accepting.' },
-                    { title: 'Deliver & Collect Escrow Payout', desc: 'Complete recipient OTP confirmation upon arrival for instant funds release.' },
-                  ].map((st, i) => (
-                    <div key={i} className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white border border-slate-100">
-                      <div className="w-6 h-6 rounded-full bg-teal-50 border border-teal-200 text-flyora-teal flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
-                        {i + 1}
-                      </div>
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-bold text-flyora-navy">{st.title}</h4>
-                        <p className="text-[11px] sm:text-xs text-slate-500 font-normal leading-relaxed mt-0.5">{st.desc}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <Link
-                to="/traveler"
-                className="w-full py-3.5 px-6 rounded-xl bg-flyora-navy hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
-              >
-                <span>Register as a Traveller</span>
-                <ArrowRight size={14} />
-              </Link>
+        <div ref={desktopSectionRef} className="hidden lg:block relative">
+          <div className="grid grid-cols-2 gap-8 xl:gap-10 items-stretch relative">
+            {/* Subtle Floating Exchange Bridge Icon Between Panels */}
+            <div
+              aria-hidden="true"
+              className="hidden xl:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white border border-slate-200/90 shadow-[0_8px_24px_rgba(10,22,40,0.10)] items-center justify-center text-flyora-teal transition-all duration-700"
+              style={{
+                opacity: desktopInView ? 1 : 0,
+                transform: desktopInView
+                  ? 'translate(-50%, -50%) scale(1)'
+                  : 'translate(-50%, -50%) scale(0.7)',
+              }}
+            >
+              <ArrowLeftRight size={16} strokeWidth={2.2} />
             </div>
-          )}
 
-          {/* Card 2: For Senders */}
-          {(activeTab === 'all' || activeTab === 'sender') && (
-            <div className={`bg-[#F8FAFC] rounded-3xl p-6 sm:p-8 lg:p-10 border border-slate-200/90 shadow-xs flex flex-col justify-between ${
-              activeTab === 'sender' ? 'lg:col-span-2 max-w-3xl mx-auto w-full' : ''
-            }`}>
-              <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-xs">
-                    <Package size={22} />
-                  </div>
-
-                  <span className="px-3 py-1 rounded-full bg-white border border-indigo-200/70 text-indigo-700 font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 shadow-2xs">
-                    <ShieldCheck size={12} />
-                    Save up to 60% vs Couriers
-                  </span>
-                </div>
-
-                <h3 className="text-2xl font-black text-flyora-navy tracking-tight mb-2">
-                  For Senders
-                </h3>
-                <p className="text-slate-500 text-sm leading-relaxed mb-8 font-normal">
-                  Ship urgent documents, gifts, and personal goods across international borders rapidly with flight-speed delivery and zero customs delays.
-                </p>
-
-                {/* Steps */}
-                <div className="space-y-3.5 mb-8">
-                  {[
-                    { title: 'Create Package Listing', desc: 'Specify item description, package weight, destination city, and required delivery date.' },
-                    { title: 'Match with Confirmed Flyer', desc: 'Connect with a KYC-verified traveller already flying on your target route.' },
-                    { title: 'Protected Handover & Delivery', desc: 'Your payment is vaulted in escrow until the recipient enters the verified OTP.' },
-                  ].map((st, i) => (
-                    <div key={i} className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white border border-slate-100">
-                      <div className="w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
-                        {i + 1}
-                      </div>
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-bold text-flyora-navy">{st.title}</h4>
-                        <p className="text-[11px] sm:text-xs text-slate-500 font-normal leading-relaxed mt-0.5">{st.desc}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <Link
-                to="/sender"
-                className="w-full py-3.5 px-6 rounded-xl bg-flyora-teal hover:bg-teal-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
-              >
-                <span>Post a Package Request</span>
-                <ArrowRight size={14} />
-              </Link>
-            </div>
-          )}
-
+            <RoleSpotlightCard role="traveller" visible={desktopInView} delayMs={0} />
+            <RoleSpotlightCard role="sender" visible={desktopInView} delayMs={120} />
+          </div>
         </div>
 
       </div>

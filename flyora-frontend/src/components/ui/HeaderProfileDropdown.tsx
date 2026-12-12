@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Home, LogOut, ChevronDown, User, ShieldCheck, BadgeCheck, Clock, ShieldAlert } from 'lucide-react';
-import { apiFetch } from '../../utils/api';
+import { apiFetch, resolveMediaUrl } from '../../utils/api';
 
 interface HeaderProfileDropdownProps {
   userName?: string;
@@ -24,7 +24,10 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
 
   const [userName, setUserName] = useState(propName || localStorage.getItem('flyora_user_name') || 'User Account');
   const [userEmail, setUserEmail] = useState(propEmail || localStorage.getItem('flyora_user_email') || 'user@flyorago.com');
-  const [userAvatar, setUserAvatar] = useState(propAvatar || localStorage.getItem('flyora_user_avatar') || '');
+  const [userAvatar, setUserAvatar] = useState(
+    resolveMediaUrl(propAvatar || localStorage.getItem('flyora_user_avatar') || '')
+  );
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [userRole, setUserRole] = useState(localStorage.getItem('flyora_user_role') || '');
   const [kycStatus, setKycStatus] = useState<string>(
     localStorage.getItem('flyora_kyc_status') || 'NOT_SUBMITTED'
@@ -34,12 +37,14 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
     const syncProfile = () => {
       setUserName(localStorage.getItem('flyora_user_name') || 'User Account');
       setUserEmail(localStorage.getItem('flyora_user_email') || 'user@flyorago.com');
-      setUserAvatar(localStorage.getItem('flyora_user_avatar') || '');
+      setUserAvatar(resolveMediaUrl(localStorage.getItem('flyora_user_avatar') || ''));
+      setAvatarLoadError(false);
       setUserRole(localStorage.getItem('flyora_user_role') || '');
       setKycStatus(localStorage.getItem('flyora_kyc_status') || 'NOT_SUBMITTED');
     };
 
     const userId = localStorage.getItem('flyora_user_id');
+    const token = localStorage.getItem('flyora_access_token');
     if (userId && userId !== 'undefined' && userId !== 'null') {
       apiFetch(`/api/kyc/status/${userId}`)
         .then((res) => {
@@ -49,6 +54,35 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
           }
         })
         .catch((err) => console.error('Error fetching KYC status in profile dropdown:', err));
+    }
+
+    if (token) {
+      const lastSync = Number(sessionStorage.getItem('flyora_header_profile_sync_ts') || '0');
+      const syncedUid = sessionStorage.getItem('flyora_header_profile_sync_uid') || '';
+      if (!localStorage.getItem('flyora_user_avatar') || syncedUid !== String(userId) || Date.now() - lastSync > 30000) {
+        sessionStorage.setItem('flyora_header_profile_sync_ts', String(Date.now()));
+        if (userId) sessionStorage.setItem('flyora_header_profile_sync_uid', String(userId));
+        apiFetch('/api/profiles/me')
+          .then((res) => {
+            if (res?.status === 'success' && res.data) {
+              const d = res.data;
+              const fetchedAvatar = resolveMediaUrl(d.avatar || d.avatar_url || '');
+              setUserAvatar(fetchedAvatar);
+              setAvatarLoadError(false);
+              if (fetchedAvatar) {
+                localStorage.setItem('flyora_user_avatar', fetchedAvatar);
+              } else {
+                localStorage.removeItem('flyora_user_avatar');
+              }
+              const fetchedName = `${d.first_name || ''} ${d.last_name || ''}`.trim();
+              if (fetchedName) {
+                setUserName(fetchedName);
+                localStorage.setItem('flyora_user_name', fetchedName);
+              }
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     window.addEventListener('storage', syncProfile);
@@ -62,7 +96,10 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
   useEffect(() => {
     if (propName) setUserName(propName);
     if (propEmail) setUserEmail(propEmail);
-    if (propAvatar !== undefined) setUserAvatar(propAvatar);
+    if (propAvatar !== undefined) {
+      setUserAvatar(resolveMediaUrl(propAvatar));
+      setAvatarLoadError(false);
+    }
   }, [propName, propEmail, propAvatar]);
 
   // Resolve Real Display Name: Prefer propName > userName state > localStorage flyora_user_name > email prefix
@@ -164,8 +201,13 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
           className="w-9 h-9 rounded-full bg-gradient-to-br from-flyora-teal to-teal-600 text-white flex items-center justify-center text-xs font-black shadow-sm border border-teal-200 focus:outline-none hover:opacity-90 transition-opacity"
           aria-label="User Profile Menu"
         >
-          {userAvatar ? (
-            <img src={userAvatar} alt={userName} className="w-full h-full rounded-full object-cover" />
+          {userAvatar && !avatarLoadError ? (
+            <img
+              src={userAvatar}
+              alt={userName}
+              onError={() => setAvatarLoadError(true)}
+              className="w-full h-full rounded-full object-cover"
+            />
           ) : (
             <span>{initials}</span>
           )}
@@ -176,8 +218,13 @@ export const HeaderProfileDropdown: React.FC<HeaderProfileDropdownProps> = ({
           onClick={() => setIsOpen(prev => !prev)}
           className="flex items-center gap-2.5 p-1 rounded-xl hover:bg-slate-100/60 transition-all cursor-pointer focus:outline-none select-none"
         >
-          {userAvatar ? (
-            <img src={userAvatar} alt={displayName} className="w-8 h-8 rounded-full object-cover border border-teal-200 shadow-sm" />
+          {userAvatar && !avatarLoadError ? (
+            <img
+              src={userAvatar}
+              alt={displayName}
+              onError={() => setAvatarLoadError(true)}
+              className="w-8 h-8 rounded-full object-cover border border-teal-200 shadow-sm"
+            />
           ) : (
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-flyora-teal to-teal-600 text-white flex items-center justify-center text-xs font-black shadow-sm">
               {initials}

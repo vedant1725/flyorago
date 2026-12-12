@@ -1,54 +1,65 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShieldCheck, Lock, Navigation, PackageCheck,
-  Star, Globe, Plane, UserCheck,
-  Check, ArrowRight, Sparkles, Zap
+  ShieldCheck, Lock, PackageCheck,
+  Plane, UserCheck, Check, ArrowRight
 } from 'lucide-react';
 
 import MobilePlaneScrollFly from './MobilePlaneScrollFly';
 import { useInViewReveal } from '../hooks/useElementScrollProgress';
 
-const FEATURES = [
+const DESKTOP_PILLARS = [
   {
     icon: UserCheck,
     title: 'KYC Verified Travellers',
-    desc: 'Government-issued ID and biometric face verification are required before anyone can accept a shipment.',
+    desc: 'Govt ID and live selfie verification required before accepting parcels.',
   },
   {
     icon: Lock,
-    title: 'Bank-Grade Escrow Vault',
-    desc: 'Funds are securely vaulted upon booking and only released to the carrier after dynamic OTP delivery confirmation.',
-  },
-  {
-    icon: Navigation,
-    title: 'Smart Route Matching',
-    desc: 'Our proprietary engine matches parcels with travellers flying on existing commercial flight itineraries.',
+    title: 'Escrow Protected Vault',
+    desc: 'Payment stays locked securely until confirmed delivery.',
   },
   {
     icon: PackageCheck,
-    title: 'Unsealed Safety Inspection',
-    desc: 'Mandatory open-box visual inspection during package handover ensures 100% aviation customs compliance.',
+    title: 'Open Safety Check',
+    desc: 'Unsealed visual check at handover ensures flight compliance.',
   },
   {
-    icon: Star,
-    title: 'Bilateral Community Reviews',
-    desc: 'Double-blind rating system maintains high accountability and trust across global transit corridors.',
-  },
-  {
-    icon: Globe,
-    title: 'Global Delivery Network',
-    desc: 'Seamless intercity and international shipping across India, USA, UK, Canada, UAE, and Europe.',
+    icon: Check,
+    title: '6-Digit OTP Release',
+    desc: 'Payout unlocks only when the right receiver confirms the OTP.',
   },
 ];
 
-const TIMELINE_STEPS = [
-  { label: 'Carrier Identity Vetted', detail: 'Passport & Biometric KYC Approved', icon: UserCheck, tag: 'KYC Verified' },
-  { label: 'Safety Handover Check', detail: 'Package Inspected & Sealed Together', icon: PackageCheck, tag: 'Inspection OK' },
-  { label: 'Escrow Vault Locked', detail: 'Funds Secured in FDIC-Grade Vault', icon: Lock, tag: '100% Escrow' },
-  { label: 'Flight Transit Active', detail: 'Real-Time Flight & Waypoint Tracking', icon: Plane, tag: 'In Transit' },
-  { label: 'Dynamic OTP Handover', detail: 'Recipient Confirms 6-Digit Code', icon: Check, tag: 'Delivered' },
-  { label: 'Automated Carrier Payout', detail: 'Direct Payout Released to Carrier', icon: Sparkles, tag: 'Payout Settled' },
+const DESKTOP_PROTOCOL = [
+  {
+    step: '01',
+    label: 'KYC',
+    title: 'Identity Verified',
+    summary: 'Passport & biometric check approved',
+    icon: UserCheck,
+  },
+  {
+    step: '02',
+    label: 'Escrow',
+    title: 'Payment Locked',
+    summary: 'Funds held securely until arrival',
+    icon: Lock,
+  },
+  {
+    step: '03',
+    label: 'Transit',
+    title: 'Checked & In Flight',
+    summary: 'Open-box verified carry-on transit',
+    icon: Plane,
+  },
+  {
+    step: '04',
+    label: 'OTP',
+    title: 'Confirmed & Paid',
+    summary: '6-digit PIN releases instant payout',
+    icon: ShieldCheck,
+  },
 ];
 
 const MOBILE_TRUST_CARDS = [
@@ -75,13 +86,27 @@ const MOBILE_TRUST_CARDS = [
 ];
 
 const WhyChoose: React.FC = () => {
-  const [activeStepIndex, setActiveStepIndex] = useState(3);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
   const mobileTrustRef = useRef<HTMLDivElement>(null);
+  const desktopRef = useRef<HTMLDivElement>(null);
   const mobileInView = useInViewReveal(mobileTrustRef, 0.12);
+  const desktopInView = useInViewReveal(desktopRef, 0.12);
+
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = setInterval(() => {
+      setActiveStepIndex((prev) => (prev + 1) % DESKTOP_PROTOCOL.length);
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
+  const activeProtocol = DESKTOP_PROTOCOL[activeStepIndex];
+  const ActiveIcon = activeProtocol.icon;
 
   return (
     <section
-      className="relative py-14 lg:py-28 bg-[#F8FAFC] border-b border-slate-200/60 overflow-hidden select-none"
+      className="relative py-14 lg:py-24 bg-[#F8FAFC] border-b border-slate-200/60 overflow-hidden select-none"
       id="why-choose"
       aria-label="Why Choose Flyorago"
     >
@@ -91,8 +116,8 @@ const WhyChoose: React.FC = () => {
       <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 relative z-10">
 
         {/* Section Header */}
-        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-16 px-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
+        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-14 px-1">
+          <div className="lg:hidden inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
             <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
             <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
               Trust & Safety
@@ -144,133 +169,162 @@ const WhyChoose: React.FC = () => {
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            DESKTOP VIEW ONLY (hidden lg:grid): Preserved Unchanged
+            DESKTOP VIEW ONLY (hidden lg:grid): Google / Meta Open Architectural Trust UI
         ════════════════════════════════════════════════════════════════════════ */}
-        <div className="hidden lg:grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-
-          {/* Left Column: 6 Feature Cards in Clean 2x3 Grid */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {FEATURES.map((feat, idx) => {
-              const Icon = feat.icon;
-              return (
-                <div
-                  key={idx}
-                  className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md hover:border-teal-200 transition-all duration-300 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-flyora-teal mb-4">
+        <div
+          ref={desktopRef}
+          className="hidden lg:grid grid-cols-12 gap-12 xl:gap-16 items-center"
+        >
+          {/* Left Column: Open 2x2 Architectural Pillars (Zero Card Boxes, Zero Filler Text) */}
+          <div className="col-span-6">
+            <div className="grid grid-cols-2 gap-x-10 gap-y-10 py-6 border-y border-slate-200/80">
+              {DESKTOP_PILLARS.map((pillar, idx) => {
+                const Icon = pillar.icon;
+                return (
+                  <div
+                    key={pillar.title}
+                    className="group transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      opacity: desktopInView ? 1 : 0,
+                      transform: desktopInView ? 'translateY(0)' : 'translateY(20px)',
+                      transitionDelay: `${idx * 85}ms`,
+                    }}
+                  >
+                    <div className="w-10 h-10 rounded-full bg-teal-50 text-flyora-teal flex items-center justify-center mb-4 group-hover:bg-flyora-teal group-hover:text-white group-hover:scale-105 transition-all duration-300 shadow-xs">
                       <Icon size={18} strokeWidth={2.2} />
                     </div>
-                    <h3 className="text-sm sm:text-base font-bold text-flyora-navy mb-2 tracking-tight">
-                      {feat.title}
+                    <h3 className="text-base font-extrabold text-flyora-navy tracking-tight mb-1.5">
+                      {pillar.title}
                     </h3>
-                    <p className="text-slate-500 text-xs sm:text-[13px] leading-relaxed font-normal">
-                      {feat.desc}
+                    <p className="text-sm text-slate-500 leading-relaxed font-normal">
+                      {pillar.desc}
                     </p>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            <div className="mt-7 flex items-center gap-6">
+              <Link
+                to="/safety"
+                className="group inline-flex items-center gap-2 text-sm font-bold text-flyora-teal hover:text-flyora-navy transition-colors"
+              >
+                <span>Explore safety &amp; escrow standards</span>
+                <ArrowRight size={15} className="group-hover:translate-x-1 transition-transform duration-300" />
+              </Link>
+            </div>
           </div>
 
-          {/* Right Column: Live Shipment Trust Simulator (Clean, Professional, Zero Gimmicks) */}
-          <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_40px_rgba(10,22,40,0.06)] p-6 sm:p-8 flex flex-col justify-between overflow-hidden">
-            <div>
-              {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-slate-900 text-teal-400 flex items-center justify-center shadow-xs">
-                    <ShieldCheck size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-flyora-navy leading-tight">Live Shipment Engine</h3>
-                    <span className="text-[11px] text-slate-400 font-medium">End-to-End Escrow Milestones</span>
-                  </div>
-                </div>
+          {/* Right Column: Clean Interactive Trust Flow Stage (Google / Stripe Aesthetic) */}
+          <div
+            className="col-span-6"
+            onMouseEnter={() => setIsPaused(true)}
+            onMouseLeave={() => setIsPaused(false)}
+          >
+            <div className="relative rounded-[28px] bg-gradient-to-br from-[#F1F9F9] via-white to-[#EAF4F6] p-8 xl:p-10 shadow-[0_24px_70px_-18px_rgba(10,22,40,0.12)] border border-white overflow-hidden">
+              {/* Subtle Ambient Aura */}
+              <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-flyora-teal/10 blur-3xl pointer-events-none" />
 
-                <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live Active
+              {/* Top Official Logo Header */}
+              <div className="relative z-10 flex items-center justify-between mb-8">
+                <img
+                  src="/images/flyorago_admin_logo_cropped.png"
+                  alt="Flyorago"
+                  className="h-5 w-auto object-contain"
+                />
+                <span className="text-[11px] font-bold tracking-widest uppercase text-flyora-teal">
+                  0{activeStepIndex + 1} / 0{DESKTOP_PROTOCOL.length}
                 </span>
               </div>
 
-              {/* Transit Route Pill */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 mb-6 flex items-center justify-between text-xs font-bold text-flyora-navy">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-teal-500" />
-                  <span>New York (JFK)</span>
+              {/* Smooth Animated Interactive 4-Node Rail */}
+              <div className="relative z-10 mb-8 px-2">
+                {/* Track Line Background + Animated Fill */}
+                <div className="absolute top-5 left-8 right-8 h-[2px] bg-slate-200/80 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0F766E] to-[#14B8A6] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      width: `${(activeStepIndex / (DESKTOP_PROTOCOL.length - 1)) * 100}%`,
+                    }}
+                  />
                 </div>
-                <div className="flex items-center gap-1 text-slate-400 font-normal text-[11px]">
-                  <span>✈ Direct Flight</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span>London (LHR)</span>
-                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                </div>
-              </div>
 
-              {/* Stepper Timeline */}
-              <div className="space-y-4">
-                {TIMELINE_STEPS.map((step, idx) => {
-                  const StepIcon = step.icon;
-                  const isPassed = idx <= activeStepIndex;
-                  const isCurrent = idx === activeStepIndex;
+                <div className="relative grid grid-cols-4 gap-2">
+                  {DESKTOP_PROTOCOL.map((item, idx) => {
+                    const NodeIcon = item.icon;
+                    const isActive = idx === activeStepIndex;
+                    const isPassed = idx < activeStepIndex;
 
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => setActiveStepIndex(idx)}
-                      className="flex items-start gap-3 cursor-pointer group"
-                    >
-                      <div className="flex flex-col items-center">
+                    return (
+                      <button
+                        key={item.step}
+                        type="button"
+                        onClick={() => setActiveStepIndex(idx)}
+                        className="flex flex-col items-center text-center group focus:outline-none"
+                      >
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-colors ${isPassed
-                              ? 'bg-flyora-teal text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-400'
-                            }`}
+                          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                            isActive
+                              ? 'bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white shadow-[0_8px_22px_rgba(13,148,136,0.4)] scale-110 ring-4 ring-teal-500/15'
+                              : isPassed
+                              ? 'bg-teal-50 text-flyora-teal border border-teal-200'
+                              : 'bg-white text-slate-400 border border-slate-200 group-hover:border-flyora-teal/40'
+                          }`}
                         >
-                          <StepIcon size={12} />
+                          <NodeIcon size={16} strokeWidth={2.2} />
                         </div>
-                        {idx !== TIMELINE_STEPS.length - 1 && (
-                          <div className={`w-0.5 h-6 transition-colors ${idx < activeStepIndex ? 'bg-flyora-teal' : 'bg-slate-200'
-                            }`} />
-                        )}
-                      </div>
-
-                      <div className="flex-1 flex items-center justify-between pt-0.5">
-                        <div>
-                          <p className={`text-xs font-bold leading-none ${isPassed ? 'text-flyora-navy' : 'text-slate-400'
-                            }`}>
-                            {step.label}
-                          </p>
-                          <p className="text-[11px] text-slate-400 font-medium mt-1">
-                            {step.detail}
-                          </p>
-                        </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isCurrent
-                            ? 'bg-teal-50 text-flyora-teal-dark border border-teal-200'
-                            : isPassed
-                              ? 'bg-slate-50 text-slate-500'
-                              : 'text-slate-300'
-                          }`}>
-                          {step.tag}
+                        <span
+                          className={`mt-2.5 text-xs font-extrabold tracking-tight transition-colors ${
+                            isActive ? 'text-flyora-navy' : 'text-slate-400 group-hover:text-slate-600'
+                          }`}
+                        >
+                          {item.label}
                         </span>
-                      </div>
-                    </div>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            {/* Bottom Escrow Guarantee Pill */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Financial Escrow Guarantee</span>
-              <span className="font-bold text-flyora-teal-dark flex items-center gap-1">
-                <Check size={13} strokeWidth={3} /> 100% Refundable
-              </span>
+              {/* Smooth Active Protocol Spotlight Card */}
+              <div className="relative z-10 rounded-2xl bg-white/95 border border-slate-100 shadow-[0_10px_30px_-10px_rgba(10,22,40,0.08)] p-6 flex items-center justify-between gap-6">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white flex items-center justify-center flex-shrink-0 shadow-sm transition-all duration-300">
+                    <ActiveIcon size={22} strokeWidth={2.2} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-black text-flyora-navy tracking-tight">
+                      {activeProtocol.title}
+                    </h3>
+                    <p className="text-sm text-slate-500 font-normal mt-0.5 truncate">
+                      {activeProtocol.summary}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Subtle Live Visual Micro-Graphic (3D Parcel or OTP Pulse) */}
+                {activeStepIndex === 3 ? (
+                  <div className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50/80 border border-teal-100 flex-shrink-0">
+                    {[4, 8, 2, 9, 1, 6].map((digit, i) => (
+                      <span
+                        key={i}
+                        className="w-5 h-6 rounded bg-white text-flyora-navy font-black text-xs flex items-center justify-center shadow-sm border border-teal-100"
+                      >
+                        {digit}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <img
+                    src="/images/flyorago-parcel-3d.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-14 h-14 object-contain flex-shrink-0 animate-float-slow drop-shadow-md"
+                  />
+                )}
+              </div>
             </div>
           </div>
-
         </div>
 
       </div>

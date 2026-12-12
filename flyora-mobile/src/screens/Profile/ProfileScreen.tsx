@@ -31,7 +31,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
-import { getApiBaseUrl, setApiBaseUrl, apiFetch } from '../../services/api';
+import { getApiBaseUrl, setApiBaseUrl, apiFetch, DEFAULT_API_BASE_URL, resolveMediaUrl } from '../../services/api';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 
 interface ProfileScreenProps {
@@ -43,7 +43,7 @@ type SubScreenType = 'edit_profile' | 'notifications' | 'invite' | 'guidelines' 
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) => {
   const insets = useSafeAreaInsets();
-  const { user, currentRole, switchRole, kycStatus, logout } = useAuth();
+  const { user, currentRole, switchRole, kycStatus, updateUserAvatar, logout } = useAuth();
 
   // Active Sub-Screen: null means Main Profile Screen (Home-page look with Menu list)
   const [activeSubScreen, setActiveSubScreen] = useState<SubScreenType>(null);
@@ -54,7 +54,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   const [lastName, setLastName] = useState(defaultNames.slice(1).join(' ') || 'Patel');
   const [email, setEmail] = useState(user?.email || 'akashbppatel001@gmail.com');
   const [phone, setPhone] = useState('+91 94277 00297');
-  const [avatarUri, setAvatarUri] = useState<string>('');
+  const [avatarUri, setAvatarUri] = useState<string>(user?.avatarUrl || '');
+  const [pendingAvatarPayload, setPendingAvatarPayload] = useState<string>('');
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [bio, setBio] = useState('Passionate international traveler and tech enthusiast. Happy to carry safe documents and verified items.');
   const [languages, setLanguages] = useState('English, Hindi, Gujarati');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -77,60 +79,58 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
 
   // Server API Configuration Modal
   const [isServerModalOpen, setIsServerModalOpen] = useState(false);
-  const [serverUrl, setServerUrl] = useState('http://192.168.0.117:8000');
+  const [serverUrl, setServerUrl] = useState(DEFAULT_API_BASE_URL);
 
-  // Animated Transitions for Screen Navigation (Slide & Fade)
+  // Animated Transitions for Screen Navigation (Single crisp slide/fade with zero double-flicker)
   const screenFadeAnim = useRef(new Animated.Value(1)).current;
   const screenSlideAnim = useRef(new Animated.Value(0)).current;
 
-  // Navigate to Sub-Screen with smooth spring animation
+  // Navigate to Sub-Screen immediately with smooth single entrance (no fade-to-zero flash)
   const openSubScreen = (screen: SubScreenType) => {
-    Animated.timing(screenFadeAnim, {
-      toValue: 0,
-      duration: 120,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveSubScreen(screen);
-      screenSlideAnim.setValue(24);
-      Animated.parallel([
-        Animated.timing(screenFadeAnim, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.spring(screenSlideAnim, {
-          toValue: 0,
-          friction: 8,
-          tension: 45,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
+    if (activeSubScreen === screen) return;
+    screenFadeAnim.stopAnimation();
+    screenSlideAnim.stopAnimation();
+    setActiveSubScreen(screen);
+    screenFadeAnim.setValue(0.88);
+    screenSlideAnim.setValue(18);
+    Animated.parallel([
+      Animated.timing(screenFadeAnim, {
+        toValue: 1,
+        duration: 160,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(screenSlideAnim, {
+        toValue: 0,
+        duration: 190,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
   };
 
-  // Back to Main Profile Menu
+  // Back to Main Profile Menu immediately without blank flash
   const goBackToMenu = () => {
-    Animated.timing(screenFadeAnim, {
-      toValue: 0,
-      duration: 120,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveSubScreen(null);
-      screenSlideAnim.setValue(-20);
-      Animated.parallel([
-        Animated.timing(screenFadeAnim, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.spring(screenSlideAnim, {
-          toValue: 0,
-          friction: 8,
-          tension: 45,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
+    if (activeSubScreen === null) return;
+    screenFadeAnim.stopAnimation();
+    screenSlideAnim.stopAnimation();
+    setActiveSubScreen(null);
+    screenFadeAnim.setValue(0.9);
+    screenSlideAnim.setValue(-16);
+    Animated.parallel([
+      Animated.timing(screenFadeAnim, {
+        toValue: 1,
+        duration: 150,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(screenSlideAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
   };
 
   useEffect(() => {
@@ -146,7 +146,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
         if (d.last_name) setLastName(d.last_name);
         if (d.email) setEmail(d.email);
         if (d.phone_number) setPhone(d.phone_number);
-        if (d.avatar || d.avatar_url) setAvatarUri(d.avatar || d.avatar_url);
+        const remoteAvatar = resolveMediaUrl(d.avatar || d.avatar_url) || '';
+        setAvatarUri(remoteAvatar);
+        setAvatarLoadError(false);
+        updateUserAvatar(remoteAvatar);
         if (d.bio) setBio(d.bio);
         if (d.languages) setLanguages(d.languages);
         if (typeof d.pref_fragile === 'boolean') setPushNotify(d.pref_fragile);
@@ -172,12 +175,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.65,
+        base64: true,
       });
 
-      if (!result.canceled && result.assets && result.assets[0].uri) {
-        setAvatarUri(result.assets[0].uri);
-        Alert.alert('Photo Selected', 'Photo attached. Tap "Save Profile Changes" below to sync.');
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const previewUri = asset.uri;
+        const mime = asset.mimeType || 'image/jpeg';
+        const uploadPayload = asset.base64
+          ? `data:${mime};base64,${asset.base64}`
+          : '';
+
+        if (previewUri) {
+          setAvatarUri(previewUri);
+          setAvatarLoadError(false);
+        }
+
+        if (uploadPayload) {
+          setPendingAvatarPayload(uploadPayload);
+          try {
+            const res = await apiFetch('/api/profiles/me', {
+              method: 'PATCH',
+              body: JSON.stringify({ avatar: uploadPayload, avatar_url: uploadPayload }),
+            });
+            if (res.success && res.data) {
+              const savedAvatar = resolveMediaUrl(res.data.avatar || res.data.avatar_url) || '';
+              if (savedAvatar) {
+                setAvatarUri(savedAvatar);
+                setPendingAvatarPayload('');
+                await updateUserAvatar(savedAvatar);
+              }
+              setSaveSuccessMsg('Profile photo saved successfully!');
+              setTimeout(() => setSaveSuccessMsg(''), 3500);
+              Alert.alert('Photo Updated', 'Your profile photo has been saved to your account.');
+              return;
+            }
+          } catch {
+            // Keep pendingAvatarPayload so "Save Profile Changes" can retry
+          }
+          Alert.alert('Photo Selected', 'Photo ready. Tap "Save Profile Changes" below to sync.');
+        } else {
+          Alert.alert('Upload Issue', 'Could not read image data. Please pick a JPG or PNG image.');
+        }
       }
     } catch {
       Alert.alert('Error', 'Could not open image library.');
@@ -189,21 +229,37 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
     setIsSavingProfile(true);
     setSaveSuccessMsg('');
     try {
+      const payload: Record<string, any> = {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        phone_number: phone.trim(),
+        bio: bio.trim(),
+        languages: languages.trim(),
+        pref_fragile: pushNotify,
+        pref_electronics: emailTripNotify,
+        pref_documents: escrowNotify,
+      };
+      const avatarToSync =
+        pendingAvatarPayload ||
+        (avatarUri && !avatarUri.startsWith('file://') ? avatarUri : '');
+      if (avatarToSync) {
+        payload.avatar = avatarToSync;
+        payload.avatar_url = avatarToSync;
+      }
+
       const res = await apiFetch('/api/profiles/me', {
         method: 'PATCH',
-        body: JSON.stringify({
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone_number: phone.trim(),
-          bio: bio.trim(),
-          languages: languages.trim(),
-          pref_fragile: pushNotify,
-          pref_electronics: emailTripNotify,
-          pref_documents: escrowNotify,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res.success) {
+        const savedAvatar = resolveMediaUrl(res.data?.avatar || res.data?.avatar_url) || '';
+        if (savedAvatar) {
+          setAvatarUri(savedAvatar);
+          setAvatarLoadError(false);
+          setPendingAvatarPayload('');
+          await updateUserAvatar(savedAvatar);
+        }
         setSaveSuccessMsg('Profile updated successfully!');
         Alert.alert('Success', 'Profile changes saved successfully.');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
@@ -364,7 +420,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
         style={{
           flex: 1,
           opacity: screenFadeAnim,
-          transform: [{ translateY: screenSlideAnim }],
+          transform: [{ translateX: screenSlideAnim }],
         }}
       >
         {activeSubScreen === null ? (
@@ -394,10 +450,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
 
                 {/* Top Bar with Title on Left & Server Settings on Right */}
                 <View style={styles.homeTopBar}>
-                  <View>
-                    <Text style={[styles.homeGreetingText, { fontSize: fontScale(13) }]}>Account Settings</Text>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: scale(10) }}>
+                    <Text style={[styles.homeGreetingText, { fontSize: fontScale(13) }]} numberOfLines={1}>Account Settings</Text>
                     <View style={styles.homeNameRow}>
-                      <Text style={[styles.homeUserNameText, { fontSize: fontScale(22) }]}>Profile & Preferences</Text>
+                      <Text style={[styles.homeUserNameText, { fontSize: fontScale(22) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Profile & Preferences</Text>
                     </View>
                   </View>
 
@@ -418,11 +474,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       onPress={handlePickAvatar}
                       activeOpacity={0.85}
                     >
-                      {avatarUri ? (
+                      {avatarUri && !avatarLoadError ? (
                         <ExpoImage
-                          source={{ uri: avatarUri }}
+                          source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
                           style={styles.homeAvatarImage}
                           contentFit="cover"
+                          cachePolicy="memory-disk"
+                          onError={() => setAvatarLoadError(true)}
                         />
                       ) : (
                         <Text style={[styles.homeAvatarInitials, { fontSize: fontScale(22) }]}>{initials}</Text>
@@ -487,19 +545,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 onPress={switchRole}
                 activeOpacity={0.85}
               >
-                <View style={styles.personaLeftRow}>
+                  <View style={styles.personaLeftRow}>
                   <View style={styles.personaIconBox}>
                     <Ionicons name="swap-horizontal" size={scale(20)} color="#089A8D" />
                   </View>
-                  <View>
-                    <Text style={[styles.personaTitle, { fontSize: fontScale(14) }]}>Switch User Persona</Text>
-                    <Text style={[styles.personaSub, { fontSize: fontScale(12) }]}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.personaTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>Switch User Persona</Text>
+                    <Text style={[styles.personaSub, { fontSize: fontScale(12) }]} numberOfLines={2}>
                       Active browsing as <Text style={{ fontWeight: '800', color: '#089A8D' }}>{currentRole.toUpperCase()}</Text>
                     </Text>
                   </View>
                 </View>
                 <View style={styles.personaPill}>
-                  <Text style={[styles.personaPillText, { fontSize: fontScale(11) }]}>
+                  <Text style={[styles.personaPillText, { fontSize: fontScale(11) }]} numberOfLines={1}>
                     Toggle to {currentRole === 'sender' ? 'Traveler' : 'Sender'}
                   </Text>
                 </View>
@@ -692,7 +750,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 styles.subScrollContent,
                 {
                   paddingTop: getSafeHeaderPaddingTop(insets.top) + 6,
-                  paddingBottom: insets.bottom + 80,
+                  paddingBottom: insets.bottom + 105,
                 },
               ]}
               showsVerticalScrollIndicator={false}
@@ -710,11 +768,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                         onPress={handlePickAvatar}
                         activeOpacity={0.85}
                       >
-                        {avatarUri ? (
+                        {avatarUri && !avatarLoadError ? (
                           <ExpoImage
-                            source={{ uri: avatarUri }}
+                            source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
                             style={styles.largeAvatarImage}
                             contentFit="cover"
+                            cachePolicy="memory-disk"
+                            onError={() => setAvatarLoadError(true)}
                           />
                         ) : (
                           <Text style={[styles.largeAvatarInitials, { fontSize: fontScale(28) }]}>{initials}</Text>
@@ -1259,7 +1319,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
           <View style={styles.modalCard}>
             <Text style={[styles.modalTitle, { fontSize: fontScale(17) }]}>Configure API Server</Text>
             <Text style={[styles.modalSub, { fontSize: fontScale(12) }]}>
-              Set your local network IP (e.g. http://192.168.0.117:8000) for testing with the backend:
+              Set your local network IP (e.g. http://192.168.0.122:8000) for testing with the backend:
             </Text>
             <TextInput
               style={[styles.serverInput, { fontSize: fontScale(13) }]}
@@ -1409,6 +1469,7 @@ const styles = StyleSheet.create({
   },
   embeddedInfoCol: {
     flex: 1,
+    minWidth: 0,
     marginLeft: scale(14),
   },
   embeddedNameRow: {
@@ -1419,6 +1480,7 @@ const styles = StyleSheet.create({
   embeddedNameText: {
     fontWeight: '800',
     color: '#FFFFFF',
+    flexShrink: 1,
   },
   embeddedEmailText: {
     color: '#CCFBF1',
@@ -1466,6 +1528,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: scale(8),
     backgroundColor: '#FFFFFF',
     borderRadius: scale(18),
     padding: scale(14),
@@ -1478,6 +1541,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   personaIconBox: {
     width: scale(38),
@@ -1487,6 +1551,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: scale(10),
+    flexShrink: 0,
   },
   personaTitle: {
     fontWeight: '700',
@@ -1501,6 +1566,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: scale(10),
     paddingVertical: scale(6),
     borderRadius: scale(20),
+    flexShrink: 0,
   },
   personaPillText: {
     fontWeight: '700',

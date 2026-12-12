@@ -2,10 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plane, Search, Plus, Filter, CalendarDays, Package, CreditCard,
-  CheckCircle2, Trash2, Eye, TrendingUp, X, BarChart2
+  Plane, Search, Plus, CalendarDays, Package, Wallet,
+  CheckCircle2, Trash2, Eye, X, ArrowRight
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { deriveEffectiveTripStatus, getLinkedBookingsForTrip } from '../utils/tripStatus';
 import { useKycValidation } from '../hooks/useKycValidation';
 import { KycValidationModal } from '../components/ui/KycValidationModal';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
@@ -22,7 +23,14 @@ const TravelerPage: React.FC = () => {
   const [headerSearchQuery, setHeaderSearchQuery] = useState('');
   const [filterText, setFilterText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [trips, setTrips] = useState<any[]>([]);
+  const [trips, setTrips] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('flyora_cache_traveler_trips');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [bookingRequests, setBookingRequests] = useState<any[]>([]);
   const [totalEarnings, setTotalEarnings] = useState<number>(0);
   const [completedCount, setCompletedCount] = useState<number>(0);
@@ -34,7 +42,9 @@ const TravelerPage: React.FC = () => {
       const data = res?.data || {};
 
       if (Array.isArray(data.trips)) {
-        setTrips(data.trips.filter((t: any) => t.airline !== 'SENDER_REQUEST'));
+        const filtered = data.trips.filter((t: any) => t.airline !== 'SENDER_REQUEST');
+        setTrips(filtered);
+        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
       }
       if (Array.isArray(data.bookings)) {
         setBookingRequests(data.bookings);
@@ -49,7 +59,18 @@ const TravelerPage: React.FC = () => {
         setDeliveredCount(data.delivered_packages);
       }
     } catch (err: any) {
-      console.error("Error fetching traveler overview:", err);
+      console.error("Error fetching traveler overview, falling back to /api/trips/:", err);
+      try {
+        const fallbackRes = await apiFetch('/api/trips/?user_only=true');
+        const list = Array.isArray(fallbackRes?.data)
+          ? fallbackRes.data
+          : (Array.isArray(fallbackRes?.results) ? fallbackRes.results : (Array.isArray(fallbackRes) ? fallbackRes : []));
+        const filtered = list.filter((t: any) => t.airline !== 'SENDER_REQUEST');
+        setTrips(filtered);
+        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
+      } catch (fallbackErr) {
+        console.error("Fallback trips fetch failed:", fallbackErr);
+      }
     }
   };
 
@@ -79,28 +100,45 @@ const TravelerPage: React.FC = () => {
     }
   };
 
+  // Enrich trips with real booking-derived lifecycle status
+  const enrichedTrips = useMemo(() => {
+    return trips.map((t) => {
+      const linked = getLinkedBookingsForTrip(t, bookingRequests);
+      const tripReqs = linked.filter((r: any) => r.status !== 'CANCELLED' && r.status !== 'REJECTED');
+      const statusMeta = deriveEffectiveTripStatus(t, linked);
+      return { trip: t, tripReqs, statusMeta };
+    });
+  }, [trips, bookingRequests]);
+
+  const activeTripsCount = useMemo(() => {
+    return enrichedTrips.filter((x) => !x.statusMeta.isCompleted && !x.statusMeta.isCancelled).length;
+  }, [enrichedTrips]);
+
+  const inProgressTripsCount = useMemo(() => {
+    return enrichedTrips.filter((x) => x.statusMeta.isInProgress).length;
+  }, [enrichedTrips]);
+
+  const effectiveCompletedCount = useMemo(() => {
+    const derivedCompleted = enrichedTrips.filter((x) => x.statusMeta.isCompleted).length;
+    return Math.max(completedCount, derivedCompleted);
+  }, [completedCount, enrichedTrips]);
+
   // Filtered trips list
   const filteredTrips = useMemo(() => {
     const q = (filterText || headerSearchQuery).toLowerCase().trim();
-    return trips.filter(t => {
+    return enrichedTrips.filter(({ trip: t, statusMeta }) => {
       const matchesSearch = !q ||
         (t.from_location && t.from_location.toLowerCase().includes(q)) ||
         (t.to_location && t.to_location.toLowerCase().includes(q)) ||
-        (t.available_weight && String(t.available_weight).includes(q));
-      const matchesStatus = !statusFilter || (t.status || 'Active').toLowerCase() === statusFilter.toLowerCase();
+        (t.available_weight && String(t.available_weight).includes(q)) ||
+        statusMeta.label.toLowerCase().includes(q);
+      const matchesStatus = !statusFilter ||
+        (statusFilter === 'Completed' && statusMeta.isCompleted) ||
+        (statusFilter === 'In Progress' && statusMeta.isInProgress) ||
+        (statusFilter === 'Active' && !statusMeta.isCompleted && !statusMeta.isCancelled);
       return matchesSearch && matchesStatus;
     });
-  }, [trips, filterText, headerSearchQuery, statusFilter]);
-
-  const getStatusStyle = (status: string) => {
-    const s = (status || '').toUpperCase();
-    if (s === 'ACTIVE') return 'bg-emerald-50 text-emerald-600 border-emerald-200';
-    if (s === 'ACCEPTED') return 'bg-teal-50 text-teal-700 border-teal-200';
-    if (s === 'PAYMENT_RELEASED' || s === 'COMPLETED') return 'bg-blue-50 text-blue-600 border-blue-200';
-    if (s === 'PENDING') return 'bg-amber-50 text-amber-600 border-amber-200';
-    if (s === 'CANCELLED' || s === 'REJECTED') return 'bg-rose-50 text-rose-600 border-rose-200';
-    return 'bg-slate-50 text-slate-600 border-slate-200';
-  };
+  }, [enrichedTrips, filterText, headerSearchQuery, statusFilter]);
 
   return (
     <div className="min-h-screen bg-[#FFFDFB] flex flex-col lg:flex-row font-sans relative overflow-x-hidden">
@@ -155,228 +193,357 @@ const TravelerPage: React.FC = () => {
           </div>
         </header>
 
-        {/* ─── Body Content (Exact Dashboard Padding px-4 sm:px-8 xl:px-10) ─── */}
-        <div className="px-4 sm:px-8 xl:px-10 space-y-6 sm:space-y-8 relative z-20">
+        {/* ─── Body Content (Matching User Dashboard Google/Meta Clean Aesthetic) ─── */}
+        <div className="px-4 sm:px-8 xl:px-10 space-y-6 relative z-20">
 
-          {/* ─── Title & Actions Row (Trip & Earn) ─── */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
+          {/* ─── Clean Atmospheric Hero Card (Properly Framed Faces & Subject) ─── */}
+          <div className="relative rounded-[24px] overflow-hidden bg-white border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="relative z-10 max-w-lg flex-1">
+              <p className="text-[11px] font-bold text-flyora-teal-dark uppercase tracking-wider">
+                Traveler Workspace
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-tight mt-0.5">
                 Trip <span className="text-flyora-teal">& Earn</span>
               </h1>
-              <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1 max-w-lg leading-relaxed">
-                Manage your logistics, track active routes, and maximize your earnings with our advanced dashboard.
+              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 max-w-md leading-relaxed">
+                Share spare luggage capacity on verified routes and track live escrow payouts.
               </p>
-            </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-              {/* Search routes, weight input */}
-              <div className="relative flex-1 sm:w-64">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={filterText}
-                  onChange={e => setFilterText(e.target.value)}
-                  placeholder="Search routes, weight..."
-                  className="w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-200/80 rounded-xl text-xs sm:text-sm font-medium text-slate-700 outline-none focus:border-flyora-teal focus:ring-2 focus:ring-flyora-teal/15 transition-all placeholder:text-slate-400 shadow-sm"
-                />
-              </div>
-
-              {/* + New Trip button */}
-              <button
-                onClick={() => validateAction(() => navigate('/traveler/new'))}
-                className="bg-flyora-teal hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 hover:shadow-lg transition-all active:scale-95 flex items-center justify-center gap-1.5 shrink-0"
-              >
-                <Plus size={16} strokeWidth={2.5} />
-                <span>New Trip</span>
-              </button>
-            </div>
-          </div>
-
-          {/* ─── Total Earnings Dark Banner Card ─── */}
-          <div className="relative rounded-2xl sm:rounded-3xl p-6 sm:p-8 bg-[#051E28] border border-teal-900/30 shadow-[0_12px_40px_rgba(5,30,40,0.18)] overflow-hidden text-white">
-            {/* Ambient Background glow */}
-            <div className="absolute top-0 right-0 w-80 h-80 bg-flyora-teal/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-
-              {/* Left: Total Earnings */}
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-6 h-6 rounded-lg bg-flyora-teal/20 text-flyora-teal-bright flex items-center justify-center">
-                    <BarChart2 size={13} />
-                  </div>
-                  <span className="text-[11px] font-black uppercase tracking-widest text-slate-300">
-                    TOTAL EARNINGS
-                  </span>
-                </div>
-                <div className="text-4xl sm:text-5xl font-black text-white tracking-tight flex items-baseline gap-1.5">
-                  <span className="text-flyora-teal text-3xl sm:text-4xl font-extrabold">₹</span>
-                  <span>{Math.floor(totalEarnings).toLocaleString()}</span>
-                  <span className="text-2xl sm:text-3xl text-white/70">.{(totalEarnings % 1).toFixed(2).substring(2)}</span>
-                </div>
-              </div>
-
-              {/* Right: Completed & Delivered Counters */}
-              <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto">
-                <div className="h-12 w-px bg-slate-700/50 hidden sm:block mr-2" />
-
-                {/* Completed Box */}
-                <div className="flex-1 sm:flex-initial bg-white/5 border border-white/10 rounded-2xl py-3 px-5 flex flex-col items-center justify-center min-w-[95px] backdrop-blur-sm">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
-                    COMPLETED
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 size={16} className="text-emerald-400" />
-                    <span className="text-2xl font-black text-white">{completedCount}</span>
-                  </div>
-                </div>
-
-                {/* Delivered Box */}
-                <div className="flex-1 sm:flex-initial bg-white/5 border border-white/10 rounded-2xl py-3 px-5 flex flex-col items-center justify-center min-w-[95px] backdrop-blur-sm">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
-                    DELIVERED
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Package size={16} className="text-blue-400" />
-                    <span className="text-2xl font-black text-white">{deliveredCount}</span>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-          </div>
-
-          {/* ─── My Trips Section ─── */}
-          <div className="space-y-4">
-            {/* Section Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="w-1 h-5 bg-flyora-teal rounded-full inline-block"></span>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-                  My Trips
-                </h2>
-              </div>
-
-              {/* Filter Button */}
-              <div className="relative">
-                <button className="bg-flyora-teal hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
-                  <Filter size={14} />
-                  <span>{statusFilter ? statusFilter : 'Filter'}</span>
-                </button>
-                <select
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="">All Status</option>
-                  <option value="Active">Active</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Content: Empty State (Identical to Screenshot) OR Trip Cards */}
-            {filteredTrips.length === 0 ? (
-              <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100/90 shadow-[0_4px_25px_rgba(10,22,40,0.02)] p-12 sm:p-16 flex flex-col items-center justify-center text-center">
-                {/* Airplane Outline Circle */}
-                <div className="w-14 h-14 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 mb-4">
-                  <Plane size={24} className="transform -rotate-45" />
-                </div>
-
-                <h3 className="text-slate-900 text-base sm:text-lg font-black mb-1.5">
-                  No trips found
-                </h3>
-                <p className="text-slate-400 text-xs sm:text-sm max-w-sm mx-auto leading-relaxed mb-6 font-medium">
-                  Create a new request by clicking the Create Request button or search for other terms.
-                </p>
-
+              <div className="mt-4">
                 <button
                   onClick={() => validateAction(() => navigate('/traveler/new'))}
-                  className="bg-flyora-teal hover:bg-teal-700 text-white font-bold text-xs sm:text-sm px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl sm:rounded-2xl shadow-lg shadow-teal-600/20 hover:shadow-xl transition-all transform active:scale-95 flex items-center gap-1.5"
+                  className="bg-flyora-teal hover:bg-[#0F766E] text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-[0_8px_20px_-6px_rgba(13,148,136,0.35)] hover:-translate-y-0.5 transition-all active:scale-95 inline-flex items-center gap-1.5"
                 >
                   <Plus size={16} strokeWidth={2.5} />
-                  <span>Create Request</span>
+                  <span>Post New Trip</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="hidden md:block relative w-[300px] lg:w-[360px] h-[180px] lg:h-[200px] rounded-2xl overflow-hidden border border-slate-200/70 bg-slate-50 shrink-0 shadow-xs">
+              <img
+                src="/images/hero-mob-traveler.jpg"
+                alt="Verified Traveler at Airport"
+                className="w-full h-full object-cover object-[50%_15%]"
+              />
+            </div>
+          </div>
+
+          {/* ─── 4 Crisp Minimalist KPI Tiles (Identical to Dashboard) ─── */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            <div className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0 group-hover:bg-flyora-teal group-hover:text-white transition-colors duration-300">
+                  <Wallet size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl sm:text-2xl font-black text-flyora-navy tracking-tight leading-none">
+                    ₹{totalEarnings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Total Earnings</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setStatusFilter('Active')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors duration-300">
+                  <Plane size={19} className="-rotate-45" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {activeTripsCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Active Routes</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setStatusFilter('Completed')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300">
+                  <CheckCircle2 size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {effectiveCompletedCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Completed Trips</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-slate-100 text-flyora-navy flex items-center justify-center shrink-0 group-hover:bg-flyora-navy group-hover:text-white transition-colors duration-300">
+                  <Package size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {deliveredCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Parcels Delivered</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ─── My Trips Section Header + Clean Segmented Filter Pills ─── */}
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-black text-flyora-navy tracking-tight">My Trips</h2>
+                <p className="text-xs text-slate-500 font-medium">Real-time route availability and delivery status</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Clean Google/Meta Segmented Filter Bar */}
+                <div className="inline-flex items-center p-1 bg-slate-100/90 border border-slate-200/75 rounded-xl gap-0.5">
+                  {[
+                    { key: '', label: 'All', count: enrichedTrips.length },
+                    { key: 'Active', label: 'Active', count: activeTripsCount },
+                    { key: 'In Progress', label: 'In Progress', count: inProgressTripsCount },
+                    { key: 'Completed', label: 'Completed', count: effectiveCompletedCount },
+                  ].map((tab) => {
+                    const active = statusFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key || 'all'}
+                        type="button"
+                        onClick={() => setStatusFilter(tab.key)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          active
+                            ? 'bg-white text-flyora-navy shadow-xs'
+                            : 'text-slate-500 hover:text-flyora-navy'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${active ? 'bg-teal-50 text-flyora-teal font-extrabold' : 'text-slate-400'}`}>
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Secondary compact route filter */}
+                <div className="relative w-full sm:w-52">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={filterText}
+                    onChange={e => setFilterText(e.target.value)}
+                    placeholder="Filter city or weight..."
+                    className="w-full pl-8 pr-3 py-2 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 outline-none focus:border-flyora-teal transition-all placeholder:text-slate-400"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Content: Empty State OR Clean Minimalist Trip Cards */}
+            {filteredTrips.length === 0 ? (
+              <div className="bg-white rounded-[24px] border border-slate-200/75 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] p-12 sm:p-14 flex flex-col items-center justify-center text-center">
+                <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200/75 flex items-center justify-center text-slate-400 mb-3.5">
+                  <Plane size={22} className="transform -rotate-45" />
+                </div>
+                <h3 className="text-flyora-navy text-base font-black mb-1">No trips found</h3>
+                <p className="text-slate-500 text-xs max-w-sm mx-auto leading-relaxed mb-5 font-medium">
+                  Post a new trip route or adjust your status filter to view other journeys.
+                </p>
+                <button
+                  onClick={() => validateAction(() => navigate('/traveler/new'))}
+                  className="bg-flyora-teal hover:bg-[#0F766E] text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5"
+                >
+                  <Plus size={15} strokeWidth={2.5} />
+                  <span>Post New Trip</span>
                 </button>
               </div>
             ) : (
-              /* Trip Cards Grid */
+              /* Clean Google/Meta Cards Grid */
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredTrips.map(t => {
-                  const allTripReqs = (t.bookings && t.bookings.length > 0)
-                    ? t.bookings
-                    : bookingRequests.filter(r =>
-                      r.trip === t.id || String(r.trip?.id) === String(t.id) ||
-                      (!r.trip && r.from_location === t.from_location && r.to_location === t.to_location)
+                {filteredTrips.map(({ trip: t, tripReqs, statusMeta }) => {
+                  if (statusMeta.isCompleted) {
+                    return (
+                      <div
+                        key={t.id}
+                        className="group bg-slate-50/85 hover:bg-white rounded-[22px] border border-slate-200/90 hover:border-emerald-300/80 shadow-[0_2px_12px_-6px_rgba(10,22,40,0.04)] hover:shadow-[0_12px_28px_-12px_rgba(10,22,40,0.1)] transition-all duration-200 p-5 flex flex-col justify-between"
+                      >
+                        <div>
+                          {/* Clean Minimalist Completed Header */}
+                          <div className="flex items-center justify-between gap-2 mb-3.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-extrabold text-slate-500 tracking-tight">TRIP #{t.id}</span>
+                              <span className="text-[11px] font-medium text-slate-400">• {t.departure_date}</span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                              <CheckCircle2 size={11} className="text-emerald-600" />
+                              <span>Completed</span>
+                            </span>
+                          </div>
+
+                          {/* Calm Route Row with Check Node */}
+                          <div className="grid grid-cols-[minmax(0,1fr)_52px_minmax(0,1fr)] items-center gap-2 mb-4">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Origin</p>
+                              <p className="text-sm font-black text-flyora-navy truncate mt-0.5" title={t.from_location}>{t.from_location}</p>
+                            </div>
+                            <div className="flex items-center justify-center relative">
+                              <div className="w-full border-t border-dashed border-emerald-300" />
+                              <div className="absolute w-7 h-7 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                                <CheckCircle2 size={14} />
+                              </div>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Destination</p>
+                              <p className="text-sm font-black text-flyora-navy truncate mt-0.5" title={t.to_location}>{t.to_location}</p>
+                            </div>
+                          </div>
+
+                          {/* Clean Completion & Payout Summary Bar */}
+                          <div className="bg-white rounded-xl p-3 border border-slate-200/75 mb-4 space-y-2">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-slate-500">Delivery Milestone</span>
+                              <span className="font-bold text-emerald-700">100% Delivered</span>
+                            </div>
+                            <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className="h-full w-full bg-emerald-500 rounded-full" />
+                            </div>
+                            <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-xs">
+                              <span className="text-slate-500 font-medium">
+                                Rate <strong className="text-flyora-navy">₹{t.price_per_kg}/kg</strong>
+                              </span>
+                              {statusMeta.totalEarned > 0 ? (
+                                <span className="font-black text-emerald-700">
+                                  +₹{statusMeta.totalEarned.toFixed(2)} Settled
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-slate-600">
+                                  {statusMeta.completedBookingsCount || 1} Parcel
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Clean Outlined Secondary Action Row */}
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <button
+                            onClick={() => navigate(`/trip/${t.id}`)}
+                            className="flex-1 bg-white border border-slate-200/90 hover:border-flyora-teal text-flyora-navy hover:text-flyora-teal text-xs font-bold py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5"
+                          >
+                            <Eye size={14} />
+                            <span>View Summary</span>
+                            {tripReqs.length > 0 && (
+                              <span className="bg-slate-100 text-slate-600 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
+                                {tripReqs.length}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteTrip(t.id)}
+                            className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500 flex items-center justify-center transition-colors"
+                            title="Delete Trip"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
                     );
-
-                  const tripReqs = allTripReqs.filter((r: any) =>
-                    r.status !== 'CANCELLED' && r.status !== 'REJECTED'
-                  );
-
-                  const displayStatus = (t.status || 'ACTIVE').toUpperCase();
+                  }
 
                   return (
                     <div
                       key={t.id}
-                      className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100/90 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-lg transition-all p-5 flex flex-col justify-between"
+                      className="group bg-white rounded-[22px] border border-slate-200/80 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] hover:border-teal-200/90 hover:shadow-[0_14px_30px_-12px_rgba(13,148,136,0.14)] hover:-translate-y-0.5 transition-all duration-200 p-5 flex flex-col justify-between"
                     >
                       <div>
-                        <div className="flex justify-between items-center mb-4">
-                          <span className="text-xs font-black text-slate-700 tracking-tight">TRIP #{t.id}</span>
-                          <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border ${getStatusStyle(displayStatus)}`}>
-                            {displayStatus}
+                        {/* Card Top Row */}
+                        <div className="flex items-center justify-between gap-2 mb-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-flyora-navy tracking-tight">TRIP #{t.id}</span>
+                            <span className="text-[11px] font-medium text-slate-400">• {t.departure_date}</span>
+                          </div>
+                          <span className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${statusMeta.badgeClass}`}>
+                            {statusMeta.isInProgress && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                            )}
+                            <span>{statusMeta.label}</span>
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-4 bg-slate-50 px-3 py-1.5 rounded-lg w-fit border border-slate-100">
-                          <CalendarDays size={14} className="text-flyora-teal" />
-                          <span>{t.departure_date}</span>
+                        {/* Clean Dashed Plane Route Connector */}
+                        <div className="grid grid-cols-[minmax(0,1fr)_52px_minmax(0,1fr)] items-center gap-2 mb-4">
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Origin</p>
+                            <p className="text-sm font-black text-flyora-navy truncate mt-0.5" title={t.from_location}>{t.from_location}</p>
+                          </div>
+                          <div className="flex items-center justify-center relative">
+                            <div className="w-full border-t border-dashed border-teal-200" />
+                            <div className="absolute w-7 h-7 rounded-full bg-teal-50 border border-teal-100 text-flyora-teal flex items-center justify-center group-hover:scale-105 transition-transform">
+                              <Plane size={13} className="rotate-45" />
+                            </div>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Destination</p>
+                            <p className="text-sm font-black text-flyora-navy truncate mt-0.5" title={t.to_location}>{t.to_location}</p>
+                          </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-sm font-bold text-slate-800 mb-4">
-                          <div>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase">From</p>
-                            <p className="truncate max-w-[120px]">{t.from_location}</p>
+                        {/* Subtle Live Milestone Bar (Only when a booking is active) */}
+                        {statusMeta.isInProgress && (
+                          <div className="mb-3.5 bg-slate-50/80 border border-slate-200/60 rounded-xl px-3 py-2">
+                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 mb-1">
+                              <span>Live Milestone</span>
+                              <span className="text-flyora-teal font-extrabold">{statusMeta.progressPercent}%</span>
+                            </div>
+                            <div className="h-1 w-full bg-slate-200/70 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-flyora-teal rounded-full transition-all duration-500"
+                                style={{ width: `${statusMeta.progressPercent}%` }}
+                              />
+                            </div>
                           </div>
-                          <Plane size={16} className="text-flyora-teal rotate-90 shrink-0" />
-                          <div className="text-right">
-                            <p className="text-[10px] text-slate-400 font-bold uppercase">To</p>
-                            <p className="truncate max-w-[120px]">{t.to_location}</p>
-                          </div>
-                        </div>
+                        )}
 
-                        <div className="grid grid-cols-2 gap-2 mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        {/* Clean Spec Metrics Strip */}
+                        <div className="grid grid-cols-2 gap-2 mb-4 bg-slate-50/75 p-2.5 rounded-xl border border-slate-100">
                           <div>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase">Space</p>
-                            <p className="text-xs font-black text-slate-800">{t.available_weight} KG</p>
+                            <p className="text-[10px] text-slate-400 font-bold uppercase">Available Space</p>
+                            <p className="text-xs font-black text-flyora-navy mt-0.5">{t.available_weight} KG</p>
                           </div>
                           <div className="text-right">
                             <p className="text-[10px] text-slate-400 font-bold uppercase">Rate</p>
-                            <p className="text-xs font-black text-flyora-teal">₹{t.price_per_kg}/kg</p>
+                            <p className="text-xs font-black text-flyora-teal mt-0.5">₹{t.price_per_kg}/kg</p>
                           </div>
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                         <button
                           onClick={() => navigate(`/trip/${t.id}`)}
-                          className="flex-1 bg-slate-900 hover:bg-flyora-teal text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                          className="flex-1 bg-flyora-navy hover:bg-flyora-teal text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5"
                         >
                           <Eye size={14} />
-                          <span>Requests</span>
+                          <span>{statusMeta.isInProgress ? 'Manage Request' : 'View Requests'}</span>
                           {tripReqs.length > 0 && (
-                            <span className="bg-white text-slate-900 text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                            <span className="bg-white/20 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
                               {tripReqs.length}
                             </span>
                           )}
+                          <ArrowRight size={12} className="opacity-70" />
                         </button>
                         <button
                           onClick={() => handleDeleteTrip(t.id)}
-                          className="w-9 h-9 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white flex items-center justify-center transition-colors"
+                          className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500 flex items-center justify-center transition-colors"
                           title="Delete Trip"
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>

@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   USER_NAME: 'flyora_user_name',
   USER_EMAIL: 'flyora_user_email',
   USER_ROLE: 'flyora_user_role',
+  USER_AVATAR: 'flyora_user_avatar',
   KYC_STATUS: 'flyora_kyc_status',
   API_BASE_URL: 'flyora_api_base_url',
   REMEMBER_ME: 'flyora_remember_me',
@@ -47,6 +48,7 @@ export const Storage = {
         STORAGE_KEYS.USER_NAME,
         STORAGE_KEYS.USER_EMAIL,
         STORAGE_KEYS.USER_ROLE,
+        STORAGE_KEYS.USER_AVATAR,
         STORAGE_KEYS.KYC_STATUS,
       ]);
     } catch (e) {

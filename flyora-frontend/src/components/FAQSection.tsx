@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronDown, MessageCircleQuestion, HelpCircle,
+  ChevronDown, MessageCircleQuestion,
   ShieldCheck, Lock, Package, CheckCircle2,
-  Sparkles, ArrowRight, LifeBuoy, MessageSquare
+  ArrowRight, LifeBuoy, MessageSquare
 } from 'lucide-react';
 
 // ─── useInView Hook ───────────────────────────────────────────────────────────
@@ -27,7 +27,6 @@ const FAQS = [
     question: 'How do you verify travellers?',
     answer: 'Every traveller must complete a strict government ID verification, phone verification, and a live selfie check before they can accept any package requests.',
     icon: ShieldCheck,
-    color: '#0d9488',
   },
   {
     category: 'payments',
@@ -35,7 +34,6 @@ const FAQS = [
     question: 'Are my payments safe?',
     answer: 'Absolutely. We use a secure escrow system. Your payment is securely held and only released to the traveller once you confirm successful delivery.',
     icon: Lock,
-    color: '#4f46e5',
   },
   {
     category: 'items',
@@ -43,7 +41,6 @@ const FAQS = [
     question: 'What items can I send?',
     answer: 'You can send documents, electronics, gifts, and personal items. Prohibited items like dangerous goods, liquids, or illegal substances are strictly forbidden.',
     icon: Package,
-    color: '#0284c7',
   },
   {
     category: 'delivery',
@@ -51,7 +48,6 @@ const FAQS = [
     question: 'How is the delivery confirmed?',
     answer: 'When the traveller arrives, they will ask for a unique OTP code provided to the receiver to ensure the package reaches the exact correct person.',
     icon: CheckCircle2,
-    color: '#059669',
   },
   {
     category: 'support',
@@ -59,7 +55,6 @@ const FAQS = [
     question: 'What happens if a package is delayed or damaged?',
     answer: 'Flyorago provides 24/7 dispute resolution and shipment coverage. Payments remain protected in escrow until all issues are resolved fairly.',
     icon: LifeBuoy,
-    color: '#9333ea',
   },
 ];
 
@@ -68,6 +63,11 @@ const FAQSection: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<string>('all');
 
+  const handleTabSelect = (id: string) => {
+    setActiveTab(id);
+    setOpenIndex(0);
+  };
+
   const filteredFaqs = activeTab === 'all'
     ? FAQS
     : FAQS.filter(f => f.category === activeTab);
@@ -75,28 +75,20 @@ const FAQSection: React.FC = () => {
   return (
     <section
       ref={sectionRef}
-      className="relative py-14 lg:py-24 bg-slate-50/60 overflow-hidden"
+      className="relative py-14 lg:py-24 bg-[#F9FBFC] overflow-hidden select-none"
       id="faq"
       aria-label="Frequently Asked Questions"
     >
-      {/* ── Background Glow ── */}
+      {/* Subtle Clean Theme Aura */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-1/3 -left-32 w-[500px] h-[500px] rounded-full bg-teal-500/5 blur-3xl" />
-        <div className="absolute bottom-1/3 -right-32 w-[500px] h-[500px] rounded-full bg-indigo-500/5 blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.02]"
-          style={{
-            backgroundImage: 'linear-gradient(#0f172a 1px, transparent 1px), linear-gradient(90deg, #0f172a 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-          }}
-        />
+        <div className="absolute top-1/3 -left-32 w-[480px] h-[480px] rounded-full bg-flyora-teal/5 blur-3xl" />
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-start">
 
           {/* ══════════════════════════════════════════════════════════
-              LEFT SIDE: FAQ Header & Accordion List (58% Width)
+              LEFT SIDE: FAQ Header & Open Hairline Accordion (58% Width)
           ══════════════════════════════════════════════════════════ */}
           <div className="w-full lg:w-[58%]">
 
@@ -104,32 +96,40 @@ const FAQSection: React.FC = () => {
             <div
               style={{
                 opacity: inView ? 1 : 0,
-                transform: inView ? 'translateY(0)' : 'translateY(24px)',
-                transition: 'all 0.65s cubic-bezier(0.4,0,0.2,1)',
+                transform: inView ? 'translateY(0)' : 'translateY(22px)',
+                transition: 'all 0.65s cubic-bezier(0.22,1,0.36,1)',
               }}
             >
-              {/* Badge */}
-              <div className="inline-flex items-center gap-2 mb-4">
-                <span className="px-4 py-1.5 rounded-full bg-teal-50 border border-teal-200/70 text-teal-700 font-extrabold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shadow-xs">
-                  <MessageCircleQuestion size={13} className="text-teal-600" />
+              {/* Mobile Pill Only */}
+              <div className="lg:hidden inline-flex items-center gap-2 mb-4">
+                <span className="px-4 py-1.5 rounded-full bg-teal-50 border border-teal-200/70 text-flyora-teal-dark font-extrabold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shadow-xs">
+                  <MessageCircleQuestion size={13} className="text-flyora-teal" />
                   GOT QUESTIONS?
                 </span>
               </div>
 
-              {/* Title */}
-              <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-black text-slate-900 mb-3.5 leading-tight tracking-tight">
-                Frequently Asked <br />
-                <span className="bg-gradient-to-r from-teal-600 via-cyan-500 to-indigo-600 bg-clip-text text-transparent">
+              {/* Title (Unified Navy + Teal Gradient) */}
+              <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-black text-flyora-navy mb-3.5 leading-[1.12] tracking-tight">
+                Frequently Asked{' '}
+                <br className="hidden sm:block" />
+                <span
+                  style={{
+                    background: 'linear-gradient(135deg, #0D9488 0%, #14B8A6 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    backgroundClip: 'text',
+                  }}
+                >
                   Questions
                 </span>
               </h2>
 
               {/* Subtitle */}
-              <p className="text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed mb-6 font-medium">
+              <p className="text-sm sm:text-base text-slate-500 max-w-xl leading-relaxed mb-7 font-normal">
                 Everything you need to know about shipping, earning, and escrow protection with Flyorago.
               </p>
 
-              {/* Mobile Underline Filter Rail (Single-line Scrollable, Zero Box Wrap) */}
+              {/* Mobile Underline Filter Rail */}
               <div className="lg:hidden flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-slate-200/80 mb-6">
                 {[
                   { id: 'all', label: 'All' },
@@ -143,7 +143,7 @@ const FAQSection: React.FC = () => {
                     <button
                       key={`mob-faq-${tab.id}`}
                       type="button"
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => handleTabSelect(tab.id)}
                       className={`relative pb-3 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors ${
                         active ? 'text-flyora-navy' : 'text-slate-400'
                       }`}
@@ -157,91 +157,89 @@ const FAQSection: React.FC = () => {
                 })}
               </div>
 
-              {/* Desktop Category Filter Pills (Preserved Unchanged) */}
-              <div className="hidden lg:flex items-center gap-2 flex-wrap mb-8">
+              {/* Desktop Underline Category Rail (Google Docs / Material Style, Zero Boxes) */}
+              <div className="hidden lg:flex items-center gap-7 border-b border-slate-200/80 mb-6">
                 {[
                   { id: 'all', label: 'All Questions' },
                   { id: 'verification', label: 'Verification' },
                   { id: 'payments', label: 'Payments' },
                   { id: 'items', label: 'Allowed Items' },
                   { id: 'delivery', label: 'Delivery & OTP' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                      activeTab === tab.id
-                        ? 'bg-slate-900 text-white shadow-sm scale-[1.02]'
-                        : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                ].map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleTabSelect(tab.id)}
+                      className={`relative pb-3.5 text-xs font-bold tracking-wide transition-colors ${
+                        active ? 'text-flyora-navy' : 'text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      {tab.label}
+                      <span
+                        className={`absolute bottom-0 inset-x-0 h-[2.5px] rounded-full bg-gradient-to-r from-[#0F766E] to-[#14B8A6] transition-all duration-300 ${
+                          active ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Accordion List (Plain hairline dividers on mobile, clean cards on desktop) */}
-            <div className="divide-y divide-slate-200/80 border-y border-slate-200/80 lg:divide-y-0 lg:border-y-0 lg:space-y-3.5">
+            {/* Clean Open Hairline Accordion List (Zero Box Clutter) */}
+            <div className="divide-y divide-slate-200/80 border-y border-slate-200/80">
               {filteredFaqs.map((faq, idx) => {
                 const isOpen = openIndex === idx;
                 const Icon = faq.icon;
 
                 return (
                   <div
-                    key={idx}
-                    className={`group lg:rounded-2xl lg:border lg:bg-white transition-all duration-300 overflow-hidden cursor-pointer relative ${
-                      isOpen ? 'lg:shadow-[0_12px_32px_rgba(15,23,42,0.06)]' : 'lg:shadow-[0_2px_8px_rgba(15,23,42,0.02)]'
-                    }`}
+                    key={faq.question}
+                    className="group relative transition-colors cursor-pointer"
                     style={{
                       opacity: inView ? 1 : 0,
-                      transform: inView ? 'translateY(0)' : 'translateY(20px)',
-                      transition: `opacity 0.5s cubic-bezier(0.4,0,0.2,1) ${idx * 80}ms, transform 0.5s cubic-bezier(0.34,1.56,0.64,1) ${idx * 80}ms, border-color 0.3s, box-shadow 0.3s`,
-                      borderColor: isOpen ? faq.color : undefined,
+                      transform: inView ? 'translateY(0)' : 'translateY(18px)',
+                      transition: `opacity 0.5s cubic-bezier(0.22,1,0.36,1) ${idx * 70}ms, transform 0.5s cubic-bezier(0.22,1,0.36,1) ${idx * 70}ms`,
                     }}
                     onClick={() => setOpenIndex(isOpen ? -1 : idx)}
                   >
-                    {/* Left Accent Color Bar when open (Desktop only) */}
-                    <div
-                      className="hidden lg:block absolute top-0 bottom-0 left-0 w-1 transition-all duration-300"
-                      style={{
-                        background: faq.color,
-                        opacity: isOpen ? 1 : 0,
-                      }}
+                    {/* Animated Left Accent Hairline when Open (Desktop) */}
+                    <span
+                      aria-hidden="true"
+                      className={`hidden lg:block absolute left-0 top-3.5 bottom-3.5 w-[2.5px] rounded-full bg-gradient-to-b from-[#0F766E] to-[#14B8A6] transition-all duration-300 ${
+                        isOpen ? 'opacity-100 scale-y-100' : 'opacity-0 scale-y-50'
+                      }`}
                     />
 
                     {/* Question Row */}
-                    <div className="py-4 px-1 lg:p-5 flex items-center justify-between gap-4 select-none">
-                      <div className="flex items-center gap-3 lg:gap-3.5">
+                    <div className="py-4 lg:py-5 px-1 lg:pl-4 flex items-center justify-between gap-4 select-none">
+                      <div className="flex items-center gap-3.5">
                         <div
-                          className="w-8 h-8 lg:w-9 lg:h-9 rounded-full lg:rounded-xl flex items-center justify-center shrink-0 transition-all duration-300"
-                          style={{
-                            background: isOpen ? faq.color : `${faq.color}12`,
-                            color: isOpen ? '#ffffff' : faq.color,
-                          }}
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all duration-300 ${
+                            isOpen
+                              ? 'bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white shadow-xs'
+                              : 'bg-teal-50 text-flyora-teal group-hover:bg-teal-100/80'
+                          }`}
                         >
-                          <Icon size={16} />
+                          <Icon size={16} strokeWidth={2.1} />
                         </div>
-                        <div>
-                          <span
-                            className="hidden lg:inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mb-1"
-                            style={{ background: `${faq.color}12`, color: faq.color }}
-                          >
-                            {faq.catLabel}
-                          </span>
-                          <h3 className="font-extrabold text-sm lg:text-[15px] text-slate-900 leading-snug">
-                            {faq.question}
-                          </h3>
-                        </div>
+                        <h3
+                          className={`font-extrabold text-sm lg:text-[15.5px] leading-snug transition-colors ${
+                            isOpen ? 'text-flyora-navy' : 'text-slate-700 group-hover:text-flyora-navy'
+                          }`}
+                        >
+                          {faq.question}
+                        </h3>
                       </div>
 
                       <div
-                        className="w-7 h-7 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-300"
-                        style={{
-                          transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                          background: isOpen ? `${faq.color}15` : 'transparent',
-                          color: isOpen ? faq.color : '#64748b',
-                        }}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-300 ${
+                          isOpen
+                            ? 'rotate-180 bg-teal-50 text-flyora-teal'
+                            : 'text-slate-400 group-hover:text-flyora-navy'
+                        }`}
                       >
                         <ChevronDown size={16} />
                       </div>
@@ -249,12 +247,12 @@ const FAQSection: React.FC = () => {
 
                     {/* Answer Collapsible Body */}
                     <div
-                      className={`grid transition-all duration-300 ease-in-out ${
+                      className={`grid transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isOpen ? 'grid-rows-[1fr] opacity-100 pb-4 lg:pb-5' : 'grid-rows-[0fr] opacity-0 pb-0'
                       }`}
                     >
-                      <div className="overflow-hidden px-1 pl-11 lg:px-5 lg:pl-[60px]">
-                        <p className="text-xs lg:text-[13.5px] text-slate-600 font-medium leading-relaxed lg:border-t lg:border-slate-100 lg:pt-3.5">
+                      <div className="overflow-hidden pl-[50px] lg:pl-[68px] pr-2">
+                        <p className="text-xs lg:text-[14px] text-slate-600 font-normal leading-relaxed">
                           {faq.answer}
                         </p>
                       </div>
@@ -267,53 +265,56 @@ const FAQSection: React.FC = () => {
           </div>
 
           {/* ══════════════════════════════════════════════════════════
-              RIGHT SIDE: Support Image & Help Card (42% Width)
+              RIGHT SIDE: Clean Branded Photography & Support Strip (42% Width)
           ══════════════════════════════════════════════════════════ */}
-          <div className="w-full lg:w-[42%] lg:pt-12">
+          <div className="w-full lg:w-[42%] lg:pt-6">
             <div
-              className="relative lg:rounded-3xl overflow-hidden lg:border lg:border-slate-200/90 lg:bg-white lg:shadow-[0_16px_50px_rgba(15,23,42,0.06)] group"
+              className="relative"
               style={{
                 opacity: inView ? 1 : 0,
-                transform: inView ? 'translateX(0)' : 'translateX(30px)',
-                transition: 'all 0.75s cubic-bezier(0.34,1.56,0.64,1) 200ms',
+                transform: inView ? 'translateY(0)' : 'translateY(24px)',
+                transition: 'all 0.7s cubic-bezier(0.22,1,0.36,1) 160ms',
               }}
             >
-              {/* FAQ Custom Image (Desktop only to keep mobile ultra-clean) */}
-              <div className="hidden lg:block relative p-3 bg-gradient-to-b from-teal-50/50 via-white to-indigo-50/30">
+              {/* Clean Editorial Branded Image (Desktop Only, Zero Fake Flyora AI Slop) */}
+              <div className="hidden lg:block group relative rounded-[26px] overflow-hidden shadow-[0_24px_65px_-16px_rgba(10,22,40,0.14)] border border-white bg-slate-100 mb-6">
                 <img
-                  src="/images/faq-section.webp"
-                  alt="Flyorago Global Support Team"
-                  width={960}
-                  height={640}
+                  src="/images/how-it-works-handover-branded.jpg"
+                  alt="Flyorago verified parcel handover support"
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-auto max-h-[460px] object-contain object-center group-hover:scale-105 transition-transform duration-700 rounded-2xl"
+                  className="w-full h-[320px] object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
               </div>
 
-              {/* Live Support Help Strip (Open on Mobile, Card on Desktop) */}
-              <div className="py-4 px-1 lg:p-5 border-t border-slate-200/75 lg:border-slate-100 bg-transparent lg:bg-slate-50/90 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                    <MessageSquare size={18} />
+              {/* Clean Support Action Row */}
+              <div className="py-4 px-1 lg:p-6 lg:rounded-2xl border-t border-slate-200/75 lg:border lg:border-slate-200/80 lg:bg-white lg:shadow-[0_12px_36px_-12px_rgba(10,22,40,0.06)] flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white flex items-center justify-center shadow-xs shrink-0">
+                    <MessageSquare size={17} />
                   </div>
                   <div>
-                    <h4 className="font-extrabold text-sm text-slate-900 leading-tight">Still have questions?</h4>
-                    <p className="text-[11px] text-slate-500 font-medium mt-0.5">24/7 Support Team is ready</p>
+                    <h4 className="font-extrabold text-sm text-flyora-navy leading-tight">
+                      Still have questions?
+                    </h4>
+                    <p className="text-[11.5px] text-slate-500 font-medium mt-0.5">
+                      support@flyorago.me
+                    </p>
                   </div>
                 </div>
 
                 <Link
                   to="/contact"
-                  className="group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-teal-600 transition-colors shrink-0 shadow-xs"
+                  className="group relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white text-xs font-bold shadow-[0_8px_20px_-4px_rgba(13,148,136,0.4)] hover:shadow-[0_12px_26px_-4px_rgba(13,148,136,0.55)] hover:-translate-y-0.5 transition-all duration-300 shrink-0"
                 >
-                  <span>Contact Support</span>
-                  <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-hero-sheen"
+                  />
+                  <span className="relative z-10">Contact Support</span>
+                  <ArrowRight size={13} className="relative z-10 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
               </div>
-
-              {/* Bottom Rainbow Hover Line */}
-              <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-teal-500 via-cyan-400 to-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
             </div>
           </div>
 

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import Button from '../components/ui/Button';
 import { API_BASE_URL } from '../config';
+import { resolveMediaUrl } from '../utils/api';
 import { SeoHead } from '../components/seo/SeoHead';
 
 // ─── Error Types ──────────────────────────────────────────────────────────────
@@ -312,6 +313,12 @@ const LoginPage: React.FC = () => {
       localStorage.setItem('flyora_user_name', data.fullName);
       localStorage.setItem('flyora_user_email', data.email);
       localStorage.setItem('flyora_login_time', Date.now().toString());
+      const resolvedAvatar = resolveMediaUrl(data.avatar || data.user?.avatar || '');
+      if (resolvedAvatar) {
+        localStorage.setItem('flyora_user_avatar', resolvedAvatar);
+      } else {
+        localStorage.removeItem('flyora_user_avatar');
+      }
 
       const userRole = data.user?.role || data.role || 'user';
       localStorage.setItem('flyora_user_role', userRole);
@@ -417,6 +424,12 @@ const LoginPage: React.FC = () => {
       localStorage.setItem('flyora_user_name', resData.data.fullName);
       localStorage.setItem('flyora_user_email', resData.data.email || loginEmail);
       localStorage.setItem('flyora_login_time', Date.now().toString());
+      const resolvedAvatar = resolveMediaUrl(resData.data.avatar || resData.data.user?.avatar || '');
+      if (resolvedAvatar) {
+        localStorage.setItem('flyora_user_avatar', resolvedAvatar);
+      } else {
+        localStorage.removeItem('flyora_user_avatar');
+      }
       
       const userRole = resData.data.user?.role || resData.data.role || 'sender';
       localStorage.setItem('flyora_user_role', userRole);

@@ -23,6 +23,7 @@ import {
 } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface FindTravelerScreenProps {
   request: any;
@@ -313,11 +314,13 @@ export const FindTravelerScreen: React.FC<FindTravelerScreenProps> = ({
                 <View key={traveler.id} style={styles.travelerMatchCard}>
                   {/* Top Row: Avatar + Name + Verification + Departure Date */}
                   <View style={styles.travelerTopRow}>
-                    <View style={styles.travelerAvatar}>
-                      <Text style={[styles.travelerAvatarText, { fontSize: fontScale(15) }]}>
-                        {initialLetter}
-                      </Text>
-                    </View>
+                    <UserAvatar
+                      uri={traveler.traveler_avatar}
+                      name={travName}
+                      size={scale(44)}
+                      fontSize={fontScale(15)}
+                      backgroundColor="#0D9488"
+                    />
 
                     <View style={{ flex: 1, marginLeft: scale(10) }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -521,11 +524,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(8),
     marginBottom: scale(12),
   },
   packageCategoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    minWidth: 0,
     backgroundColor: '#E6FAF6',
     paddingHorizontal: scale(10),
     paddingVertical: scale(4),
@@ -536,10 +542,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0D9488',
     letterSpacing: 0.5,
+    flexShrink: 1,
   },
   weightBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     backgroundColor: '#ECFDF5',
     paddingHorizontal: scale(10),
     paddingVertical: scale(4),
@@ -563,6 +571,7 @@ const styles = StyleSheet.create({
   },
   summaryRouteCol: {
     flex: 1,
+    minWidth: 0,
   },
   summaryRouteLabel: {
     fontWeight: '800',
