@@ -12,6 +12,7 @@ import {
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 import { API_BASE_URL as BASE } from '../config';
+import { UserAvatar } from '../components/ui/UserAvatar';
 const api = async (path: string, opts: RequestInit = {}) => {
   const token = localStorage.getItem('flyora_access_token');
   const r = await fetch(`${BASE}${path}`, {
@@ -42,6 +43,7 @@ interface Trip {
   id: number;
   traveler_name?: string;
   traveler_email?: string;
+  traveler_avatar?: string;
   airline: string;
   flight_number: string;
   aircraft?: string;
@@ -71,8 +73,8 @@ interface Booking {
   id: number;
   sender_name?: string;
   traveler_name?: string;
-  sender?: { first_name?: string; last_name?: string; email?: string; name?: string };
-  traveler?: { first_name?: string; last_name?: string; email?: string; name?: string };
+  sender?: { first_name?: string; last_name?: string; email?: string; name?: string; avatar?: string };
+  traveler?: { first_name?: string; last_name?: string; email?: string; name?: string; avatar?: string };
   trip?: { from_location: string; to_location: string; departure_date: string; from_airport?: string; to_airport?: string } | null;
   package_name?: string;
   package_category?: string;
@@ -91,12 +93,13 @@ interface Booking {
   accepted_parcel_types?: string[];
 }
 interface Shipment { id: number; booking: { id: number; trip: Trip | null; sender: { first_name: string; last_name: string }; traveler: { first_name: string; last_name: string } } | null; status: string; created_at: string; }
-interface KycUser { userId: string; fullName: string; email: string; phone: string; documentType: string; frontImage: string; backImage: string; passportImage: string; selfieImage: string; status: string; rejectionReason?: string; submittedAt: string; }
+interface KycUser { userId: string; fullName: string; email: string; phone: string; avatar?: string; documentType: string; frontImage: string; backImage: string; passportImage: string; selfieImage: string; status: string; rejectionReason?: string; submittedAt: string; }
 interface AppUser {
   id: string;
   fullName: string;
   email: string;
   phone: string;
+  avatar?: string;
   role: string;
   isActive: boolean;
   isStaff: boolean;
@@ -379,10 +382,15 @@ const KycModal: React.FC<{
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-5 border-b border-slate-100 flex-shrink-0 bg-white/50 backdrop-blur-md gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-600 flex items-center justify-center text-white font-black text-xl shadow-md shadow-indigo-100 relative overflow-hidden">
-                <span className="relative z-10">{user.fullName[0]?.toUpperCase()}</span>
-                <div className="absolute inset-0 bg-white/10 opacity-40 mix-blend-overlay" />
-              </div>
+              <UserAvatar
+                src={user.avatar}
+                name={user.fullName || user.email}
+                sizeClass="w-12 h-12"
+                textClass="text-xl"
+                roundedClass="rounded-2xl"
+                variant="solid"
+                className="shadow-md shadow-indigo-100"
+              />
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="font-black text-slate-900 text-base leading-none">{user.fullName}</h2>
@@ -582,10 +590,15 @@ const UserDetailsModal: React.FC<{
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between px-6 py-5 border-b border-slate-100 flex-shrink-0 bg-white/50 backdrop-blur-md gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-600 flex items-center justify-center text-white font-black text-xl shadow-md shadow-indigo-100 relative overflow-hidden flex-shrink-0">
-                <span className="relative z-10">{(user.fullName?.[0] || 'U').toUpperCase()}</span>
-                <div className="absolute inset-0 bg-white/10 opacity-40 mix-blend-overlay" />
-              </div>
+              <UserAvatar
+                src={user.avatar || kycRecord?.avatar}
+                name={user.fullName || user.email || 'User'}
+                sizeClass="w-12 h-12"
+                textClass="text-xl"
+                roundedClass="rounded-2xl"
+                variant="solid"
+                className="shadow-md shadow-indigo-100"
+              />
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="font-black text-slate-900 text-base leading-none">{user.fullName || 'User Profile'}</h2>
@@ -957,15 +970,35 @@ const BookingModal: React.FC<{
               </div>
 
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Sender Info</p>
-                <p className="text-xs font-bold text-slate-800">{senderName}</p>
-                <p className="text-[11px] text-slate-500 truncate">{booking.sender?.email || 'Sender Contact'}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Sender Info</p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar
+                    src={booking.sender?.avatar}
+                    name={senderName}
+                    sizeClass="w-8 h-8"
+                    textClass="text-xs"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 truncate">{senderName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{booking.sender?.email || 'Sender Contact'}</p>
+                  </div>
+                </div>
               </div>
 
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Matched Traveler</p>
-                <p className="text-xs font-bold text-slate-800">{travelerName}</p>
-                <p className="text-[11px] text-slate-500 truncate">{booking.traveler?.email || 'Awaiting Match'}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Matched Traveler</p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar
+                    src={booking.traveler?.avatar}
+                    name={travelerName}
+                    sizeClass="w-8 h-8"
+                    textClass="text-xs"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 truncate">{travelerName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{booking.traveler?.email || 'Awaiting Match'}</p>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -3653,9 +3686,19 @@ const AdminDashboardPage: React.FC = () => {
                           <td className="max-w-[160px] truncate" style={{ color: '#0A1628', fontWeight: '700' }} title={`${t.from_location} → ${t.to_location}`}>
                             {t.from_location} → {t.to_location}
                           </td>
-                          <td className="max-w-[170px] truncate" style={{ color: '#475569' }} title={t.traveler_email || t.traveler_name}>
-                            <div className="font-semibold text-slate-800">{t.traveler_name || 'Traveler'}</div>
-                            <div className="text-[11px] text-slate-400 truncate">{t.traveler_email || '—'}</div>
+                          <td className="max-w-[190px]" style={{ color: '#475569' }} title={t.traveler_email || t.traveler_name}>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <UserAvatar
+                                src={t.traveler_avatar}
+                                name={t.traveler_name || 'Traveler'}
+                                sizeClass="w-8 h-8"
+                                textClass="text-[11px]"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-800 truncate">{t.traveler_name || 'Traveler'}</div>
+                                <div className="text-[11px] text-slate-400 truncate">{t.traveler_email || '—'}</div>
+                              </div>
+                            </div>
                           </td>
                           <td className="max-w-[120px] truncate" style={{ color: '#64748B' }}>{t.airline || 'Commercial Airline'}</td>
                           <td className="whitespace-nowrap" style={{ color: '#64748B', fontSize: '12px' }}>{t.departure_date}</td>
@@ -3818,11 +3861,27 @@ const AdminDashboardPage: React.FC = () => {
                       {fBookings.map(b => (
                         <tr key={b.id} className="admin-table-row">
                           <td className="whitespace-nowrap" style={{ color: '#0D9488', fontWeight: '900' }}>#{b.id}</td>
-                          <td className="max-w-[150px] truncate" style={{ color: '#0A1628', fontWeight: '700' }} title={b.sender?.first_name ? `${b.sender.first_name} ${b.sender.last_name || ''}` : b.sender_name || 'Sender'}>
-                            {b.sender?.first_name ? `${b.sender.first_name} ${b.sender.last_name || ''}` : b.sender_name || 'Sender'}
+                          <td className="max-w-[170px]" style={{ color: '#0A1628', fontWeight: '700' }} title={b.sender?.first_name ? `${b.sender.first_name} ${b.sender.last_name || ''}` : b.sender_name || 'Sender'}>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <UserAvatar
+                                src={b.sender?.avatar}
+                                name={b.sender?.first_name ? `${b.sender.first_name} ${b.sender.last_name || ''}` : b.sender_name || 'Sender'}
+                                sizeClass="w-7 h-7"
+                                textClass="text-[10px]"
+                              />
+                              <span className="truncate">{b.sender?.first_name ? `${b.sender.first_name} ${b.sender.last_name || ''}` : b.sender_name || 'Sender'}</span>
+                            </div>
                           </td>
-                          <td className="max-w-[150px] truncate" style={{ color: '#475569' }} title={b.traveler?.first_name ? `${b.traveler.first_name} ${b.traveler.last_name || ''}` : b.traveler_name || 'Awaiting Match'}>
-                            {b.traveler?.first_name ? `${b.traveler.first_name} ${b.traveler.last_name || ''}` : b.traveler_name || 'Awaiting Match'}
+                          <td className="max-w-[170px]" style={{ color: '#475569' }} title={b.traveler?.first_name ? `${b.traveler.first_name} ${b.traveler.last_name || ''}` : b.traveler_name || 'Awaiting Match'}>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <UserAvatar
+                                src={b.traveler?.avatar}
+                                name={b.traveler?.first_name ? `${b.traveler.first_name} ${b.traveler.last_name || ''}` : b.traveler_name || 'Traveler'}
+                                sizeClass="w-7 h-7"
+                                textClass="text-[10px]"
+                              />
+                              <span className="truncate">{b.traveler?.first_name ? `${b.traveler.first_name} ${b.traveler.last_name || ''}` : b.traveler_name || 'Awaiting Match'}</span>
+                            </div>
                           </td>
                           <td className="max-w-[150px] truncate" style={{ color: '#64748B', fontSize: '12px' }} title={`${b.trip?.from_location || b.route?.from || 'Origin'} → ${b.trip?.to_location || b.route?.to || 'Destination'}`}>
                             {b.trip?.from_location || b.route?.from || 'Origin'} → {b.trip?.to_location || b.route?.to || 'Destination'}
@@ -4176,16 +4235,15 @@ const AdminDashboardPage: React.FC = () => {
                             {/* User Avatar + Full Name + ID */}
                             <td className="max-w-[220px]">
                               <div className="flex items-center gap-3">
-                                <div
-                                  className="w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-black text-white shrink-0 shadow-sm"
-                                  style={{
-                                    background: u.isActive
-                                      ? 'linear-gradient(135deg, #0D9488 0%, #1E40AF 100%)'
-                                      : 'linear-gradient(135deg, #EF4444 0%, #991B1B 100%)'
-                                  }}
-                                >
-                                  {initial}
-                                </div>
+                                <UserAvatar
+                                  src={u.avatar}
+                                  name={u.fullName || u.email}
+                                  sizeClass="w-10 h-10"
+                                  textClass="text-sm"
+                                  roundedClass="rounded-2xl"
+                                  variant="solid"
+                                  className={`shadow-sm ${!u.isActive ? 'ring-2 ring-rose-500' : ''}`}
+                                />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
                                     <span
@@ -4678,17 +4736,15 @@ const AdminDashboardPage: React.FC = () => {
                             {/* User Avatar & Name */}
                             <td className="whitespace-nowrap">
                               <div className="flex items-center gap-3">
-                                <div
-                                  className="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black text-white flex-shrink-0 shadow-xs"
-                                  style={{
-                                    background: u.status === 'APPROVED' ? 'linear-gradient(135deg, #059669, #0D9488)' :
-                                      u.status === 'PENDING' ? 'linear-gradient(135deg, #D97706, #F59E0B)' :
-                                        u.status === 'REJECTED' ? 'linear-gradient(135deg, #DC2626, #E11D48)' :
-                                          'linear-gradient(135deg, #475569, #64748B)'
-                                  }}
-                                >
-                                  {initial}
-                                </div>
+                                <UserAvatar
+                                  src={u.avatar || matchingAppUser?.avatar}
+                                  name={u.fullName || u.email}
+                                  sizeClass="w-9 h-9"
+                                  textClass="text-xs"
+                                  roundedClass="rounded-xl"
+                                  variant="solid"
+                                  className="shadow-xs"
+                                />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
                                     <span
@@ -5250,8 +5306,18 @@ const AdminDashboardPage: React.FC = () => {
                         return (
                           <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                             <td className="px-6 py-4">
-                              <div className="font-extrabold text-slate-900 text-xs">{u.fullName || 'User'}</div>
-                              <div className="text-[11px] text-slate-400 font-medium">{u.email}</div>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <UserAvatar
+                                  src={u.avatar || realProfile?.avatar}
+                                  name={u.fullName || u.email}
+                                  sizeClass="w-8 h-8"
+                                  textClass="text-[11px]"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-extrabold text-slate-900 text-xs truncate">{u.fullName || 'User'}</div>
+                                  <div className="text-[11px] text-slate-400 font-medium truncate">{u.email}</div>
+                                </div>
+                              </div>
                             </td>
                             <td className="px-6 py-4">
                               <div className="flex items-center gap-3">

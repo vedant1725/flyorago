@@ -613,7 +613,9 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
+    minWidth: 0,
     marginLeft: scale(12),
+    marginRight: scale(8),
   },
   headerPillTag: {
     flexDirection: 'row',
@@ -640,6 +642,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   verifyKycBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#2DD4BF',
@@ -672,8 +675,10 @@ const styles = StyleSheet.create({
   },
   heroBadgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(6),
     width: '100%',
     marginBottom: scale(16),
   },

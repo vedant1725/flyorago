@@ -519,21 +519,24 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
-    marginLeft: 14,
+    minWidth: 0,
+    marginLeft: 12,
+    marginRight: 8,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: fontScale(20),
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.3,
   },
   headerSub: {
-    fontSize: 12,
+    fontSize: fontScale(12),
     color: '#99F6E4',
     marginTop: 2,
     fontWeight: '500',
   },
   markAllBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
@@ -543,7 +546,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   markAllText: {
-    fontSize: 12,
+    fontSize: fontScale(12),
     fontWeight: '700',
     color: '#2DD4BF',
   },
@@ -608,6 +611,7 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 8,

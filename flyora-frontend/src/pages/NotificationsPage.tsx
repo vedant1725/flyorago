@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { Sidebar } from '../components/Sidebar';
+import { UserAvatar } from '../components/ui/UserAvatar';
 import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import { 
@@ -369,7 +370,13 @@ const NotificationsPage: React.FC = () => {
               </button>
 
               <button type="button" className="fly-profile-pill" onClick={() => navigate('/profile')}>
-                <div className="fly-profile-avatar">{initials}</div>
+                <UserAvatar
+                  src={localStorage.getItem('flyora_user_avatar')}
+                  name={userName}
+                  sizeClass="w-8 h-8"
+                  textClass="text-xs"
+                  variant="solid"
+                />
                 <div className="fly-profile-copy">
                   <span className="fly-profile-name">{userName}</span>
                   <span className="fly-profile-role">Verified Member</span>

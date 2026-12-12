@@ -25,16 +25,15 @@ import { ChatScreen } from '../screens/Chat/ChatScreen';
 import { ProfileScreen } from '../screens/Profile/ProfileScreen';
 import { NotificationsScreen } from '../screens/Notifications/NotificationsScreen';
 import { TrustScoreScreen } from '../screens/Trust/TrustScoreScreen';
-import { CommunityScreen } from '../screens/Community/CommunityScreen';
 import { WelcomeModal } from '../components/WelcomeModal';
 import { Storage } from '../services/storage';
 import { GlobalNotificationSync } from '../services/notificationSync';
-import { getSafeHeaderPaddingTop, getSafeBottomPadding } from '../constants/responsive';
+import { getSafeHeaderPaddingTop, getSafeBottomPadding, fontScale } from '../constants/responsive';
 
 const STORAGE_FIRST_LAUNCH_SHOWN_KEY = 'flyora_has_seen_welcome_modal';
 
 type MainTabKey = 'dashboard' | 'trips' | 'wallet' | 'shipments' | 'profile';
-type SubScreenKey = 'chat' | 'kyc' | 'notifications' | 'trust' | 'community' | null;
+type SubScreenKey = 'chat' | 'kyc' | 'notifications' | 'trust' | null;
 
 export default function AppEntry() {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -51,6 +50,8 @@ export default function AppEntry() {
   const [unreadNotifs, setUnreadNotifs] = useState<number>(0);
   const [unreadMessages, setUnreadMessages] = useState<number>(0);
   const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(false);
+  const [tripsLaunchAction, setTripsLaunchAction] = useState<{ mode: 'create' | 'all'; nonce: number } | null>(null);
+  const [shipmentsLaunchAction, setShipmentsLaunchAction] = useState<{ mode: 'create' | 'all'; nonce: number } | null>(null);
 
   // Reset navigation states when user logs out or logs in
   useEffect(() => {
@@ -67,9 +68,9 @@ export default function AppEntry() {
     }
   }, [isAuthenticated]);
 
-  // Start Global Notification Synchronizer on Auth
+  // Start Global Notification Synchronizer on Auth (keyed strictly by user?.id so profile refreshes don't reopen sockets)
   useEffect(() => {
-    if (isAuthenticated && user) {
+    if (isAuthenticated && user?.id) {
       GlobalNotificationSync.start(user);
       const unsubscribeNotifs = GlobalNotificationSync.onUnreadCountChange((count) => {
         setUnreadNotifs(count);
@@ -86,7 +87,7 @@ export default function AppEntry() {
     } else {
       GlobalNotificationSync.stop();
     }
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, user?.id]);
 
   // Check if first-time launch / login popup or mandatory KYC should be prioritized
   useEffect(() => {
@@ -102,7 +103,7 @@ export default function AppEntry() {
             // First time login - display world-class welcome popup!
             setShowWelcomeModal(true);
           }
-        } catch {}
+        } catch { }
       };
       checkFirstLaunch();
     }
@@ -177,7 +178,6 @@ export default function AppEntry() {
   const handleOpenKyc = () => setActiveSubScreen('kyc');
   const handleOpenNotifications = () => setActiveSubScreen('notifications');
   const handleOpenTrust = () => setActiveSubScreen('trust');
-  const handleOpenCommunity = () => setActiveSubScreen('community');
   const handleCloseSubScreen = () => {
     setActiveSubScreen(null);
     setActiveChatTarget(null);
@@ -234,22 +234,6 @@ export default function AppEntry() {
               onUnreadCountChange={(count) => setUnreadNotifs(count)}
             />
           );
-        case 'community':
-          return (
-            <View style={{ flex: 1 }}>
-              <CommunityScreen
-                onOpenChatWithUser={(userId, userName) => handleOpenChat({ userId, userName })}
-                onNavigateToTrips={() => {
-                  handleCloseSubScreen();
-                  setMainTab('trips');
-                }}
-                onNavigateToShipments={() => {
-                  handleCloseSubScreen();
-                  setMainTab('shipments');
-                }}
-              />
-            </View>
-          );
       }
     }
 
@@ -263,7 +247,6 @@ export default function AppEntry() {
               else if (tab === 'kyc') handleOpenKyc();
               else if (tab === 'notifications') handleOpenNotifications();
               else if (tab === 'trust') handleOpenTrust();
-              else if (tab === 'community') handleOpenCommunity();
               else if (tab === 'trips' || tab === 'shipments' || tab === 'wallet' || tab === 'profile') {
                 setMainTab(tab as MainTabKey);
               }
@@ -271,18 +254,52 @@ export default function AppEntry() {
             onOpenChat={handleOpenChat}
             onOpenNotifications={handleOpenNotifications}
             onOpenTrust={handleOpenTrust}
-            onPostTrip={() => setMainTab('trips')}
-            onPostShipment={() => setMainTab('shipments')}
+            onPostTrip={() => {
+              setTripsLaunchAction({ mode: 'create', nonce: Date.now() });
+              setMainTab('trips');
+            }}
+            onPostShipment={() => {
+              setShipmentsLaunchAction({ mode: 'create', nonce: Date.now() });
+              setMainTab('shipments');
+            }}
+            onViewAllTrips={() => {
+              setTripsLaunchAction({ mode: 'all', nonce: Date.now() });
+              setMainTab('trips');
+            }}
+            onViewAllShipments={() => {
+              setShipmentsLaunchAction({ mode: 'all', nonce: Date.now() });
+              setMainTab('shipments');
+            }}
             unreadNotificationsCount={unreadNotifs}
             unreadMessagesCount={unreadMessages}
           />
         );
       case 'trips':
-        return <TripsScreen onOpenChat={handleOpenChat} onNavigateToKyc={handleOpenKyc} />;
+        return (
+          <TripsScreen
+            onOpenChat={handleOpenChat}
+            onNavigateToKyc={handleOpenKyc}
+            launchAction={tripsLaunchAction}
+            onReturnHome={() => {
+              setTripsLaunchAction(null);
+              setMainTab('dashboard');
+            }}
+          />
+        );
       case 'wallet':
         return <WalletScreen onOpenChat={handleOpenChat} onNavigateToKyc={handleOpenKyc} />;
       case 'shipments':
-        return <ShipmentsScreen onOpenChat={handleOpenChat} onNavigateToKyc={handleOpenKyc} />;
+        return (
+          <ShipmentsScreen
+            onOpenChat={handleOpenChat}
+            onNavigateToKyc={handleOpenKyc}
+            launchAction={shipmentsLaunchAction}
+            onReturnHome={() => {
+              setShipmentsLaunchAction(null);
+              setMainTab('dashboard');
+            }}
+          />
+        );
       case 'profile':
         return (
           <ProfileScreen
@@ -310,205 +327,192 @@ export default function AppEntry() {
         onClose={handleCloseWelcomeModal}
       />
 
-      {/* Bottom Navigation Bar with Elevated Center Wallet Button (Hidden on active SubScreen e.g. Chat, KYC, Notifications, but visible or accessible) */}
-      {(!activeSubScreen || activeSubScreen === 'community') && (
+      {/* World-Class 5-Tab Navigation Bar with Elevated Center Wallet Button (Hidden on active SubScreen e.g. Chat, KYC, Notifications) */}
+      {!activeSubScreen && (
         <View style={[styles.bottomNavWrapper, { paddingBottom: getSafeBottomPadding(insets.bottom, 10) }]}>
-        <View style={styles.bottomNavContainer}>
-          {/* 1. Left Tab 1: Home */}
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => {
-              setActiveSubScreen(null);
-              setMainTab('dashboard');
-            }}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                !activeSubScreen && mainTab === 'dashboard' && styles.iconBoxActive,
-              ]}
-            >
-              <Ionicons
-                name={!activeSubScreen && mainTab === 'dashboard' ? 'grid' : 'grid-outline'}
-                size={22}
-                color={!activeSubScreen && mainTab === 'dashboard' ? '#089A8D' : '#64748B'}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navLabel,
-                !activeSubScreen && mainTab === 'dashboard' && styles.navLabelActive,
-              ]}
-            >
-              Home
-            </Text>
-          </TouchableOpacity>
-
-          {/* 2. Left Tab 2: Trips */}
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => {
-              setActiveSubScreen(null);
-              setMainTab('trips');
-            }}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                !activeSubScreen && mainTab === 'trips' && styles.iconBoxActive,
-              ]}
-            >
-              <Ionicons
-                name={!activeSubScreen && mainTab === 'trips' ? 'airplane' : 'airplane-outline'}
-                size={22}
-                color={!activeSubScreen && mainTab === 'trips' ? '#089A8D' : '#64748B'}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navLabel,
-                !activeSubScreen && mainTab === 'trips' && styles.navLabelActive,
-              ]}
-            >
-              Trips
-            </Text>
-          </TouchableOpacity>
-
-          {/* 3. CENTER: Floating Masterpiece Wallet Button */}
-          <View style={styles.centerFloatingWrap}>
+          <View style={styles.bottomNavContainer}>
+            {/* 1. Left Tab 1: Home */}
             <TouchableOpacity
-              style={styles.centerFabTouchable}
+              style={styles.navItem}
               onPress={() => {
                 setActiveSubScreen(null);
-                setMainTab('wallet');
+                setMainTab('dashboard');
               }}
-              activeOpacity={0.85}
+              activeOpacity={0.7}
             >
-              <LinearGradient
-                colors={
-                  isWalletActive
-                    ? ['#033D37', '#089A8D', '#14B8A6']
-                    : ['#044C47', '#066B65', '#089A8D']
-                }
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
+              <View
                 style={[
-                  styles.centerFabGradient,
-                  isWalletActive && styles.centerFabActiveRing,
+                  styles.iconBox,
+                  !activeSubScreen && mainTab === 'dashboard' && styles.iconBoxActive,
                 ]}
               >
                 <Ionicons
-                  name={isWalletActive ? 'shield-checkmark' : 'wallet-outline'}
-                  size={26}
-                  color="#FFFFFF"
+                  name={!activeSubScreen && mainTab === 'dashboard' ? 'grid' : 'grid-outline'}
+                  size={22}
+                  color={!activeSubScreen && mainTab === 'dashboard' ? '#089A8D' : '#64748B'}
                 />
-              </LinearGradient>
+              </View>
+              <Text
+                style={[
+                  styles.navLabel,
+                  !activeSubScreen && mainTab === 'dashboard' && styles.navLabelActive,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                Home
+              </Text>
             </TouchableOpacity>
-            <Text
-              style={[
-                styles.centerFabLabel,
-                isWalletActive && styles.centerFabLabelActive,
-              ]}
+
+            {/* 2. Left Tab 2: Trips */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => {
+                setActiveSubScreen(null);
+                setTripsLaunchAction(null);
+                setMainTab('trips');
+              }}
+              activeOpacity={0.7}
             >
-              Wallet
-            </Text>
+              <View
+                style={[
+                  styles.iconBox,
+                  !activeSubScreen && mainTab === 'trips' && styles.iconBoxActive,
+                ]}
+              >
+                <Ionicons
+                  name={!activeSubScreen && mainTab === 'trips' ? 'airplane' : 'airplane-outline'}
+                  size={22}
+                  color={!activeSubScreen && mainTab === 'trips' ? '#089A8D' : '#64748B'}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.navLabel,
+                  !activeSubScreen && mainTab === 'trips' && styles.navLabelActive,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                Trips
+              </Text>
+            </TouchableOpacity>
+
+            {/* 3. CENTER: Floating Masterpiece Wallet Button */}
+            <View style={styles.centerFloatingWrap}>
+              <TouchableOpacity
+                style={styles.centerFabTouchable}
+                onPress={() => {
+                  setActiveSubScreen(null);
+                  setMainTab('wallet');
+                }}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={
+                    isWalletActive
+                      ? ['#033D37', '#089A8D', '#14B8A6']
+                      : ['#044C47', '#066B65', '#089A8D']
+                  }
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[
+                    styles.centerFabGradient,
+                    isWalletActive && styles.centerFabActiveRing,
+                  ]}
+                >
+                  <Ionicons
+                    name={isWalletActive ? 'shield-checkmark' : 'wallet-outline'}
+                    size={26}
+                    color="#FFFFFF"
+                  />
+                </LinearGradient>
+              </TouchableOpacity>
+              <Text
+                style={[
+                  styles.centerFabLabel,
+                  isWalletActive && styles.centerFabLabelActive,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                Wallet
+              </Text>
+            </View>
+
+            {/* 4. Right Tab 1: Sender */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => {
+                setActiveSubScreen(null);
+                setShipmentsLaunchAction(null);
+                setMainTab('shipments');
+              }}
+              activeOpacity={0.7}
+            >
+              <View
+                style={[
+                  styles.iconBox,
+                  !activeSubScreen && mainTab === 'shipments' && styles.iconBoxActive,
+                ]}
+              >
+                <Ionicons
+                  name={!activeSubScreen && mainTab === 'shipments' ? 'cube' : 'cube-outline'}
+                  size={22}
+                  color={!activeSubScreen && mainTab === 'shipments' ? '#089A8D' : '#64748B'}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.navLabel,
+                  !activeSubScreen && mainTab === 'shipments' && styles.navLabelActive,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                Sender
+              </Text>
+            </TouchableOpacity>
+
+            {/* 5. Right Tab 2: Profile */}
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={() => {
+                setActiveSubScreen(null);
+                setMainTab('profile');
+              }}
+              activeOpacity={0.7}
+            >
+              <View
+                style={[
+                  styles.iconBox,
+                  !activeSubScreen && mainTab === 'profile' && styles.iconBoxActive,
+                ]}
+              >
+                <Ionicons
+                  name={!activeSubScreen && mainTab === 'profile' ? 'person' : 'person-outline'}
+                  size={22}
+                  color={!activeSubScreen && mainTab === 'profile' ? '#089A8D' : '#64748B'}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.navLabel,
+                  !activeSubScreen && mainTab === 'profile' && styles.navLabelActive,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                Profile
+              </Text>
+            </TouchableOpacity>
           </View>
-
-          {/* 4. Right Tab 1: Sender */}
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => {
-              setActiveSubScreen(null);
-              setMainTab('shipments');
-            }}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                !activeSubScreen && mainTab === 'shipments' && styles.iconBoxActive,
-              ]}
-            >
-              <Ionicons
-                name={!activeSubScreen && mainTab === 'shipments' ? 'cube' : 'cube-outline'}
-                size={22}
-                color={!activeSubScreen && mainTab === 'shipments' ? '#089A8D' : '#64748B'}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navLabel,
-                !activeSubScreen && mainTab === 'shipments' && styles.navLabelActive,
-              ]}
-            >
-              Sender
-            </Text>
-          </TouchableOpacity>
-
-          {/* 5. Right Tab 2: Profile */}
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => {
-              setActiveSubScreen(null);
-              setMainTab('profile');
-            }}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                !activeSubScreen && mainTab === 'profile' && styles.iconBoxActive,
-              ]}
-            >
-              <Ionicons
-                name={!activeSubScreen && mainTab === 'profile' ? 'person' : 'person-outline'}
-                size={22}
-                color={!activeSubScreen && mainTab === 'profile' ? '#089A8D' : '#64748B'}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navLabel,
-                !activeSubScreen && mainTab === 'profile' && styles.navLabelActive,
-              ]}
-            >
-              Profile
-            </Text>
-          </TouchableOpacity>
-
-          {/* 6. Right Tab 3: Community */}
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => {
-              handleOpenCommunity();
-            }}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                activeSubScreen === 'community' && styles.iconBoxActive,
-              ]}
-            >
-              <Ionicons
-                name={activeSubScreen === 'community' ? 'people' : 'people-outline'}
-                size={22}
-                color={activeSubScreen === 'community' ? '#089A8D' : '#64748B'}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navLabel,
-                activeSubScreen === 'community' && styles.navLabelActive,
-              ]}
-            >
-              Community
-            </Text>
-          </TouchableOpacity>
         </View>
-      </View>
       )}
     </View>
   );
@@ -566,7 +570,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   subHeaderTitle: {
-    fontSize: 17,
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 8,
+    fontSize: fontScale(17),
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.3,
@@ -604,7 +611,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E6FAF6',
   },
   navLabel: {
-    fontSize: 11,
+    fontSize: fontScale(10.5),
     color: '#64748B',
     fontWeight: '600',
     marginTop: 2,
@@ -641,7 +648,7 @@ const styles = StyleSheet.create({
     borderColor: '#CCF5EF',
   },
   centerFabLabel: {
-    fontSize: 11,
+    fontSize: fontScale(10.5),
     color: '#64748B',
     fontWeight: '700',
     marginTop: 3,

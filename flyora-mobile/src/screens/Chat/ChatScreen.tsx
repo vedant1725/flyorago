@@ -23,6 +23,7 @@ import { FlyoraColors, Shadows } from '../../constants/theme';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
+import { UserAvatar } from '../../components/UserAvatar';
 
 export interface ChatMessageItem {
   id: string | number;
@@ -42,6 +43,7 @@ export interface ChatConversationItem {
     name: string;
     email: string;
     role?: string;
+    avatar?: string;
   };
   last_message?: {
     text: string;
@@ -322,11 +324,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 activeOpacity={0.9}
                 onPress={() => {}}
               >
-                <View style={styles.headerAvatarCircle}>
-                  <Text style={styles.headerAvatarText}>
-                    {partnerName.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                <UserAvatar
+                  uri={activeConv?.other_participant?.avatar}
+                  name={partnerName}
+                  size={scale(38)}
+                  fontSize={fontScale(15)}
+                  backgroundColor="rgba(255, 255, 255, 0.22)"
+                  style={{ borderWidth: 1.5, borderColor: '#2DD4BF' }}
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.headerPartnerName} numberOfLines={1}>
                     {partnerName}
@@ -671,16 +676,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               >
                 {/* Avatar with Status Ring */}
                 <View style={styles.avatarWrap}>
-                  <View
-                    style={[
-                      styles.convAvatarCircle,
-                      isChatLocked && styles.convAvatarCircleLocked,
-                    ]}
-                  >
-                    <Text style={styles.convAvatarText}>
-                      {partnerName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
+                  <UserAvatar
+                    uri={item.other_participant?.avatar}
+                    name={partnerName}
+                    size={scale(46)}
+                    fontSize={fontScale(17)}
+                    backgroundColor={isChatLocked ? '#64748B' : '#089A8D'}
+                  />
                   {isChatLocked ? (
                     <View style={styles.avatarLockDot}>
                       <Ionicons name="lock-closed" size={10} color="#FFFFFF" />

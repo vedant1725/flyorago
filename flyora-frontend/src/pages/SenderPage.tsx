@@ -2,13 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import {
-  Package, Search, Plus, Filter, Plane, Shield, CreditCard,
+  Package, Search, Plus, Plane, Shield, CreditCard, Clock,
   CalendarDays, Eye, Wallet, ArrowRight, Trash2, X, Upload, CheckCircle2, Send
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useKycValidation } from '../hooks/useKycValidation';
 import { KycValidationModal } from '../components/ui/KycValidationModal';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
+import { UserAvatar } from '../components/ui/UserAvatar';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { LocationAutocomplete } from '../components/ui/LocationAutocomplete';
 import { useSocket } from '../context/SocketContext';
@@ -189,12 +190,15 @@ const SenderPage: React.FC = () => {
         arrival_date: formData.deliveryDate,
         arrival_time: "12:00:00",
         duration: "N/A",
-        terminal_from: (formData.receiverName || 'Receiver').slice(0, 50),
-        terminal_to: (formData.receiverPhone || '').slice(0, 30),
+        terminal_from: (formData.receiverName.trim() || 'Receiver').slice(0, 20),
+        terminal_to: formData.receiverPhone.trim().slice(0, 20),
+        receiver_name: formData.receiverName.trim(),
+        receiver_phone: formData.receiverPhone.trim(),
+        receiver_address: (formData.receiverAddress || formData.dropoff).trim(),
         notes: JSON.stringify({
-          receiver_name: formData.receiverName,
-          receiver_phone: formData.receiverPhone,
-          receiver_address: formData.receiverAddress || formData.dropoff
+          receiver_name: formData.receiverName.trim(),
+          receiver_phone: formData.receiverPhone.trim(),
+          receiver_address: (formData.receiverAddress || formData.dropoff).trim()
         }),
         seats: "1",
         capacity_weight: parseFloat(formData.weight) || 1.0,
@@ -248,30 +252,46 @@ const SenderPage: React.FC = () => {
       const availWeight = parseFloat(travelerTrip.available_weight) || 0;
       const safeWeight = reqWeight > availWeight ? availWeight : reqWeight;
 
-      let recName = selectedRequestToMatch.receiver_name || '';
-      let recPhone = selectedRequestToMatch.receiver_phone || '';
-      let recAddr = selectedRequestToMatch.receiver_address || selectedRequestToMatch.to_location || '';
-      if (!recName && selectedRequestToMatch.terminal_from && selectedRequestToMatch.terminal_from !== 'N/A') {
+      let recName = '';
+      let recPhone = '';
+      let recAddr = '';
+      try {
+        if (selectedRequestToMatch.notes) {
+          const parsed = typeof selectedRequestToMatch.notes === 'string'
+            ? JSON.parse(selectedRequestToMatch.notes)
+            : selectedRequestToMatch.notes;
+          if (parsed?.receiver_name) recName = String(parsed.receiver_name).trim();
+          if (parsed?.receiver_phone) recPhone = String(parsed.receiver_phone).trim();
+          if (parsed?.receiver_address) recAddr = String(parsed.receiver_address).trim();
+        }
+      } catch (e) {}
+
+      const directRecName = String(selectedRequestToMatch.receiver_name || '').trim();
+      if (!recName && directRecName && directRecName.toLowerCase() !== 'receiver') recName = directRecName;
+      if (!recPhone && selectedRequestToMatch.receiver_phone) recPhone = String(selectedRequestToMatch.receiver_phone).trim();
+      if (!recAddr && selectedRequestToMatch.receiver_address) recAddr = String(selectedRequestToMatch.receiver_address).trim();
+
+      if (!recName && selectedRequestToMatch.terminal_from && !['N/A', 'Receiver'].includes(selectedRequestToMatch.terminal_from)) {
         recName = selectedRequestToMatch.terminal_from;
       }
       if (!recPhone && selectedRequestToMatch.terminal_to && selectedRequestToMatch.terminal_to !== 'N/A') {
         recPhone = selectedRequestToMatch.terminal_to;
       }
-      try {
-        if (selectedRequestToMatch.notes) {
-          const parsed = JSON.parse(selectedRequestToMatch.notes);
-          if (parsed.receiver_name) recName = parsed.receiver_name;
-          if (parsed.receiver_phone) recPhone = parsed.receiver_phone;
-          if (parsed.receiver_address) recAddr = parsed.receiver_address;
-        }
-      } catch (e) {}
+      if (!recAddr) {
+        recAddr = selectedRequestToMatch.to_location || '';
+      }
+
+      const parcelImgs = Array.isArray(selectedRequestToMatch.parcel_images) && selectedRequestToMatch.parcel_images.length > 0
+        ? selectedRequestToMatch.parcel_images
+        : (selectedRequestToMatch.accepted_parcel_types || []);
 
       const payload = {
         trip: travelerTrip.id,
         sender_trip: selectedRequestToMatch.id,
         package_name: selectedRequestToMatch.aircraft || selectedRequestToMatch.package_name || 'Parcel',
         package_category: selectedRequestToMatch.aircraft || 'General',
-        package_image: JSON.stringify(selectedRequestToMatch.accepted_parcel_types || []),
+        package_image: JSON.stringify(parcelImgs),
+        package_images: parcelImgs,
         weight: safeWeight > 0 ? safeWeight : 0.1,
         reward: Number((safeWeight * (parseFloat(travelerTrip.price_per_kg) || 10.0)).toFixed(2)),
         receiver_name: recName || 'Receiver',
@@ -301,61 +321,111 @@ const SenderPage: React.FC = () => {
     }
   };
 
-  // Metrics computation
+  // Enrich every sender request with its latest linked booking and exact mutually-exclusive lifecycle bucket
+  const enrichedRequests = useMemo(() => {
+    const getLinkedBooking = (req: any) => {
+      const reqIdStr = String(req.id);
+      const matches = bookings
+        .filter((b: any) => {
+          const stId = typeof b.sender_trip === 'object' ? b.sender_trip?.id : b.sender_trip;
+          const tId = typeof b.trip === 'object' ? b.trip?.id : b.trip;
+          const tdId = b.trip_details?.id;
+          return (
+            (stId !== undefined && stId !== null && String(stId) === reqIdStr) ||
+            (tId !== undefined && tId !== null && String(tId) === reqIdStr) ||
+            (tdId !== undefined && tdId !== null && String(tdId) === reqIdStr)
+          );
+        })
+        .sort((a: any, b: any) => (Number(b.id) || 0) - (Number(a.id) || 0));
+
+      const nonCancelled = matches.find(
+        (b: any) => !['CANCELLED', 'REJECTED'].includes(String(b.status || '').toUpperCase())
+      );
+      return nonCancelled || matches[0] || null;
+    };
+
+    return requests.map((req: any) => {
+      const linkedBk = getLinkedBooking(req);
+      const rawBkStatus = String(linkedBk?.status || '').toUpperCase().trim();
+      const payStatus = String(linkedBk?.payment_status || '').toUpperCase().trim();
+
+      let cardStatus = 'Waiting Match';
+      let bucket: 'Pending' | 'Accepted' | 'In Transit' | 'Delivered' = 'Pending';
+
+      if (linkedBk) {
+        if (['DELIVERED', 'PAYMENT_RELEASED', 'COMPLETED', 'DISPUTED', 'DISPUTE_RESOLVED', 'DISPUTE_REJECTED'].includes(rawBkStatus)) {
+          cardStatus = 'Delivered';
+          bucket = 'Delivered';
+        } else if (['OUT_FOR_DELIVERY', 'ARRIVED'].includes(rawBkStatus)) {
+          cardStatus = 'Out For Delivery';
+          bucket = 'In Transit';
+        } else if (rawBkStatus === 'IN_TRANSIT') {
+          cardStatus = 'In Transit';
+          bucket = 'In Transit';
+        } else if (['PARCEL_VERIFIED', 'READY FOR TRANSIT'].includes(rawBkStatus)) {
+          cardStatus = 'Parcel Verified';
+          bucket = 'In Transit';
+        } else if (rawBkStatus === 'PAID' || payStatus === 'ESCROW HOLD' || payStatus === 'PAID') {
+          cardStatus = 'Paid';
+          bucket = 'In Transit';
+        } else if (rawBkStatus === 'ACCEPTED') {
+          cardStatus = 'Accepted';
+          bucket = 'Accepted';
+        } else if (rawBkStatus === 'REQUEST_SENT') {
+          cardStatus = 'Request Sent';
+          bucket = 'Pending';
+        } else if (rawBkStatus === 'REQUEST_CREATED' || rawBkStatus === 'PENDING') {
+          cardStatus = 'Waiting Match';
+          bucket = 'Pending';
+        } else if (['CANCELLED', 'REJECTED'].includes(rawBkStatus)) {
+          cardStatus = 'Waiting Match';
+          bucket = 'Pending';
+        } else {
+          cardStatus = rawBkStatus.replace(/_/g, ' ') || 'Waiting Match';
+          bucket = 'Pending';
+        }
+      } else {
+        cardStatus = req.status === 'Active' ? 'Waiting Match' : String(req.status || 'Waiting Match');
+        bucket = 'Pending';
+      }
+
+      return { req, linkedBk, cardStatus, bucket };
+    });
+  }, [requests, bookings]);
+
+  // Exact, mutually-exclusive KPI metrics (Pending + In Transit + Delivered === Total Requests)
   const inTransitCount = useMemo(() => {
-    return bookings.filter((b: any) =>
-      b.status === 'IN_TRANSIT' || b.status === 'OUT_FOR_DELIVERY' || b.status === 'ARRIVED'
-    ).length;
-  }, [bookings]);
+    return enrichedRequests.filter((x) => x.bucket === 'In Transit').length;
+  }, [enrichedRequests]);
 
   const deliveredCount = useMemo(() => {
-    return bookings.filter((b: any) =>
-      b.status === 'DELIVERED' || b.status === 'PAYMENT_RELEASED'
-    ).length;
-  }, [bookings]);
+    return enrichedRequests.filter((x) => x.bucket === 'Delivered').length;
+  }, [enrichedRequests]);
 
   const pendingCount = useMemo(() => {
-    return requests.filter((r: any) => {
-      const linkedBk = bookings.find(b =>
-        (b.sender_trip && String(b.sender_trip) === String(r.id)) ||
-        (b.trip && String(b.trip) === String(r.id)) ||
-        (b.trip_details && String(b.trip_details.id) === String(r.id))
-      );
-      if (!linkedBk) return r.status === 'Active' || !r.status;
-      return linkedBk.status === 'PENDING' || linkedBk.status === 'REQUESTED' || r.status === 'Active';
-    }).length;
-  }, [requests, bookings]);
+    return enrichedRequests.filter((x) => x.bucket === 'Pending' || x.bucket === 'Accepted').length;
+  }, [enrichedRequests]);
 
   // Filtered requests
   const filteredRequests = useMemo(() => {
     const q = (filterText || headerSearchQuery).toLowerCase().trim();
-    return requests.filter(req => {
+    return enrichedRequests.filter(({ req, cardStatus, bucket }) => {
       const matchesSearch = !q ||
         (req.aircraft && req.aircraft.toLowerCase().includes(q)) ||
         (req.from_location && req.from_location.toLowerCase().includes(q)) ||
         (req.to_location && req.to_location.toLowerCase().includes(q)) ||
         (req.from_airport && req.from_airport.toLowerCase().includes(q)) ||
         (req.capacity_weight && String(req.capacity_weight).includes(q)) ||
+        cardStatus.toLowerCase().includes(q) ||
         (String(req.id).includes(q));
 
       if (!statusFilter) return matchesSearch;
-
-      const linkedBk = bookings.find(b =>
-        (b.sender_trip && String(b.sender_trip) === String(req.id)) ||
-        (b.trip && String(b.trip) === String(req.id)) ||
-        (b.trip_details && String(b.trip_details.id) === String(req.id))
-      );
-
-      const cardStatus = linkedBk ? (
-        linkedBk.status === 'PAYMENT_RELEASED' || linkedBk.status === 'DELIVERED' ? 'Delivered' :
-        linkedBk.status === 'IN_TRANSIT' || linkedBk.status === 'OUT_FOR_DELIVERY' ? 'In Transit' :
-        linkedBk.status === 'ACCEPTED' ? 'Accepted' : 'Pending'
-      ) : (req.status || 'Active');
-
-      const matchesStatus = cardStatus.toLowerCase().includes(statusFilter.toLowerCase());
-      return matchesSearch && matchesStatus;
+      if (statusFilter === 'Active') {
+        return matchesSearch && (bucket === 'Pending' || bucket === 'Accepted');
+      }
+      return matchesSearch && (bucket.toLowerCase() === statusFilter.toLowerCase() || cardStatus.toLowerCase().includes(statusFilter.toLowerCase()));
     });
-  }, [requests, bookings, filterText, headerSearchQuery, statusFilter]);
+  }, [enrichedRequests, filterText, headerSearchQuery, statusFilter]);
 
   const getStatusBadge = (cardStatus: string) => {
     const s = (cardStatus || '').toUpperCase();
@@ -441,269 +511,297 @@ const SenderPage: React.FC = () => {
           </div>
         </header>
 
-        {/* ─── Main Content Container ─── */}
-        <div className="px-4 sm:px-8 xl:px-10 space-y-6 sm:space-y-8 relative z-20">
+        {/* ─── Main Content Container (Matching User Dashboard Clean Google/Meta UI) ─── */}
+        <div className="px-4 sm:px-8 xl:px-10 space-y-6 relative z-20">
 
-          {/* ─── Title & Action Bar ─── */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-                <span>My</span>
-                <span className="text-flyora-teal">Packages</span>
-              </h1>
-              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1 max-w-xl">
-                Send packages across cities with verified travelers. Fast, transparent, and secured by escrow.
+          {/* ─── Clean Atmospheric Hero Card (Properly Framed Faces & Parcel Handover) ─── */}
+          <div className="relative rounded-[24px] overflow-hidden bg-white border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="relative z-10 max-w-lg flex-1">
+              <p className="text-[11px] font-bold text-flyora-teal-dark uppercase tracking-wider">
+                Sender Workspace
               </p>
+              <h1 className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-tight mt-0.5">
+                Send <span className="text-flyora-teal">& Track Packages</span>
+              </h1>
+              <p className="text-slate-500 text-xs sm:text-sm font-medium mt-1.5 max-w-md leading-relaxed">
+                Connect with KYC-verified travelers on matching routes with full escrow protection.
+              </p>
+
+              <div className="mt-4">
+                <button
+                  onClick={() => validateAction(() => navigate('/sender/new'))}
+                  className="bg-flyora-teal hover:bg-[#0F766E] text-white px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-[0_8px_20px_-6px_rgba(13,148,136,0.35)] hover:-translate-y-0.5 transition-all active:scale-95 inline-flex items-center gap-1.5"
+                >
+                  <Plus size={16} strokeWidth={2.5} />
+                  <span>Create Request</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto shrink-0">
-              <div className="relative hidden sm:block w-64 md:w-72">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="hidden md:block relative w-[300px] lg:w-[360px] h-[180px] lg:h-[200px] rounded-2xl overflow-hidden border border-slate-200/70 bg-slate-50 shrink-0 shadow-xs">
+              <img
+                src="/images/hero-mob-handover.jpg"
+                alt="Sender and Traveler Handover"
+                className="w-full h-full object-cover object-[50%_14%]"
+              />
+            </div>
+          </div>
+
+          {/* ─── 4 Crisp Minimalist KPI Tiles (Identical to Dashboard) ─── */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            <div
+              onClick={() => setStatusFilter('')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0 group-hover:bg-flyora-teal group-hover:text-white transition-colors duration-300">
+                  <Package size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {requests.length}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Total Requests</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setStatusFilter('Active')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
+                  <Clock size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {pendingCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Pending / Awaiting</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setStatusFilter('In Transit')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors duration-300">
+                  <Plane size={19} className="-rotate-45" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {inTransitCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Active / In Transit</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              onClick={() => setStatusFilter('Delivered')}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.14)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300">
+                  <CheckCircle2 size={19} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                    {deliveredCount}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">Delivered</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ─── Package Requests Header + Segmented Status Filter Pills ─── */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-flyora-navy tracking-tight">Package Requests</h2>
+              <p className="text-xs text-slate-500 font-medium">Find travelers, deposit escrow, and track deliveries</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center p-1 bg-slate-100/90 border border-slate-200/75 rounded-xl gap-0.5 overflow-x-auto max-w-full">
+                {[
+                  { key: '', label: 'All' },
+                  { key: 'Active', label: 'Active' },
+                  { key: 'Accepted', label: 'Accepted' },
+                  { key: 'In Transit', label: 'In Transit' },
+                  { key: 'Delivered', label: 'Delivered' },
+                ].map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key || 'all'}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
+                        active
+                          ? 'bg-white text-flyora-navy shadow-xs'
+                          : 'text-slate-500 hover:text-flyora-navy'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-full sm:w-52">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={filterText}
                   onChange={e => setFilterText(e.target.value)}
-                  placeholder="Search parcels, routes..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200/80 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-flyora-teal focus:ring-2 focus:ring-teal-500/10 transition shadow-xs"
+                  placeholder="Filter parcels, routes..."
+                  className="w-full pl-8 pr-3 py-2 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 outline-none focus:border-flyora-teal transition-all placeholder:text-slate-400"
                 />
               </div>
-
-              <button
-                onClick={() => validateAction(() => navigate('/sender/new'))}
-                className="w-full sm:w-auto justify-center bg-flyora-teal hover:bg-[#0F766E] text-white px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-teal-500/20 hover:-translate-y-0.5 transition flex items-center gap-2"
-              >
-                <Plus size={16} strokeWidth={2.5} />
-                <span>Create Request</span>
-              </button>
-            </div>
-          </div>
-
-          {/* ─── Premium MNC Dark Overview Card ─── */}
-          <div className="relative rounded-2xl sm:rounded-[28px] p-5 sm:p-8 bg-[#0A1628] shadow-[0_20px_50px_rgba(10,22,40,0.18)] border border-slate-800 overflow-hidden">
-            {/* Abstract glow */}
-            <div className="absolute top-0 right-0 w-[420px] h-[420px] bg-flyora-teal/15 rounded-full blur-[90px] -translate-y-1/2 translate-x-1/3 pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-cyan-500/10 rounded-full blur-[70px] translate-y-1/3 -translate-x-1/4 pointer-events-none" />
-            <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
-
-            <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 sm:gap-8">
-              {/* Left Info */}
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-6 h-6 rounded-lg bg-teal-500/20 flex items-center justify-center border border-teal-500/30">
-                    <Package size={13} className="text-teal-400" />
-                  </div>
-                  <span className="text-[11px] font-black tracking-[0.2em] text-teal-300 uppercase">
-                    PACKAGE OVERVIEW
-                  </span>
-                </div>
-                <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight flex items-center gap-2">
-                  <span>SEND A</span>
-                  <span className="text-flyora-teal">PACKAGE</span>
-                </h2>
-                <p className="text-xs sm:text-sm font-medium text-slate-400 mt-1 max-w-md">
-                  Connect with verified travelers flying to your destination and deliver safely.
-                </p>
-              </div>
-
-              {/* Right Stats Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
-                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:bg-white/10 transition min-w-[95px] text-center">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total</p>
-                  <p className="text-2xl sm:text-3xl font-black text-white">{requests.length.toString().padStart(2, '0')}</p>
-                </div>
-                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:bg-white/10 transition min-w-[95px] text-center">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">In Transit</p>
-                  <p className="text-2xl sm:text-3xl font-black text-emerald-400">{inTransitCount.toString().padStart(2, '0')}</p>
-                </div>
-                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:bg-white/10 transition min-w-[95px] text-center">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Delivered</p>
-                  <p className="text-2xl sm:text-3xl font-black text-cyan-400">{deliveredCount.toString().padStart(2, '0')}</p>
-                </div>
-                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:bg-white/10 transition min-w-[95px] text-center">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Pending</p>
-                  <p className="text-2xl sm:text-3xl font-black text-amber-400">{pendingCount.toString().padStart(2, '0')}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ─── Package Requests Header & Filter ─── */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-1.5 h-6 bg-flyora-teal rounded-full" />
-              <h2 className="text-xl font-black text-slate-800 tracking-tight">Package Requests</h2>
-            </div>
-
-            <div className="relative inline-block">
-              <button className="bg-flyora-teal hover:bg-[#0F766E] text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-sm transition">
-                <Filter size={14} />
-                <span>Filter</span>
-                {statusFilter && <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full">{statusFilter}</span>}
-              </button>
-              <select
-                aria-label="Filter packages by status"
-                value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value)}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              >
-                <option value="">All Statuses</option>
-                <option value="Active">Active</option>
-                <option value="In Transit">In Transit</option>
-                <option value="Delivered">Delivered</option>
-                <option value="Accepted">Accepted</option>
-              </select>
             </div>
           </div>
 
           {/* ─── Requests List or Empty State ─── */}
           {filteredRequests.length === 0 ? (
-            <div className="bg-white border border-slate-200/80 rounded-[28px] p-12 sm:p-16 flex flex-col items-center justify-center text-center shadow-[0_4px_20px_rgba(10,22,40,0.03)]">
-              <div className="w-16 h-16 bg-teal-50/60 rounded-full flex items-center justify-center text-flyora-teal mb-4 border border-teal-100">
-                <Package size={28} />
+            <div className="bg-white border border-slate-200/75 rounded-[24px] p-12 sm:p-14 flex flex-col items-center justify-center text-center shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)]">
+              <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 mb-3.5 border border-slate-200/75">
+                <Package size={22} />
               </div>
-              <h3 className="text-slate-800 font-black text-lg mb-1">No package requests found</h3>
-              <p className="text-slate-500 text-xs sm:text-sm max-w-sm font-medium mb-6">
-                Create a new request by clicking the Create Request button or search for other terms.
+              <h3 className="text-flyora-navy font-black text-base mb-1">No package requests found</h3>
+              <p className="text-slate-500 text-xs max-w-sm font-medium mb-5">
+                Create a new parcel request or adjust your filter to view other shipments.
               </p>
               <button
                 onClick={() => validateAction(() => navigate('/sender/new'))}
-                className="bg-flyora-teal hover:bg-[#0F766E] text-white px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-teal-500/20 hover:-translate-y-0.5 transition flex items-center gap-2"
+                className="bg-flyora-teal hover:bg-[#0F766E] text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
               >
-                <Plus size={16} strokeWidth={2.5} />
+                <Plus size={15} strokeWidth={2.5} />
                 <span>Create Request</span>
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
-              {filteredRequests.map(req => {
-                const linkedBk = bookings.find(b =>
-                  (b.sender_trip && String(b.sender_trip) === String(req.id)) ||
-                  (b.trip && String(b.trip) === String(req.id)) ||
-                  (b.trip_details && String(b.trip_details.id) === String(req.id))
-                );
-
-                const cardStatus = linkedBk ? (
-                  linkedBk.status === 'PAYMENT_RELEASED' || linkedBk.status === 'DELIVERED' || linkedBk.status === 'DISPUTED' || linkedBk.status === 'DISPUTE_RESOLVED' ? 'Delivered' :
-                  linkedBk.status === 'IN_TRANSIT' ? 'In Transit' :
-                  linkedBk.status === 'OUT_FOR_DELIVERY' || linkedBk.status === 'ARRIVED' ? 'Out For Delivery' :
-                  linkedBk.status === 'PARCEL_VERIFIED' ? 'Parcel Verified' :
-                  linkedBk.payment_status === 'Escrow Hold' || linkedBk.payment_status === 'PAID' || linkedBk.status === 'PAID' ? 'Paid' :
-                  linkedBk.status === 'ACCEPTED' ? 'Accepted' : linkedBk.status
-                ) : (req.status === 'Active' ? 'Active' : 'Requested');
-
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {filteredRequests.map(({ req, linkedBk, cardStatus, bucket }) => {
+                const isDelivered = bucket === 'Delivered';
                 const badge = getStatusBadge(cardStatus);
 
                 return (
                   <div
                     key={req.id}
-                    className="group bg-white rounded-[24px] border border-slate-200/80 shadow-[0_4px_20px_rgba(10,22,40,0.03)] hover:shadow-[0_12px_32px_rgba(13,148,136,0.1)] hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col"
+                    className={`group rounded-[22px] border transition-all duration-200 p-5 flex flex-col justify-between ${
+                      isDelivered
+                        ? 'bg-slate-50/85 hover:bg-white border-slate-200/90 hover:border-emerald-300/80 shadow-[0_2px_12px_-6px_rgba(10,22,40,0.04)]'
+                        : 'bg-white border-slate-200/80 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] hover:border-teal-200/90 hover:shadow-[0_14px_30px_-12px_rgba(13,148,136,0.14)] hover:-translate-y-0.5'
+                    }`}
                   >
-                    {/* Top Status Gradient Bar */}
-                    <div className={`h-1.5 w-full bg-gradient-to-r ${badge.gradient}`} />
-
-                    <div className="p-5 sm:p-6 flex-1 flex flex-col">
+                    <div>
                       {/* Card Header */}
-                      <div className="flex justify-between items-center mb-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center border border-teal-100">
-                            <Package size={16} className="text-flyora-teal" />
+                      <div className="flex justify-between items-center mb-3.5 gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${
+                            isDelivered ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-teal-50 border-teal-100 text-flyora-teal'
+                          }`}>
+                            {isDelivered ? <CheckCircle2 size={16} /> : <Package size={16} />}
                           </div>
-                          <div>
-                            <span className="text-[10px] font-black tracking-widest text-slate-400 uppercase block">
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase block">
                               Parcel #{req.id}
                             </span>
-                            <span className="text-xs font-black text-slate-800 tracking-tight">
+                            <span className="text-xs font-black text-flyora-navy tracking-tight truncate block">
                               {req.aircraft || 'General Parcel'}
                             </span>
                           </div>
                         </div>
 
-                        <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border shadow-2xs ${badge.cls}`}>
+                        <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shrink-0 ${
+                          isDelivered ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : badge.cls
+                        }`}>
                           {cardStatus.replace(/[^A-Za-z ]/g, '').trim()}
                         </span>
                       </div>
 
-                      {/* Route Section */}
-                      <div className="bg-slate-50/70 rounded-2xl p-3.5 mb-4 border border-slate-100">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex-1 min-w-0">
+                      {/* Clean Route Section (Matching Dashboard) */}
+                      <div className={`rounded-xl p-3.5 mb-3.5 border ${isDelivered ? 'bg-white border-slate-200/70' : 'bg-slate-50/75 border-slate-100'}`}>
+                        <div className="grid grid-cols-[minmax(0,1fr)_52px_minmax(0,1fr)] items-center gap-2">
+                          <div className="min-w-0">
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Pickup</p>
-                            <p className="text-xs font-black text-slate-800 truncate" title={req.from_location}>
+                            <p className="text-xs font-black text-flyora-navy truncate" title={req.from_location}>
                               {req.from_location}
                             </p>
                           </div>
 
-                          <div className="flex flex-col items-center px-2 shrink-0">
-                            <div className="flex items-center gap-1 text-flyora-teal">
-                              <span className="w-1.5 h-1.5 rounded-full bg-flyora-teal" />
-                              <div className="w-8 border-t border-dashed border-flyora-teal/40" />
-                              <ArrowRight size={12} className="text-flyora-teal" />
+                          <div className="flex flex-col items-center justify-center relative">
+                            <div className="w-full border-t border-dashed border-teal-200" />
+                            <div className={`w-6 h-6 rounded-full flex items-center justify-center -mt-3 ${
+                              isDelivered ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-white text-flyora-teal border border-teal-100'
+                            }`}>
+                              {isDelivered ? <CheckCircle2 size={12} /> : <ArrowRight size={12} />}
                             </div>
-                            <span className="text-[9px] font-bold text-slate-400 mt-1 flex items-center gap-1">
-                              <CalendarDays size={10} /> {req.departure_date}
-                            </span>
                           </div>
 
-                          <div className="flex-1 min-w-0 text-right">
+                          <div className="min-w-0 text-right">
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Dropoff</p>
-                            <p className="text-xs font-black text-slate-800 truncate" title={req.to_location}>
+                            <p className="text-xs font-black text-flyora-navy truncate" title={req.to_location}>
                               {req.to_location}
                             </p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Info Chips */}
-                      <div className="flex items-center gap-2 mb-4 flex-wrap">
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50/60 border border-teal-100 text-teal-800 text-xs font-bold">
-                          <Package size={13} className="text-flyora-teal" />
-                          <span>{req.capacity_weight} kg</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-slate-600 text-xs font-bold">
-                          <span>Category:</span>
-                          <span className="text-slate-800 font-black">{req.aircraft || 'General'}</span>
-                        </div>
+                      {/* Clean Spec Strip */}
+                      <div className="flex items-center justify-between gap-2 mb-4 text-xs">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70 text-slate-600 font-semibold">
+                          <Package size={12} className="text-flyora-teal" />
+                          <strong className="text-flyora-navy">{req.capacity_weight} kg</strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                          <CalendarDays size={12} /> {req.departure_date}
+                        </span>
                       </div>
+                    </div>
 
-                      {/* Card Actions */}
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-4 gap-2 mt-auto">
+                    {/* Card Actions */}
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-3 gap-2">
+                      <button
+                        onClick={() => navigate(`/booking/${req.id}`)}
+                        className="px-3.5 py-2 bg-white border border-slate-200/80 hover:border-flyora-teal text-flyora-navy hover:text-flyora-teal text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+                        title="View Request Details"
+                      >
+                        <Eye size={13} />
+                        <span>Details</span>
+                      </button>
+
+                      {(!linkedBk || (linkedBk.status !== 'ACCEPTED' && linkedBk.status !== 'PAID' && linkedBk.status !== 'IN_TRANSIT' && linkedBk.status !== 'DELIVERED' && linkedBk.status !== 'PAYMENT_RELEASED')) && (
                         <button
-                          onClick={() => navigate(`/booking/${req.id}`)}
-                          className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black rounded-xl transition flex items-center gap-1.5"
-                          title="View Request Details"
+                          onClick={() => handleOpenFindTraveler(req)}
+                          className="flex-1 bg-flyora-navy hover:bg-flyora-teal text-white text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                         >
-                          <Eye size={13} />
-                          <span>Details</span>
+                          <Search size={13} />
+                          <span>Find Traveler</span>
                         </button>
+                      )}
 
-                        {(!linkedBk || (linkedBk.status !== 'ACCEPTED' && linkedBk.status !== 'PAID' && linkedBk.status !== 'IN_TRANSIT' && linkedBk.status !== 'DELIVERED')) && (
-                          <button
-                            onClick={() => handleOpenFindTraveler(req)}
-                            className="flex-1 bg-slate-900 hover:bg-flyora-teal text-white text-xs font-black py-2 rounded-xl transition flex items-center justify-center gap-1.5 shadow-sm"
-                          >
-                            <Search size={13} />
-                            <span>Find Traveler</span>
-                          </button>
-                        )}
-
-                        {linkedBk && linkedBk.status === 'ACCEPTED' && (
-                          <button
-                            onClick={() => setSelectedBookingToPay(linkedBk)}
-                            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 rounded-xl transition flex items-center justify-center gap-1.5 shadow-sm"
-                          >
-                            <Wallet size={13} />
-                            <span>Pay Escrow</span>
-                          </button>
-                        )}
-
+                      {linkedBk && linkedBk.status === 'ACCEPTED' && (
                         <button
-                          onClick={() => handleDeleteRequest(req.id)}
-                          className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white flex items-center justify-center transition shrink-0"
-                          title="Cancel Request"
+                          onClick={() => setSelectedBookingToPay(linkedBk)}
+                          className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                         >
-                          <Trash2 size={14} />
+                          <Wallet size={13} />
+                          <span>Pay Escrow</span>
                         </button>
-                      </div>
+                      )}
+
+                      <button
+                        onClick={() => handleDeleteRequest(req.id)}
+                        className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500 flex items-center justify-center transition shrink-0"
+                        title="Cancel Request"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
                 );
@@ -971,9 +1069,12 @@ const SenderPage: React.FC = () => {
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                      <div className="w-7 h-7 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-[11px] font-extrabold shrink-0">
-                                        {initialLetter}
-                                      </div>
+                                      <UserAvatar
+                                        src={t?.traveler_avatar}
+                                        name={name}
+                                        sizeClass="w-7 h-7"
+                                        textClass="text-[11px]"
+                                      />
                                       <span className="text-xs font-bold text-slate-800">{name}</span>
                                       <span className="w-1 h-1 bg-slate-300 rounded-full shrink-0" />
                                       <span className="text-xs text-slate-500">{String(t.departure_date || '')}</span>

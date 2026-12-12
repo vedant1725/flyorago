@@ -13,6 +13,7 @@ import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { FoldedMapIllustration } from '../components/ui/FoldedMapIllustration';
 import { WelcomeToFlyoraModal } from '../components/common/WelcomeToFlyoraModal';
 import { useSocket } from '../context/SocketContext';
+import { deriveEffectiveTripStatus, getLinkedBookingsForTrip } from '../utils/tripStatus';
 import { useFlyoraAI } from '../context/FlyoraAIContext';
 
 // ⚡ Ultra-fast Module-level In-Memory Cache (0ms Instant Load)
@@ -150,7 +151,7 @@ const DashboardPage: React.FC = () => {
   useEffect(() => {
     if (!lastMessage) return;
     try {
-      if (['booking_request', 'booking_accepted', 'booking_confirmed', 'trip_created', 'trust_score_updated'].includes(lastMessage.type)) {
+      if (['booking_request', 'booking_accepted', 'booking_confirmed', 'booking_status_update', 'user_notification', 'trip_created', 'trust_score_updated'].includes(lastMessage.type)) {
         loadData(true);
       }
     } catch { }
@@ -176,13 +177,18 @@ const DashboardPage: React.FC = () => {
     });
   }, [safeBookings, userId]);
 
-  // Active trip calculation (from traveler trips first, or active sender trip)
+  // Active trip calculation (prefer genuinely active/in-progress traveler trip over already-completed trips)
   const activeTrip = useMemo(() => {
-    const foundTraveler = travelerTrips.find((t: any) => {
-      const s = String(t?.status || '').toUpperCase().trim();
-      return s === 'ACTIVE' || s === 'IN_TRANSIT' || s === 'CONFIRMED';
-    });
-    if (foundTraveler) return foundTraveler;
+    const withStatus = travelerTrips.map((t: any) => ({
+      trip: t,
+      meta: deriveEffectiveTripStatus(t, getLinkedBookingsForTrip(t, safeBookings)),
+    }));
+
+    const liveInProgress = withStatus.find((x) => x.meta.isInProgress);
+    if (liveInProgress) return { ...liveInProgress.trip, effectiveStatusLabel: liveInProgress.meta.label, effectiveBadgeClass: liveInProgress.meta.badgeClass };
+
+    const liveActive = withStatus.find((x) => !x.meta.isCompleted && !x.meta.isCancelled);
+    if (liveActive) return { ...liveActive.trip, effectiveStatusLabel: liveActive.meta.label, effectiveBadgeClass: liveActive.meta.badgeClass };
 
     // Fallback to active sender request if user only has sender trip
     const foundSender = senderRequests.find((t: any) => {
@@ -191,13 +197,21 @@ const DashboardPage: React.FC = () => {
     });
     if (foundSender) return foundSender;
 
-    return travelerTrips[0] || null;
-  }, [travelerTrips, senderRequests]);
+    return withStatus[0]
+      ? { ...withStatus[0].trip, effectiveStatusLabel: withStatus[0].meta.label, effectiveBadgeClass: withStatus[0].meta.badgeClass }
+      : null;
+  }, [travelerTrips, safeBookings, senderRequests]);
 
-  // Upcoming trips list
+  // Upcoming trips list (exclude already-completed trips)
   const upcomingTrips = useMemo(() => {
-    return travelerTrips.filter((t: any) => t?.id !== activeTrip?.id).slice(0, 3);
-  }, [travelerTrips, activeTrip]);
+    return travelerTrips
+      .filter((t: any) => {
+        if (t?.id === activeTrip?.id) return false;
+        const meta = deriveEffectiveTripStatus(t, getLinkedBookingsForTrip(t, safeBookings));
+        return !meta.isCompleted && !meta.isCancelled;
+      })
+      .slice(0, 3);
+  }, [travelerTrips, safeBookings, activeTrip]);
 
   // Counts
   const totalTrips = travelerTrips.length;
@@ -292,24 +306,24 @@ const DashboardPage: React.FC = () => {
       <main className="flex-1 min-w-0 w-full lg:ml-[240px] flex flex-col min-h-screen relative pb-28 lg:pb-12">
 
         {/* ─── Top Frosted Header with Global Search ─── */}
-        <header className="flex h-16 sm:h-20 items-center justify-between px-4 sm:px-8 xl:px-10 shrink-0 gap-3 sm:gap-6 relative z-30">
+        <header className="flex h-16 sm:h-20 items-center justify-between px-3 sm:px-8 xl:px-10 shrink-0 gap-2 sm:gap-6 relative z-30">
 
           {/* Global Search Pill */}
-          <div className="relative flex-1 max-w-md" ref={searchRef}>
+          <div className="relative flex-1 min-w-0 max-w-md" ref={searchRef}>
             <div
-              className={`flex items-center gap-3 bg-white border rounded-full px-4 py-2.5 shadow-[0_2px_10px_rgba(10,22,40,0.03)] transition-all duration-200 ${
+              className={`flex items-center gap-2 sm:gap-3 bg-white border rounded-full px-3 sm:px-4 py-2 sm:py-2.5 shadow-[0_2px_10px_rgba(10,22,40,0.03)] transition-all duration-200 ${
                 searchFocused ? 'border-flyora-teal ring-2 ring-flyora-teal/15 shadow-sm' : 'border-slate-200/80 hover:border-slate-300'
               }`}
             >
-              <Search size={16} className={`shrink-0 transition-colors ${searchFocused ? 'text-flyora-teal' : 'text-slate-400'}`} />
+              <Search size={15} className={`shrink-0 transition-colors ${searchFocused ? 'text-flyora-teal' : 'text-slate-400'}`} />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 onFocus={() => setSearchFocused(true)}
-                placeholder="Search trips, bookings, shipments..."
-                className="flex-1 bg-transparent text-sm text-slate-800 font-medium border-0 outline-none ring-0 shadow-none focus:outline-none focus:ring-0 placeholder:text-slate-400"
+                placeholder="Search trips, parcels..."
+                className="flex-1 min-w-0 w-full bg-transparent text-xs sm:text-sm text-slate-800 font-medium border-0 outline-none ring-0 shadow-none focus:outline-none focus:ring-0 placeholder:text-slate-400"
               />
               {searchQuery ? (
                 <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-600 transition-colors">
@@ -352,14 +366,14 @@ const DashboardPage: React.FC = () => {
           </div>
 
           {/* Right Header: Icon-only Quick Actions + Notification + Profile */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Quick Action 1: Post a Trip (Icon-only with advanced orbital glow + tooltip) */}
             <div className="relative group/action">
               <button
                 type="button"
                 aria-label="Post a Trip"
                 onClick={() => validateAction(() => navigate('/traveler/new'))}
-                className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(13,148,136,0.45)] hover:shadow-[0_10px_24px_-4px_rgba(13,148,136,0.65)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
+                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(13,148,136,0.45)] hover:shadow-[0_10px_24px_-4px_rgba(13,148,136,0.65)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
               >
                 <span
                   aria-hidden="true"
@@ -388,7 +402,7 @@ const DashboardPage: React.FC = () => {
                 type="button"
                 aria-label="Send Package"
                 onClick={() => validateAction(() => navigate('/sender/new'))}
-                className="relative w-10 h-10 rounded-xl bg-white border border-slate-200/90 text-flyora-navy hover:border-flyora-teal/60 hover:text-flyora-teal flex items-center justify-center shadow-[0_2px_10px_rgba(10,22,40,0.05)] hover:shadow-[0_10px_22px_-6px_rgba(13,148,136,0.22)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
+                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-slate-200/90 text-flyora-navy hover:border-flyora-teal/60 hover:text-flyora-teal flex items-center justify-center shadow-[0_2px_10px_rgba(10,22,40,0.05)] hover:shadow-[0_10px_22px_-6px_rgba(13,148,136,0.22)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 transition-all duration-300 overflow-hidden"
               >
                 <span
                   aria-hidden="true"
@@ -451,21 +465,21 @@ const DashboardPage: React.FC = () => {
           </div>
 
           {/* ─── 4 Crisp Animated KPI Strip (100% Real Data) ─── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-5">
             {/* Total Trips */}
             <div
               onClick={() => validateAction(() => navigate('/traveler'))}
-              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+              className="group bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0 group-hover:bg-flyora-teal group-hover:text-white transition-colors duration-300">
-                  <Plane size={19} className="-rotate-45" />
+              <div className="flex items-center gap-2.5 sm:gap-3.5">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-teal-50 text-flyora-teal flex items-center justify-center shrink-0 group-hover:bg-flyora-teal group-hover:text-white transition-colors duration-300">
+                  <Plane size={17} className="-rotate-45" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                  <div className="text-xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
                     {loading && totalTrips === 0 ? '—' : totalTrips}
                   </div>
-                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-1 leading-tight">
                     Total Trips
                   </p>
                 </div>
@@ -475,24 +489,24 @@ const DashboardPage: React.FC = () => {
             {/* Parcel Requests */}
             <div
               onClick={() => validateAction(() => navigate('/sender'))}
-              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+              className="group bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors duration-300">
-                  <Package size={19} />
+              <div className="flex items-center gap-2.5 sm:gap-3.5">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors duration-300">
+                  <Package size={17} />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span className="text-xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
                       {loading && totalSender === 0 ? '—' : totalSender}
                     </span>
                     {pendingBookings > 0 && (
-                      <span className="text-[11px] font-bold text-amber-600">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-amber-600 whitespace-nowrap">
                         {pendingBookings} pending
                       </span>
                     )}
                   </div>
-                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-1 leading-tight">
                     Parcel Requests
                   </p>
                 </div>
@@ -502,17 +516,17 @@ const DashboardPage: React.FC = () => {
             {/* Active Bookings */}
             <div
               onClick={() => validateAction(() => navigate('/sender'))}
-              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+              className="group bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300">
-                  <ShieldCheck size={19} />
+              <div className="flex items-center gap-2.5 sm:gap-3.5">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300">
+                  <ShieldCheck size={17} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
+                  <div className="text-xl sm:text-3xl font-black text-flyora-navy tracking-tight leading-none">
                     {senderBookings.length}
                   </div>
-                  <p className="text-xs font-semibold text-slate-500 mt-1 truncate">
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-1 leading-tight">
                     Matched Bookings
                   </p>
                 </div>
@@ -522,20 +536,20 @@ const DashboardPage: React.FC = () => {
             {/* Trust Score with Animated Progress Bar */}
             <div
               onClick={() => navigate('/trust')}
-              className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+              className="group bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/75 shadow-[0_4px_18px_-8px_rgba(10,22,40,0.06)] hover:shadow-[0_14px_32px_-10px_rgba(13,148,136,0.16)] hover:border-teal-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
-                  <Star size={19} />
+              <div className="flex items-center gap-2.5 sm:gap-3.5">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
+                  <Star size={17} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-2xl font-black text-flyora-navy tracking-tight leading-none">
+                  <div className="flex flex-wrap items-baseline gap-x-1">
+                    <span className="text-xl sm:text-2xl font-black text-flyora-navy tracking-tight leading-none">
                       {score}
                     </span>
-                    <span className="text-[11px] font-bold text-slate-400">/ 1,000</span>
+                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 whitespace-nowrap">/ 1,000</span>
                   </div>
-                  <p className="text-xs font-semibold text-slate-500 mt-0.5">Trust Score</p>
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5 leading-tight">Trust Score</p>
                   <div className="mt-2 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-[#14B8A6] transition-all duration-1000 ease-out"
@@ -548,16 +562,16 @@ const DashboardPage: React.FC = () => {
           </div>
 
           {/* ─── Centerpiece: Bright Interactive Active Journey Card ─── */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-7 border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] relative">
-            <div className="flex items-center justify-between pb-5 border-b border-slate-100 mb-6">
-              <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="text-flyora-navy text-base sm:text-lg font-black tracking-tight">
+          <div className="bg-white rounded-[24px] p-4 sm:p-7 border border-slate-200/75 shadow-[0_8px_30px_-12px_rgba(10,22,40,0.06)] relative">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 sm:pb-5 border-b border-slate-100 mb-5 sm:mb-6">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <h3 className="text-flyora-navy text-base sm:text-lg font-black tracking-tight whitespace-nowrap">
                   Active Journey
                 </h3>
                 {activeTrip && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-[11px] font-bold">
-                    {activeTrip.status || 'Active'}
+                  <span className={`px-2.5 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-bold whitespace-nowrap ${activeTrip.effectiveBadgeClass || 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}>
+                    {activeTrip.effectiveStatusLabel || activeTrip.status || 'Active'}
                   </span>
                 )}
               </div>
@@ -569,7 +583,7 @@ const DashboardPage: React.FC = () => {
                     ? navigate(activeTrip.airline === 'SENDER_REQUEST' ? `/booking/${activeTrip.id}` : `/trip/${activeTrip.id}`)
                     : navigate('/traveler')
                 }
-                className="text-flyora-teal hover:text-flyora-navy font-bold text-xs sm:text-sm flex items-center gap-1 transition-colors group"
+                className="text-flyora-teal hover:text-flyora-navy font-bold text-xs sm:text-sm flex items-center gap-1 transition-colors group whitespace-nowrap shrink-0"
               >
                 <span>{activeTrip ? 'View Details' : 'View All'}</span>
                 <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />

@@ -286,7 +286,7 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
 
                 {/* Route: From -> To */}
                 <View style={styles.routeBox}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[styles.routeHeader, { fontSize: fontScale(9) }]}>FROM</Text>
                     <Text style={[styles.cityName, { fontSize: fontScale(13) }]} numberOfLines={1}>
                       {fromLoc}
@@ -297,7 +297,7 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
                     <Ionicons name="airplane" size={scale(15)} color="#089A8D" />
                   </View>
 
-                  <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                  <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
                     <Text style={[styles.routeHeader, { fontSize: fontScale(9) }]}>TO</Text>
                     <Text
                       style={[styles.cityName, { fontSize: fontScale(13), textAlign: 'right' }]}
@@ -511,11 +511,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(8),
     marginBottom: scale(8),
   },
   tripNumberPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    minWidth: 0,
     backgroundColor: '#F0FDFA',
     paddingHorizontal: scale(8),
     paddingVertical: scale(4),

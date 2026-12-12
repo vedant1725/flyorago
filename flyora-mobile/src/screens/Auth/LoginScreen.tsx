@@ -22,7 +22,16 @@ import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { promptGoogleAuth } from '../../services/googleAuth';
-import { getSafeHeaderPaddingTop } from '../../constants/responsive';
+import {
+  getApiBaseUrl,
+  setApiBaseUrl,
+  resetApiBaseUrl,
+  testServerConnection,
+  LOCAL_BACKEND_URL,
+  PRODUCTION_API_URL,
+} from '../../services/api';
+import { Storage, STORAGE_KEYS } from '../../services/storage';
+import { getSafeHeaderPaddingTop, fontScale } from '../../constants/responsive';
 
 const { width } = Dimensions.get('window');
 
@@ -58,6 +67,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [emailFieldError, setEmailFieldError] = useState(false);
   const [passwordFieldError, setPasswordFieldError] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
+
+  // Server Endpoint Switcher & Live Diagnostics
+  const [activeServerUrl, setActiveServerUrl] = useState(LOCAL_BACKEND_URL);
+  const [showServerModal, setShowServerModal] = useState(false);
+  const [serverDraftUrl, setServerDraftUrl] = useState(LOCAL_BACKEND_URL);
+  const [testingServer, setTestingServer] = useState(false);
+  const [serverTestResult, setServerTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [currentUrl, savedRemember, savedEmail] = await Promise.all([
+        getApiBaseUrl(),
+        Storage.getItem(STORAGE_KEYS.REMEMBER_ME),
+        Storage.getItem(STORAGE_KEYS.SAVED_EMAIL),
+      ]);
+      if (!mounted) return;
+      setActiveServerUrl(currentUrl);
+      setServerDraftUrl(currentUrl);
+      if (savedRemember === 'false') {
+        setRememberMe(false);
+      } else if (savedEmail) {
+        setEmail(savedEmail);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Animated values for Shake and Banner Entrance
   const bannerAnim = useRef(new Animated.Value(1)).current;
@@ -130,62 +168,111 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     setLoading(true);
-    const res = await login(email, password);
-
-    if (!res.success) {
-      setLoading(false);
-
-      // Check if user account is not verified yet
-      if (res.isVerified === false) {
-        onNavigateToSignup(res.email || email.trim().toLowerCase(), true);
-        return;
-      }
-
-      const code = (res.errorCode || res?.errors?.error_code || '').toUpperCase();
-      const msg = res.message || 'Login failed.';
-
-      if (code === 'EMAIL_NOT_FOUND' || msg.toLowerCase().includes('no account found') || msg.toLowerCase().includes('email address')) {
-        setErrorType('EMAIL_NOT_FOUND');
-        setErrorMessage(msg);
-        setEmailFieldError(true);
-        setPasswordFieldError(false);
-        triggerShake(emailShakeAnim);
-        showBannerAnimation();
-      } else if (code === 'ACCOUNT_BLOCKED' || msg.toLowerCase().includes('suspended')) {
-        setShowBlockedModal(true);
-      } else if (
-        code === 'ACCOUNT_LOCKED_TEMPORARY' ||
-        msg.toLowerCase().includes('locked for 1 hour') ||
-        msg.toLowerCase().includes('3 times') ||
-        msg.toLowerCase().includes('temporarily blocked')
-      ) {
-        setErrorType('ACCOUNT_LOCKED_TEMPORARY');
-        setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(true);
-        triggerShake(passwordShakeAnim);
-        showBannerAnimation();
-      } else if (
-        code === 'WRONG_PASSWORD' ||
-        msg.toLowerCase().includes('incorrect password') ||
-        msg.toLowerCase().includes('attempt') ||
-        msg.toLowerCase().includes('password')
-      ) {
-        setErrorType('WRONG_PASSWORD');
-        setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(true);
-        triggerShake(passwordShakeAnim);
-        showBannerAnimation();
+    clearError();
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (rememberMe) {
+        await Storage.setItem(STORAGE_KEYS.REMEMBER_ME, 'true');
+        await Storage.setItem(STORAGE_KEYS.SAVED_EMAIL, cleanEmail);
       } else {
-        setErrorType('SERVER_ERROR');
-        setErrorMessage(msg);
-        setEmailFieldError(false);
-        setPasswordFieldError(false);
-        triggerShake(generalShakeAnim);
-        showBannerAnimation();
+        await Storage.setItem(STORAGE_KEYS.REMEMBER_ME, 'false');
+        await Storage.removeItem(STORAGE_KEYS.SAVED_EMAIL);
       }
+
+      const res = await login(cleanEmail, password);
+
+      if (!res.success) {
+        if (res.isVerified === false) {
+          onNavigateToSignup(res.email || cleanEmail, true);
+          return;
+        }
+
+        const code = (res.errorCode || res?.errors?.error_code || '').toUpperCase();
+        const msg = res.message || 'Login failed.';
+
+        if (code === 'EMAIL_NOT_FOUND' || msg.toLowerCase().includes('no account found') || msg.toLowerCase().includes('email address')) {
+          setErrorType('EMAIL_NOT_FOUND');
+          setErrorMessage(msg);
+          setEmailFieldError(true);
+          setPasswordFieldError(false);
+          triggerShake(emailShakeAnim);
+          showBannerAnimation();
+        } else if (code === 'ACCOUNT_BLOCKED' || msg.toLowerCase().includes('suspended')) {
+          setShowBlockedModal(true);
+        } else if (
+          code === 'ACCOUNT_LOCKED_TEMPORARY' ||
+          msg.toLowerCase().includes('locked for 1 hour') ||
+          msg.toLowerCase().includes('3 times') ||
+          msg.toLowerCase().includes('temporarily blocked')
+        ) {
+          setErrorType('ACCOUNT_LOCKED_TEMPORARY');
+          setErrorMessage(msg);
+          setEmailFieldError(false);
+          setPasswordFieldError(true);
+          triggerShake(passwordShakeAnim);
+          showBannerAnimation();
+        } else if (
+          code === 'WRONG_PASSWORD' ||
+          msg.toLowerCase().includes('incorrect password') ||
+          msg.toLowerCase().includes('attempt') ||
+          msg.toLowerCase().includes('password')
+        ) {
+          setErrorType('WRONG_PASSWORD');
+          setErrorMessage(msg);
+          setEmailFieldError(false);
+          setPasswordFieldError(true);
+          triggerShake(passwordShakeAnim);
+          showBannerAnimation();
+        } else {
+          setErrorType('SERVER_ERROR');
+          setErrorMessage(msg);
+          setEmailFieldError(false);
+          setPasswordFieldError(false);
+          triggerShake(generalShakeAnim);
+          showBannerAnimation();
+        }
+      }
+    } catch (err: any) {
+      setErrorType('SERVER_ERROR');
+      setErrorMessage(err?.message || 'Unable to sign in. Please try again.');
+      triggerShake(generalShakeAnim);
+      showBannerAnimation();
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const handleOpenServerModal = async () => {
+    const current = await getApiBaseUrl();
+    setServerDraftUrl(current);
+    setServerTestResult(null);
+    setShowServerModal(true);
+  };
+
+  const handleTestServer = async (urlToTest?: string) => {
+    setTestingServer(true);
+    setServerTestResult(null);
+    const result = await testServerConnection(urlToTest || serverDraftUrl);
+    setServerTestResult({ ok: result.ok, message: result.message });
+    setTestingServer(false);
+  };
+
+  const handleSaveServer = async (urlOverride?: string) => {
+    const nextUrl = (urlOverride || serverDraftUrl).trim().replace(/\/+$/, '');
+    if (!nextUrl) return;
+    await setApiBaseUrl(nextUrl);
+    setActiveServerUrl(nextUrl);
+    setServerDraftUrl(nextUrl);
+    setShowServerModal(false);
+    clearError();
+  };
+
+  const handleResetServer = async () => {
+    const defUrl = await resetApiBaseUrl();
+    setActiveServerUrl(defUrl);
+    setServerDraftUrl(defUrl);
+    setServerTestResult(null);
+    await handleTestServer(defUrl);
   };
 
   const handleGoogleLogin = async () => {
@@ -286,19 +373,32 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </Text>
           </View>
 
-          {/* Quick 1-Tap Fill Test Credentials */}
-          <TouchableOpacity
-            style={styles.quickFillPill}
-            onPress={() => {
-              setEmail('akashbppatel001@gmail.com');
-              setPassword('12345678');
-              setErrorMessage('');
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="flash" size={13} color="#0D9488" />
-            <Text style={styles.quickFillText}>Quick Fill (Akash)</Text>
-          </TouchableOpacity>
+          {/* Quick 1-Tap Fill & Server Endpoint Pill Row */}
+          <View style={styles.quickActionRow}>
+            <TouchableOpacity
+              style={styles.quickFillPill}
+              onPress={() => {
+                setEmail('akashbppatel001@gmail.com');
+                setPassword('12345678');
+                clearError();
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="flash" size={13} color="#0D9488" />
+              <Text style={styles.quickFillText}>Quick Fill (Akash)</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.serverPill}
+              onPress={handleOpenServerModal}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="server-outline" size={13} color="#0F766E" />
+              <Text style={styles.serverPillText} numberOfLines={1}>
+                {activeServerUrl.includes('api.flyorago.me') ? 'Live API' : activeServerUrl.replace(/^https?:\/\//, '')}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Advanced Inline Error Banner (Google/MNC Style with Top Color Bar) */}
           {!!errorMessage && (
@@ -337,6 +437,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <Ionicons name="person-remove" size={18} color="#D97706" />
                   ) : errorType === 'ACCOUNT_LOCKED_TEMPORARY' ? (
                     <Ionicons name="shield-half" size={18} color="#E11D48" />
+                  ) : errorType === 'SERVER_ERROR' ? (
+                    <Ionicons
+                      name={
+                        errorMessage.toLowerCase().includes('connect') ||
+                          errorMessage.toLowerCase().includes('timed out')
+                          ? 'cloud-offline'
+                          : 'alert-circle'
+                      }
+                      size={18}
+                      color="#DC2626"
+                    />
                   ) : (
                     <Ionicons name="key" size={18} color="#DC2626" />
                   )}
@@ -353,10 +464,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     {errorType === 'EMAIL_NOT_FOUND'
                       ? 'Email not recognized'
                       : errorType === 'ACCOUNT_LOCKED_TEMPORARY'
-                      ? 'Security Lockout (1 Hour)'
-                      : 'Incorrect password'}
+                        ? 'Security Lockout (1 Hour)'
+                        : errorType === 'SERVER_ERROR'
+                          ? errorMessage.toLowerCase().includes('connect') ||
+                            errorMessage.toLowerCase().includes('timed out')
+                            ? 'Server Connection Error'
+                            : 'Sign-In Error'
+                          : 'Incorrect password'}
                   </Text>
                   <Text style={styles.errorBodyText}>{errorMessage}</Text>
+                  {errorType === 'SERVER_ERROR' &&
+                    (errorMessage.toLowerCase().includes('connect') ||
+                      errorMessage.toLowerCase().includes('timed out') ||
+                      errorMessage.toLowerCase().includes('reach') ||
+                      errorMessage.toLowerCase().includes('canceled')) && (
+                      <TouchableOpacity
+                        onPress={handleOpenServerModal}
+                        style={styles.errorFixLink}
+                        activeOpacity={0.75}
+                      >
+                        <Ionicons name="server-outline" size={13} color="#0D9488" />
+                        <Text style={styles.errorFixLinkText}>Test / Switch Server</Text>
+                      </TouchableOpacity>
+                    )}
                 </View>
 
                 {/* Dismiss Button */}
@@ -612,6 +742,119 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </View>
         </View>
       </Modal>
+
+      {/* Server Endpoint & Connectivity Diagnostics Modal */}
+      <Modal
+        visible={showServerModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowServerModal(false)}
+      >
+        <View style={styles.blockedModalOverlay}>
+          <View style={styles.serverModalCard}>
+            <View style={styles.serverModalHeader}>
+              <Ionicons name="server" size={20} color="#0D9488" />
+              <Text style={styles.serverModalTitle}>Backend Server Settings</Text>
+            </View>
+            <Text style={styles.serverModalSub}>
+              Switch between your local Django backend and live server, or test connectivity before signing in.
+            </Text>
+
+            <View style={styles.presetRow}>
+              <TouchableOpacity
+                style={styles.presetChip}
+                onPress={() => {
+                  setServerDraftUrl(LOCAL_BACKEND_URL);
+                  setServerTestResult(null);
+                }}
+              >
+                <Text style={styles.presetChipText}>Local ({LOCAL_BACKEND_URL.replace(/^https?:\/\//, '')})</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.presetChip}
+                onPress={() => {
+                  setServerDraftUrl(PRODUCTION_API_URL);
+                  setServerTestResult(null);
+                }}
+              >
+                <Text style={styles.presetChipText}>Live (api.flyorago.me)</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TextInput
+              style={styles.serverModalInput}
+              value={serverDraftUrl}
+              onChangeText={(t) => {
+                setServerDraftUrl(t);
+                setServerTestResult(null);
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="http://192.168.0.122:8000"
+              placeholderTextColor="#94A3B8"
+            />
+
+            {serverTestResult && (
+              <View
+                style={[
+                  styles.serverTestBanner,
+                  serverTestResult.ok ? styles.serverTestOk : styles.serverTestFail,
+                ]}
+              >
+                <Ionicons
+                  name={serverTestResult.ok ? 'checkmark-circle' : 'alert-circle'}
+                  size={16}
+                  color={serverTestResult.ok ? '#059669' : '#DC2626'}
+                />
+                <Text
+                  style={[
+                    styles.serverTestText,
+                    { color: serverTestResult.ok ? '#065F46' : '#991B1B' },
+                  ]}
+                >
+                  {serverTestResult.message}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.serverActionRow}>
+              <TouchableOpacity
+                style={styles.serverTestBtn}
+                onPress={() => handleTestServer()}
+                disabled={testingServer}
+              >
+                {testingServer ? (
+                  <ActivityIndicator size="small" color="#0D9488" />
+                ) : (
+                  <Text style={styles.serverTestBtnText}>Test</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.serverResetBtn}
+                onPress={handleResetServer}
+                disabled={testingServer}
+              >
+                <Text style={styles.serverResetBtnText}>Reset</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.blockedModalActions}>
+              <TouchableOpacity
+                style={styles.blockedDismissBtn}
+                onPress={() => setShowServerModal(false)}
+              >
+                <Text style={styles.blockedDismissText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.serverSaveBtn}
+                onPress={() => handleSaveServer()}
+              >
+                <Text style={styles.blockedSupportText}>Save & Use</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -625,7 +868,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 22,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
     paddingBottom: 40,
     justifyContent: 'center',
   },
@@ -663,7 +909,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   brandTitleText: {
-    fontSize: 22,
+    fontSize: fontScale(22),
     fontWeight: '900',
     color: '#0A1628',
     letterSpacing: 1.2,
@@ -694,13 +940,13 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   pillBadgeText: {
-    fontSize: 11,
+    fontSize: fontScale(11),
     fontWeight: '800',
     color: '#0F766E',
     letterSpacing: 0.4,
   },
   welcomeTitle: {
-    fontSize: 27,
+    fontSize: fontScale(26),
     fontWeight: '900',
     color: '#062738',
     letterSpacing: -0.5,
@@ -709,13 +955,22 @@ const styles = StyleSheet.create({
     color: '#0D9488',
   },
   welcomeSub: {
-    fontSize: 13,
+    fontSize: fontScale(13),
     color: '#475569',
     marginTop: 5,
     fontWeight: '500',
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: fontScale(18),
     maxWidth: 290,
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+    zIndex: 2,
   },
   quickFillPill: {
     flexDirection: 'row',
@@ -726,18 +981,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 20,
-    alignSelf: 'center',
-    marginBottom: 16,
     gap: 6,
     shadowColor: '#0D9488',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 5,
     elevation: 2,
-    zIndex: 2,
+  },
+  serverPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(240, 253, 250, 0.9)',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 5,
+    maxWidth: 185,
+  },
+  serverPillText: {
+    fontSize: fontScale(11),
+    fontWeight: '700',
+    color: '#0F766E',
+    flexShrink: 1,
   },
   quickFillText: {
-    fontSize: 11.5,
+    fontSize: fontScale(11.5),
     fontWeight: '700',
     color: '#0F766E',
   },
@@ -801,6 +1071,24 @@ const styles = StyleSheet.create({
     color: '#64748B',
     lineHeight: 17,
     fontWeight: '500',
+  },
+  errorFixLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  errorFixLinkText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0F766E',
   },
   errorDismissBtn: {
     padding: 4,
@@ -1131,5 +1419,131 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '900',
     color: '#0D9488',
+  },
+  serverModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  serverModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  serverModalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  serverModalSub: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  presetChip: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  presetChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  serverModalInput: {
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: '#0F172A',
+    backgroundColor: '#F8FAFC',
+    marginBottom: 10,
+  },
+  serverTestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginBottom: 10,
+  },
+  serverTestOk: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  serverTestFail: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  serverTestText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  serverActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  serverTestBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    backgroundColor: '#F0FDFA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serverTestBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  serverResetBtn: {
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serverResetBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  serverSaveBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#0D9488',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

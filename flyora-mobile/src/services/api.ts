@@ -8,24 +8,25 @@ function resolveDefaultBackendUrl(): string {
     return 'http://127.0.0.1:8000';
   }
 
-  // 1. Try Expo Constants hostUri (e.g. "192.168.0.121:8081")
+  // 1. Try Expo Constants hostUri (e.g. "192.168.0.124:8081")
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any)?.manifest2?.extra?.expoClient?.hostUri || (Constants as any)?.manifest?.debuggerHost;
   if (hostUri) {
     const hostIp = hostUri.split(':')[0];
-    if (hostIp && hostIp !== 'localhost' && hostIp !== '127.0.0.1') {
+    const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostIp);
+    if (isIpv4 && hostIp !== '127.0.0.1') {
       return `http://${hostIp}:8000`;
     }
   }
 
   // 2. Active Wi-Fi LAN IP of machine running Django backend
-  return 'http://192.168.0.121:8000';
+  return 'http://192.168.0.124:8000';
 }
 
 export const LOCAL_BACKEND_URL = resolveDefaultBackendUrl();
 
 export const PRODUCTION_API_URL = 'https://api.flyorago.me';
 
-// Local default: Connected to local Django backend (192.168.0.121:8000)
+// Connect APK and dev builds to the local Django backend (192.168.0.124:8000)
 export const DEFAULT_API_BASE_URL = LOCAL_BACKEND_URL;
 
 let cachedBaseUrl: string = DEFAULT_API_BASE_URL;
@@ -43,7 +44,204 @@ export async function getApiBaseUrl(): Promise<string> {
 export async function setApiBaseUrl(url: string): Promise<void> {
   const cleanUrl = url.trim().replace(/\/+$/, '');
   cachedBaseUrl = cleanUrl;
+  getApiCache.clear();
   await Storage.setItem(STORAGE_KEYS.API_BASE_URL, cleanUrl);
+}
+
+export async function resetApiBaseUrl(): Promise<string> {
+  cachedBaseUrl = DEFAULT_API_BASE_URL;
+  getApiCache.clear();
+  await Storage.removeItem(STORAGE_KEYS.API_BASE_URL);
+  return DEFAULT_API_BASE_URL;
+}
+
+export function resolveMediaUrl(raw?: any): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length < 5) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:image')) {
+    return trimmed;
+  }
+  const base = (cachedBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  if (trimmed.startsWith('/media/')) {
+    return `${base}${trimmed}`;
+  }
+  if (trimmed.startsWith('media/')) {
+    return `${base}/${trimmed}`;
+  }
+  return null;
+}
+
+export function extractParcelImages(...sources: any[]): string[] {
+  const result: string[] = [];
+  const seenKeys = new Set<string>();
+  const canonicalKey = (uri: string) => {
+    const idx = uri.indexOf('/media/');
+    return idx >= 0 ? uri.slice(idx) : uri;
+  };
+  const pushIfValid = (val: any) => {
+    const resolved = resolveMediaUrl(val);
+    if (resolved) {
+      const key = canonicalKey(resolved);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        result.push(resolved);
+      }
+    }
+  };
+  for (const src of sources) {
+    if (!src) continue;
+    if (Array.isArray(src)) {
+      src.forEach(pushIfValid);
+    } else if (typeof src === 'string') {
+      const s = src.trim();
+      if (s.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(s);
+          if (Array.isArray(parsed)) parsed.forEach(pushIfValid);
+        } catch {}
+      } else {
+        pushIfValid(s);
+      }
+    }
+  }
+  return result;
+}
+
+function isLocalUrl(url: string): boolean {
+  return /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1|localhost)/i.test(url);
+}
+
+function xhrRequest(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: any,
+  timeoutMs: number
+): Promise<{ ok: boolean; status: number; contentType: string; text: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    xhr.timeout = timeoutMs;
+
+    Object.entries(headers).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) {
+        xhr.setRequestHeader(k, String(v));
+      }
+    });
+
+    xhr.onload = () => {
+      const contentType = xhr.getResponseHeader('content-type') || '';
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        contentType,
+        text: typeof xhr.responseText === 'string' ? xhr.responseText : '',
+      });
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network request failed'));
+    };
+
+    xhr.ontimeout = () => {
+      const err: any = new Error('Connection timed out');
+      err.name = 'TimeoutError';
+      reject(err);
+    };
+
+    xhr.onabort = () => {
+      const err: any = new Error('Connection timed out');
+      err.name = 'AbortError';
+      reject(err);
+    };
+
+    try {
+      xhr.send(body !== undefined && body !== null ? (typeof body === 'string' ? body : String(body)) : null);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+async function performHttpRequest(
+  url: string,
+  options: RequestInit,
+  headers: Record<string, string>,
+  timeoutMs: number
+): Promise<{ ok: boolean; status: number; contentType: string; text: string }> {
+  const method = (options.method || 'GET').toUpperCase();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err: any = new Error('Connection timed out');
+      err.name = 'TimeoutError';
+      reject(err);
+    }, timeoutMs);
+  });
+
+  try {
+    const fetchInit: RequestInit = {
+      ...options,
+      method,
+      headers,
+    };
+    if (!options.signal) {
+      delete fetchInit.signal;
+    }
+
+    const response = await Promise.race([fetch(url, fetchInit), timeoutPromise]);
+    const contentType = response.headers.get('content-type') || '';
+    const text = await response.text();
+    return {
+      ok: response.ok,
+      status: response.status,
+      contentType,
+      text,
+    };
+  } catch (err: any) {
+    const msg = String(err?.message || '').toLowerCase();
+    if (err?.name !== 'TimeoutError' && (msg.includes('canceled') || msg.includes('cancelled'))) {
+      return xhrRequest(url, method, headers, options.body, timeoutMs);
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function testServerConnection(targetUrl?: string): Promise<{
+  ok: boolean;
+  url: string;
+  latencyMs: number;
+  message: string;
+}> {
+  const url = (targetUrl || (await getApiBaseUrl())).trim().replace(/\/+$/, '');
+  const startedAt = Date.now();
+  try {
+    const resp = await performHttpRequest(
+      `${url}/api/auth/login/`,
+      { method: 'OPTIONS' },
+      { Accept: 'application/json' },
+      6000
+    );
+    const latencyMs = Date.now() - startedAt;
+    if (resp.status < 500) {
+      return { ok: true, url, latencyMs, message: `Connected (${latencyMs} ms)` };
+    }
+    return { ok: false, url, latencyMs, message: `Server returned HTTP ${resp.status}` };
+  } catch (err: any) {
+    const latencyMs = Date.now() - startedAt;
+    const isTimeout =
+      err?.name === 'TimeoutError' ||
+      err?.name === 'AbortError' ||
+      String(err?.message || '').toLowerCase().includes('timed out');
+    const msg = isTimeout
+      ? `Timed out reaching ${url}`
+      : `Cannot reach ${url}. Check Wi-Fi & server.`;
+    return { ok: false, url, latencyMs, message: msg };
+  }
 }
 
 export interface ApiResponse<T = any> {
@@ -56,21 +254,85 @@ export interface ApiResponse<T = any> {
 
 // In-flight request deduplication map to prevent repeated concurrent API calls
 const inflightRequests = new Map<string, Promise<ApiResponse<any>>>();
-// Short-lived memory cache (3 seconds) for GET calls (identical to web frontend api.ts)
+// Short-lived memory cache (8 seconds) for GET calls (cleared automatically on mutations)
 const getApiCache = new Map<string, { data: ApiResponse<any>; timestamp: number }>();
-const CACHE_TTL_MS = 3000;
+const CACHE_TTL_MS = 8000;
 
 let isAuthExpiredHandled = false;
+let refreshInFlight: Promise<string | null> | null = null;
+const authExpiredListeners = new Set<() => void>();
+
+export function onAuthExpired(cb: () => void): () => void {
+  authExpiredListeners.add(cb);
+  return () => authExpiredListeners.delete(cb);
+}
+
+function notifyAuthExpired() {
+  authExpiredListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {}
+  });
+}
+
+async function tryRefreshAccessToken(baseUrl: string): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const refreshToken = await Storage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+      if (!refreshToken) return null;
+
+      const resp = await performHttpRequest(
+        `${baseUrl}/api/auth/refresh/`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ refresh: refreshToken }),
+        },
+        {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        8000
+      );
+
+      if (!resp.ok) return null;
+      const json = JSON.parse(resp.text || '{}');
+      const newAccess =
+        json?.data?.access ||
+        json?.data?.tokens?.access ||
+        json?.access ||
+        json?.tokens?.access;
+      const newRefresh =
+        json?.data?.refresh ||
+        json?.data?.tokens?.refresh ||
+        json?.refresh ||
+        json?.tokens?.refresh;
+
+      if (!newAccess) return null;
+      await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, newAccess);
+      if (newRefresh) {
+        await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, newRefresh);
+      }
+      return newAccess;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
 
 export async function apiFetch<T = any>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  _isRetry: boolean = false
 ): Promise<ApiResponse<T>> {
   const method = (options.method || 'GET').toUpperCase();
   const token = await Storage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
 
-  // If endpoint requires auth (not public login/signup/otp) and token is missing, reject immediately
-  // without spamming the backend server
   const isPublicAuthEndpoint =
     endpoint.includes('/api/auth/login') ||
     endpoint.includes('/api/auth/signup') ||
@@ -78,7 +340,8 @@ export async function apiFetch<T = any>(
     endpoint.includes('/api/auth/request-otp') ||
     endpoint.includes('/api/auth/verify-otp') ||
     endpoint.includes('/api/auth/forgot-password') ||
-    endpoint.includes('/api/auth/reset-password');
+    endpoint.includes('/api/auth/reset-password') ||
+    endpoint.includes('/api/auth/refresh');
 
   if (!token && !isPublicAuthEndpoint) {
     return {
@@ -89,8 +352,7 @@ export async function apiFetch<T = any>(
 
   const cacheKey = `${method}:${endpoint}`;
 
-  // Cache & in-flight deduplication for GET requests
-  if (method === 'GET' && !options.body) {
+  if (method === 'GET' && !options.body && !_isRetry) {
     const cached = getApiCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return cached.data;
@@ -98,8 +360,7 @@ export async function apiFetch<T = any>(
     if (inflightRequests.has(cacheKey)) {
       return inflightRequests.get(cacheKey)!;
     }
-  } else {
-    // Invalidate GET cache on write/mutation
+  } else if (method !== 'GET') {
     getApiCache.clear();
   }
 
@@ -114,26 +375,26 @@ export async function apiFetch<T = any>(
       ...(options.headers as Record<string, string> || {}),
     };
 
-    if (token) {
+    if (token && !isPublicAuthEndpoint) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      const timeoutMs = isLocalUrl(baseUrl) ? 10000 : 15000;
+      const response = await performHttpRequest(fullUrl, options, headers, timeoutMs);
 
-      const response = await fetch(fullUrl, {
-        ...options,
-        headers,
-        signal: controller.signal,
-      });
+      if (response.status === 401 && !isPublicAuthEndpoint) {
+        if (!_isRetry && token !== 'flyora_demo_authenticated_session') {
+          const refreshedToken = await tryRefreshAccessToken(baseUrl);
+          if (refreshedToken) {
+            return apiFetch<T>(endpoint, options, true);
+          }
+        }
 
-      clearTimeout(timeoutId);
-
-      if (response.status === 401) {
-        if (!isAuthExpiredHandled) {
+        if (token !== 'flyora_demo_authenticated_session' && !isAuthExpiredHandled) {
           isAuthExpiredHandled = true;
           await Storage.clearAuthSession();
+          notifyAuthExpired();
           setTimeout(() => {
             isAuthExpiredHandled = false;
           }, 3000);
@@ -144,14 +405,17 @@ export async function apiFetch<T = any>(
         };
       }
 
-      const contentType = response.headers.get('content-type') || '';
+      const contentType = response.contentType || '';
       let parsedData: any = null;
 
       if (contentType.includes('application/json')) {
-        parsedData = await response.json();
+        parsedData = JSON.parse(response.text || '{}');
       } else {
-        const text = await response.text();
-        parsedData = { data: text };
+        try {
+          parsedData = JSON.parse(response.text);
+        } catch {
+          parsedData = { data: response.text };
+        }
       }
 
       if (!response.ok) {
@@ -180,22 +444,35 @@ export async function apiFetch<T = any>(
 
       return result;
     } catch (err: any) {
-      if (err.name === 'AbortError') {
+      const rawMsg = String(err?.message || '');
+      const lowerMsg = rawMsg.toLowerCase();
+      if (
+        err?.name === 'AbortError' ||
+        err?.name === 'TimeoutError' ||
+        lowerMsg.includes('timed out') ||
+        lowerMsg.includes('canceled') ||
+        lowerMsg.includes('cancelled')
+      ) {
         return {
           success: false,
-          message: 'Connection timed out.',
+          message: `Connection timed out reaching ${baseUrl}. Ensure phone & PC are on the same Wi-Fi and Django is running on 0.0.0.0:8000 (or switch server above).`,
         };
       }
+      const isNetworkFail =
+        lowerMsg.includes('network request failed') ||
+        lowerMsg.includes('failed to fetch');
       return {
         success: false,
-        message: err.message || 'Unable to connect to Flyora servers.',
+        message: isNetworkFail
+          ? `Cannot connect to server (${baseUrl}). Ensure phone & PC are on the same Wi-Fi and backend is running.`
+          : rawMsg || `Unable to connect to Flyora servers (${baseUrl}).`,
       };
     } finally {
       inflightRequests.delete(cacheKey);
     }
   })();
 
-  if (method === 'GET' && !options.body) {
+  if (method === 'GET' && !options.body && !_isRetry) {
     inflightRequests.set(cacheKey, fetchPromise);
   }
 

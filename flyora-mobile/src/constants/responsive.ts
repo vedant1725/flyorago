@@ -1,25 +1,28 @@
 import { Dimensions, PixelRatio, Platform, StatusBar } from 'react-native';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const getWindowDimensions = () => Dimensions.get('window');
+const { width: INITIAL_WIDTH, height: INITIAL_HEIGHT } = getWindowDimensions();
 
 // Standard design canvas base (iPhone 13 / 14 / modern Android typical width)
 const BASE_WIDTH = 375;
 const BASE_HEIGHT = 812;
 
 /**
- * Scale horizontal size proportionally based on screen width
+ * Scale horizontal size proportionally based on screen width (clamped for tiny phones & tablets)
  */
 export const scale = (size: number): number => {
-  const ratio = SCREEN_WIDTH / BASE_WIDTH;
+  const width = getWindowDimensions().width;
+  const ratio = Math.min(Math.max(width / BASE_WIDTH, 0.8), 1.35);
   const newSize = size * ratio;
   return Math.round(PixelRatio.roundToNearestPixel(newSize));
 };
 
 /**
- * Scale vertical size proportionally based on screen height
+ * Scale vertical size proportionally based on screen height (clamped for compact & tall devices)
  */
 export const verticalScale = (size: number): number => {
-  const ratio = SCREEN_HEIGHT / BASE_HEIGHT;
+  const height = getWindowDimensions().height;
+  const ratio = Math.min(Math.max(height / BASE_HEIGHT, 0.82), 1.3);
   const newSize = size * ratio;
   return Math.round(PixelRatio.roundToNearestPixel(newSize));
 };
@@ -32,22 +35,22 @@ export const moderateScale = (size: number, factor = 0.5): number => {
 };
 
 /**
- * Responsive font scaler that respects accessibility font scale limits
+ * Responsive font scaler that prevents OS font-size double-scaling while staying readable on every phone
  */
 export const fontScale = (size: number): number => {
-  const fontRatio = PixelRatio.getFontScale();
-  // Bound max font scaling so UI never breaks on devices with huge text settings
-  const safeFontRatio = Math.min(Math.max(fontRatio, 0.85), 1.25);
-  return Math.round(moderateScale(size, 0.35) * safeFontRatio);
+  const nativeFontRatio = Math.max(PixelRatio.getFontScale() || 1, 0.85);
+  // React Native <Text> applies nativeFontRatio at render time; normalize so rendered size stays in [0.90, 1.10]
+  const cappedTargetRatio = Math.min(Math.max(nativeFontRatio, 0.9), 1.1);
+  return Math.round(((moderateScale(size, 0.32) * cappedTargetRatio) / nativeFontRatio) * 10) / 10;
 };
 
 export const SCREEN = {
-  width: SCREEN_WIDTH,
-  height: SCREEN_HEIGHT,
-  isSmallDevice: SCREEN_WIDTH < 375,
-  isMediumDevice: SCREEN_WIDTH >= 375 && SCREEN_WIDTH < 414,
-  isLargeDevice: SCREEN_WIDTH >= 414 && SCREEN_WIDTH < 768,
-  isTablet: SCREEN_WIDTH >= 768,
+  width: INITIAL_WIDTH,
+  height: INITIAL_HEIGHT,
+  isSmallDevice: INITIAL_WIDTH < 375,
+  isMediumDevice: INITIAL_WIDTH >= 375 && INITIAL_WIDTH < 414,
+  isLargeDevice: INITIAL_WIDTH >= 414 && INITIAL_WIDTH < 768,
+  isTablet: INITIAL_WIDTH >= 768,
 };
 
 /**

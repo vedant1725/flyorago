@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Home, Car, Send, Sparkles, ShieldCheck, Wallet, Settings,
-  LogOut, UserRound, Bell, Headphones, Menu, X
+  LogOut, UserRound, Bell, Headphones, Menu, X, MessageSquare
 } from 'lucide-react';
 import { HeaderProfileDropdown } from './ui/HeaderProfileDropdown';
 import { DashboardLoader } from './ui/DashboardLoader';
@@ -19,6 +19,7 @@ const sidebarItems = [
   { label: 'Dashboard', icon: Home, route: '/dashboard' },
   { label: 'Trip', icon: Car, route: '/traveler' },
   { label: 'Sender', icon: Send, route: '/sender' },
+  { label: 'Messages', icon: MessageSquare, route: '/messages' },
   { label: 'Flyora AI', icon: Sparkles, route: '/ai' },
   { label: 'Trust Score', icon: ShieldCheck, route: '/trust' },
   { label: 'Wallet', icon: Wallet, route: '/wallet' },

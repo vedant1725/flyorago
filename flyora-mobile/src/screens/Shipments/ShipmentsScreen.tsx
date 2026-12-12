@@ -21,7 +21,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
-import { apiFetch } from '../../services/api';
+import { apiFetch, extractParcelImages } from '../../services/api';
 import { SenderDetailsScreen } from './SenderDetailsScreen';
 import { CreateSenderRequestScreen } from './CreateSenderRequestScreen';
 import { FindTravelerScreen } from './FindTravelerScreen';
@@ -39,12 +39,16 @@ interface ShipmentsScreenProps {
   onOpenChat?: (target?: { userId?: number; userName?: string }) => void;
   onOpenNotifications?: () => void;
   onNavigateToKyc?: () => void;
+  launchAction?: { mode: 'create' | 'all'; nonce: number } | null;
+  onReturnHome?: () => void;
 }
 
 export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
   onOpenChat,
   onOpenNotifications,
   onNavigateToKyc,
+  launchAction,
+  onReturnHome,
 }) => {
   const { user, kycStatus } = useAuth();
   const insets = useSafeAreaInsets();
@@ -98,6 +102,29 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
 
   // Create Request Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const launchedFromHomeRef = useRef<'create' | 'all' | null>(null);
+  const lastLaunchNonceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!launchAction || launchAction.nonce === lastLaunchNonceRef.current) return;
+    lastLaunchNonceRef.current = launchAction.nonce;
+
+    if (launchAction.mode === 'create') {
+      if (!isKycApproved) {
+        setIsKycModalOpen(true);
+        return;
+      }
+      launchedFromHomeRef.current = 'create';
+      setSelectedRequestId(null);
+      setIsViewAllOpen(false);
+      setIsCreateModalOpen(true);
+    } else if (launchAction.mode === 'all') {
+      launchedFromHomeRef.current = 'all';
+      setSelectedRequestId(null);
+      setIsCreateModalOpen(false);
+      setIsViewAllOpen(true);
+    }
+  }, [launchAction, isKycApproved]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formPickup, setFormPickup] = useState('');
   const [formDropoff, setFormDropoff] = useState('');
@@ -210,12 +237,15 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
         arrival_date: formDeliveryDate.trim(),
         arrival_time: '12:00:00',
         duration: 'N/A',
-        terminal_from: (formReceiverName || 'Receiver').slice(0, 50),
-        terminal_to: (formReceiverPhone || '').slice(0, 30),
+        terminal_from: (formReceiverName.trim() || 'Receiver').slice(0, 20),
+        terminal_to: formReceiverPhone.trim().slice(0, 20),
+        receiver_name: formReceiverName.trim(),
+        receiver_phone: formReceiverPhone.trim(),
+        receiver_address: (formReceiverAddress || formDropoff).trim(),
         notes: JSON.stringify({
-          receiver_name: formReceiverName,
-          receiver_phone: formReceiverPhone,
-          receiver_address: formReceiverAddress || formDropoff.trim(),
+          receiver_name: formReceiverName.trim(),
+          receiver_phone: formReceiverPhone.trim(),
+          receiver_address: (formReceiverAddress || formDropoff).trim(),
         }),
         seats: '1',
         capacity_weight: weightNum,
@@ -354,30 +384,47 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
       const availWeight = parseFloat(travelerTrip.available_weight) || 0;
       const safeWeight = reqWeight > availWeight ? availWeight : reqWeight;
 
-      let recName = activeRequestToMatch.receiver_name || '';
-      let recPhone = activeRequestToMatch.receiver_phone || '';
-      let recAddr = activeRequestToMatch.receiver_address || activeRequestToMatch.to_location || '';
-      if (!recName && activeRequestToMatch.terminal_from && activeRequestToMatch.terminal_from !== 'N/A') {
+      let recName = '';
+      let recPhone = '';
+      let recAddr = '';
+      try {
+        if (activeRequestToMatch.notes) {
+          const parsed = typeof activeRequestToMatch.notes === 'string'
+            ? JSON.parse(activeRequestToMatch.notes)
+            : activeRequestToMatch.notes;
+          if (parsed?.receiver_name) recName = String(parsed.receiver_name).trim();
+          if (parsed?.receiver_phone) recPhone = String(parsed.receiver_phone).trim();
+          if (parsed?.receiver_address) recAddr = String(parsed.receiver_address).trim();
+        }
+      } catch (e) { }
+
+      const directName = String(activeRequestToMatch.receiver_name || '').trim();
+      if (!recName && directName && directName.toLowerCase() !== 'receiver') recName = directName;
+      if (!recPhone && activeRequestToMatch.receiver_phone) recPhone = String(activeRequestToMatch.receiver_phone).trim();
+      if (!recAddr && activeRequestToMatch.receiver_address) recAddr = String(activeRequestToMatch.receiver_address).trim();
+
+      if (!recName && activeRequestToMatch.terminal_from && !['N/A', 'Receiver'].includes(activeRequestToMatch.terminal_from)) {
         recName = activeRequestToMatch.terminal_from;
       }
       if (!recPhone && activeRequestToMatch.terminal_to && activeRequestToMatch.terminal_to !== 'N/A') {
         recPhone = activeRequestToMatch.terminal_to;
       }
-      try {
-        if (activeRequestToMatch.notes) {
-          const parsed = JSON.parse(activeRequestToMatch.notes);
-          if (parsed.receiver_name) recName = parsed.receiver_name;
-          if (parsed.receiver_phone) recPhone = parsed.receiver_phone;
-          if (parsed.receiver_address) recAddr = parsed.receiver_address;
-        }
-      } catch (e) { }
+      if (!recAddr) {
+        recAddr = activeRequestToMatch.to_location || '';
+      }
+
+      const matchImgs = extractParcelImages(
+        activeRequestToMatch.parcel_images,
+        activeRequestToMatch.accepted_parcel_types
+      );
 
       const payload = {
         trip: travelerTrip.id,
         sender_trip: activeRequestToMatch.id,
         package_name: activeRequestToMatch.aircraft || activeRequestToMatch.package_name || 'Parcel',
         package_category: activeRequestToMatch.aircraft || 'General',
-        package_image: JSON.stringify(activeRequestToMatch.accepted_parcel_types || []),
+        package_image: matchImgs.length > 0 ? JSON.stringify(matchImgs) : '📦',
+        package_images: matchImgs,
         weight: safeWeight > 0 ? safeWeight : 0.1,
         reward: Number((safeWeight * (parseFloat(travelerTrip.price_per_kg) || 10.0)).toFixed(2)),
         receiver_name: recName || 'Receiver',
@@ -465,8 +512,15 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
   if (isCreateModalOpen) {
     return (
       <CreateSenderRequestScreen
-        onBack={() => setIsCreateModalOpen(false)}
+        onBack={() => {
+          setIsCreateModalOpen(false);
+          if (launchedFromHomeRef.current === 'create' && onReturnHome) {
+            launchedFromHomeRef.current = null;
+            onReturnHome();
+          }
+        }}
         onRequestCreated={() => {
+          launchedFromHomeRef.current = null;
           setIsCreateModalOpen(false);
           fetchData();
         }}
@@ -480,13 +534,21 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
       <AllSenderShipmentsScreen
         requests={requests}
         bookings={bookings}
-        onBack={() => setIsViewAllOpen(false)}
+        onBack={() => {
+          setIsViewAllOpen(false);
+          if (launchedFromHomeRef.current === 'all' && onReturnHome) {
+            launchedFromHomeRef.current = null;
+            onReturnHome();
+          }
+        }}
         onSelectRequest={(req) => {
+          launchedFromHomeRef.current = null;
           setIsViewAllOpen(false);
           setSelectedRequestItem(req);
           setSelectedRequestId(req.id);
         }}
         onFindTraveler={(req) => {
+          launchedFromHomeRef.current = null;
           setIsViewAllOpen(false);
           handleOpenFindTraveler(req);
         }}
@@ -557,10 +619,10 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
 
           {/* Top Bar with Title on Left & Messenger Chat on Right */}
           <View style={styles.topBar}>
-            <View>
-              <Text style={styles.welcomeGreeting}>Sender Portal</Text>
+            <View style={{ flex: 1, minWidth: 0, marginRight: scale(8) }}>
+              <Text style={styles.welcomeGreeting} numberOfLines={1}>Sender Portal</Text>
               <View style={styles.nameRow}>
-                <Text style={styles.portalTitle}>My Packages</Text>
+                <Text style={styles.portalTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>My Packages</Text>
                 <Ionicons name="cube" size={22} color="#2DD4BF" />
               </View>
             </View>
@@ -611,10 +673,10 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               <View style={styles.statIconBox}>
                 <Ionicons name="albums-outline" size={16} color="#FFFFFF" />
               </View>
-              <Text style={styles.statValue}>
+              <Text style={styles.statValue} numberOfLines={1}>
                 {String(requests.length).padStart(2, '0')}
               </Text>
-              <Text style={styles.statSub}>Total</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Total</Text>
             </TouchableOpacity>
 
             {/* Stat 2: In Transit */}
@@ -626,10 +688,10 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               <View style={[styles.statIconBox, { backgroundColor: 'rgba(251, 191, 36, 0.25)' }]}>
                 <Ionicons name="airplane" size={16} color="#FBBF24" />
               </View>
-              <Text style={[styles.statValue, { color: '#FCD34D' }]}>
+              <Text style={[styles.statValue, { color: '#FCD34D' }]} numberOfLines={1}>
                 {String(inTransitCount).padStart(2, '0')}
               </Text>
-              <Text style={styles.statSub}>In Transit</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>In Transit</Text>
             </TouchableOpacity>
 
             {/* Stat 3: Delivered */}
@@ -641,10 +703,10 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               <View style={[styles.statIconBox, { backgroundColor: 'rgba(52, 211, 153, 0.25)' }]}>
                 <Ionicons name="checkmark-done" size={16} color="#34D399" />
               </View>
-              <Text style={[styles.statValue, { color: '#34D399' }]}>
+              <Text style={[styles.statValue, { color: '#34D399' }]} numberOfLines={1}>
                 {String(deliveredCount).padStart(2, '0')}
               </Text>
-              <Text style={styles.statSub}>Delivered</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Delivered</Text>
             </TouchableOpacity>
 
             {/* Stat 4: Pending */}
@@ -656,10 +718,10 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               <View style={[styles.statIconBox, { backgroundColor: 'rgba(45, 212, 191, 0.25)' }]}>
                 <Ionicons name="time-outline" size={16} color="#2DD4BF" />
               </View>
-              <Text style={[styles.statValue, { color: '#6EE7B7' }]}>
+              <Text style={[styles.statValue, { color: '#6EE7B7' }]} numberOfLines={1}>
                 {String(pendingCount).padStart(2, '0')}
               </Text>
-              <Text style={styles.statSub}>Pending</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Pending</Text>
             </TouchableOpacity>
           </View>
         </LinearGradient>
@@ -723,9 +785,9 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
         {/* Section 3: Parcel Requests List */}
         <View style={styles.requestsContainer}>
           <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionHeader}>
+            <View style={[styles.sectionHeader, { flex: 1, minWidth: 0, marginBottom: 0 }]}>
               <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>My Package Requests ({requests.length})</Text>
+              <Text style={styles.sectionTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>My Package Requests ({requests.length})</Text>
             </View>
 
             {requests.length > 0 && (
@@ -807,14 +869,14 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
                       <View style={styles.parcelIconWrap}>
                         <Ionicons name="cube" size={17} color="#089A8D" />
                       </View>
-                      <View>
-                        <Text style={styles.cardParcelId}>PARCEL #{req.id}</Text>
-                        <Text style={styles.cardCategory}>{req.aircraft || 'General Parcel'}</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.cardParcelId} numberOfLines={1}>PARCEL #{req.id}</Text>
+                        <Text style={styles.cardCategory} numberOfLines={1}>{req.aircraft || 'General Parcel'}</Text>
                       </View>
                     </View>
 
                     <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
-                      <Text style={[styles.statusBadgeText, { color: badgeColor }]}>
+                      <Text style={[styles.statusBadgeText, { color: badgeColor }]} numberOfLines={1}>
                         {statusLabel}
                       </Text>
                     </View>
@@ -1165,7 +1227,7 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   welcomeGreeting: {
-    fontSize: 13,
+    fontSize: fontScale(13),
     color: '#A7D9D3',
     fontWeight: '500',
   },
@@ -1176,15 +1238,17 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   portalTitle: {
-    fontSize: 26,
+    fontSize: fontScale(25),
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   headerIconsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flexShrink: 0,
   },
   createHeaderBtn: {
     borderRadius: 14,
@@ -1240,40 +1304,43 @@ const styles = StyleSheet.create({
   },
   statusBadgesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     marginBottom: 18,
     zIndex: 2,
   },
   kycVerifiedPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.22)',
     borderWidth: 1,
     borderColor: 'rgba(45, 212, 191, 0.45)',
     paddingVertical: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     borderRadius: BorderRadius.full,
     gap: 6,
   },
   kycVerifiedText: {
-    fontSize: 11,
+    fontSize: fontScale(11),
     fontWeight: '700',
     color: '#2DD4BF',
   },
   ratingPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.22)',
     borderWidth: 1,
     borderColor: 'rgba(251, 191, 36, 0.45)',
     paddingVertical: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     borderRadius: BorderRadius.full,
     gap: 6,
   },
   ratingText: {
-    fontSize: 11,
+    fontSize: fontScale(11),
     fontWeight: '700',
     color: '#FFFFFF',
   },
@@ -1306,15 +1373,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   statValue: {
-    fontSize: 18,
+    fontSize: fontScale(17),
     fontWeight: '900',
     color: '#FFFFFF',
   },
   statSub: {
-    fontSize: 9.5,
+    fontSize: fontScale(9.5),
     color: '#A7D9D3',
     fontWeight: '600',
     marginTop: 2,
+    textAlign: 'center',
   },
   sectionContainer: {
     marginTop: 22,
@@ -1333,10 +1401,11 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: fontScale(16.5),
     fontWeight: '800',
     color: '#032D28',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   actionsGrid: {
     gap: 12,
@@ -1466,9 +1535,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
+    marginBottom: 12,
   },
   viewAllBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
@@ -1555,11 +1626,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     paddingBottom: 10,
   },
   cardHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1573,25 +1647,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#CCFBF1',
+    flexShrink: 0,
   },
   cardParcelId: {
-    fontSize: 11,
+    fontSize: fontScale(11),
     fontWeight: '800',
     color: '#089A8D',
     letterSpacing: 0.5,
   },
   cardCategory: {
-    fontSize: 14,
+    fontSize: fontScale(14),
     fontWeight: '800',
     color: '#0F172A',
   },
   statusBadge: {
+    flexShrink: 0,
     paddingHorizontal: 10,
     paddingVertical: 4.5,
     borderRadius: 8,
   },
   statusBadgeText: {
-    fontSize: 10,
+    fontSize: fontScale(9.5),
     fontWeight: '800',
     letterSpacing: 0.3,
   },
@@ -1603,6 +1679,7 @@ const styles = StyleSheet.create({
   },
   routeCol: {
     flex: 1,
+    minWidth: 0,
   },
   routeLabel: {
     fontSize: 9,
@@ -1649,22 +1726,25 @@ const styles = StyleSheet.create({
   },
   specsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    gap: 16,
+    gap: 12,
   },
   specItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     gap: 5,
   },
   specText: {
-    fontSize: 11,
+    fontSize: fontScale(11),
     color: '#475569',
     fontWeight: '600',
+    flexShrink: 1,
   },
   cardActionsRow: {
     flexDirection: 'row',

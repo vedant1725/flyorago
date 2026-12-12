@@ -13,7 +13,7 @@ export const FlyoraAIFloatingButton: React.FC = () => {
   }
 
   return (
-    <div className="fixed bottom-6 right-5 sm:right-8 z-40 flex items-center gap-2 select-none animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="fixed bottom-24 lg:bottom-6 right-3 sm:right-6 lg:right-8 z-40 flex items-center gap-2 select-none animate-in fade-in slide-in-from-bottom-2 duration-300">
       {/* Pill: Ask Flyora AI PRO */}
       {!isOpen && (
         <div

@@ -146,12 +146,18 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
         capacity_weight: weightNum,
         price_per_kg: estimatedReward,
         status: 'Active',
+        terminal_from: (formReceiverName.trim() || 'Receiver').slice(0, 20),
+        terminal_to: formReceiverPhone.trim().slice(0, 20),
+        receiver_name: formReceiverName.trim(),
+        receiver_phone: formReceiverPhone.trim(),
+        receiver_address: (formReceiverAddress || formDropoff).trim(),
         notes: JSON.stringify({
-          receiver_name: formReceiverName,
-          receiver_phone: formReceiverPhone,
-          receiver_address: formReceiverAddress || formDropoff.trim(),
+          receiver_name: formReceiverName.trim(),
+          receiver_phone: formReceiverPhone.trim(),
+          receiver_address: (formReceiverAddress || formDropoff).trim(),
         }),
         seats: '1',
+        accepted_parcel_types: packageImages,
       };
 
       const res = await apiFetch('/api/trips/', {
@@ -161,8 +167,9 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
 
       if (res.success || res.data) {
         const tripId = res.data?.id;
+        const alreadySaved = Array.isArray(res.data?.parcel_images) && res.data.parcel_images.length > 0;
 
-        if (tripId && packageImages.length > 0) {
+        if (tripId && packageImages.length > 0 && !alreadySaved) {
           try {
             await apiFetch(`/api/trips/${tripId}/upload_photos/`, {
               method: 'POST',

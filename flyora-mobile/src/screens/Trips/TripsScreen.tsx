@@ -41,6 +41,8 @@ interface TripsScreenProps {
   onOpenProfile?: () => void;
   onOpenTripDetails?: (tripId: number | string) => void;
   onNavigateToKyc?: () => void;
+  launchAction?: { mode: 'create' | 'all'; nonce: number } | null;
+  onReturnHome?: () => void;
 }
 
 export const TripsScreen: React.FC<TripsScreenProps> = ({
@@ -48,6 +50,8 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
   onOpenProfile,
   onOpenTripDetails,
   onNavigateToKyc,
+  launchAction,
+  onReturnHome,
 }) => {
   const { user, kycStatus } = useAuth();
   const insets = useSafeAreaInsets();
@@ -106,6 +110,29 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
   const [selectedTripItem, setSelectedTripItem] = useState<any | null>(null);
   const [isCreatingTrip, setIsCreatingTrip] = useState(false);
   const [isViewAllOpen, setIsViewAllOpen] = useState(false);
+  const launchedFromHomeRef = useRef<'create' | 'all' | null>(null);
+  const lastLaunchNonceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!launchAction || launchAction.nonce === lastLaunchNonceRef.current) return;
+    lastLaunchNonceRef.current = launchAction.nonce;
+
+    if (launchAction.mode === 'create') {
+      if (!isKycApproved) {
+        setIsKycModalOpen(true);
+        return;
+      }
+      launchedFromHomeRef.current = 'create';
+      setSelectedTripId(null);
+      setIsViewAllOpen(false);
+      setIsCreatingTrip(true);
+    } else if (launchAction.mode === 'all') {
+      launchedFromHomeRef.current = 'all';
+      setSelectedTripId(null);
+      setIsCreatingTrip(false);
+      setIsViewAllOpen(true);
+    }
+  }, [launchAction, isKycApproved]);
 
   const fetchTripsAndStats = useCallback(async () => {
     try {
@@ -229,8 +256,15 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
     return (
       <AllTravelerTripsScreen
         trips={trips}
-        onBack={() => setIsViewAllOpen(false)}
+        onBack={() => {
+          setIsViewAllOpen(false);
+          if (launchedFromHomeRef.current === 'all' && onReturnHome) {
+            launchedFromHomeRef.current = null;
+            onReturnHome();
+          }
+        }}
         onSelectTrip={(trip) => {
+          launchedFromHomeRef.current = null;
           setIsViewAllOpen(false);
           setSelectedTripItem(trip);
           setSelectedTripId(trip.id || trip.trip_id || null);
@@ -262,8 +296,15 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
   if (isCreatingTrip) {
     return (
       <CreateTripScreen
-        onBack={() => setIsCreatingTrip(false)}
+        onBack={() => {
+          setIsCreatingTrip(false);
+          if (launchedFromHomeRef.current === 'create' && onReturnHome) {
+            launchedFromHomeRef.current = null;
+            onReturnHome();
+          }
+        }}
         onTripCreated={() => {
+          launchedFromHomeRef.current = null;
           setIsCreatingTrip(false);
           fetchTripsAndStats();
         }}
@@ -282,10 +323,10 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
         >
           {/* Top Bar: Title & Action Buttons */}
           <View style={styles.topBar}>
-            <View>
-              <Text style={styles.headerSubtitle}>TRAVEL & LOGISTICS</Text>
+            <View style={{ flex: 1, minWidth: 0, marginRight: scale(8) }}>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>TRAVEL & LOGISTICS</Text>
               <View style={styles.nameRow}>
-                <Text style={styles.headerTitle}>Trip & Earn</Text>
+                <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Trip & Earn</Text>
                 <Ionicons name="airplane" size={20} color="#2DD4BF" style={{ marginLeft: 6 }} />
               </View>
             </View>
@@ -338,8 +379,8 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
               <View style={styles.statIconBox}>
                 <Ionicons name="airplane" size={17} color="#FFFFFF" />
               </View>
-              <Text style={styles.statValue}>{String(trips.length).padStart(2, '0')}</Text>
-              <Text style={styles.statSub}>• Active Routes</Text>
+                <Text style={styles.statValue} numberOfLines={1}>{String(trips.length).padStart(2, '0')}</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Active Routes</Text>
             </View>
 
             {/* Stat 2: Delivered Packages */}
@@ -347,8 +388,8 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
               <View style={styles.statIconBox}>
                 <Ionicons name="cube-outline" size={17} color="#FFFFFF" />
               </View>
-              <Text style={styles.statValue}>{String(deliveredCount).padStart(2, '0')}</Text>
-              <Text style={styles.statSub}>• Delivered</Text>
+              <Text style={styles.statValue} numberOfLines={1}>{String(deliveredCount).padStart(2, '0')}</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Delivered</Text>
             </View>
 
             {/* Stat 3: Completed Deliveries */}
@@ -356,8 +397,8 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
               <View style={styles.statIconBox}>
                 <Ionicons name="checkmark-done-circle-outline" size={17} color="#FFFFFF" />
               </View>
-              <Text style={styles.statValue}>{String(completedCount).padStart(2, '0')}</Text>
-              <Text style={styles.statSub}>• Completed</Text>
+              <Text style={styles.statValue} numberOfLines={1}>{String(completedCount).padStart(2, '0')}</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Completed</Text>
             </View>
           </View>
         </LinearGradient>
@@ -422,7 +463,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionTitleWithBar}>
                 <View style={styles.tealAccentBar} />
-                <Text style={styles.sectionTitle}>
+                <Text style={styles.sectionTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
                   My Listed Routes ({topActiveTrips.length}{trips.length > 3 ? ` of ${trips.length}` : ''})
                 </Text>
               </View>
@@ -520,7 +561,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
 
               {/* Route: From -> To (Clean Mobile Alignment) */}
               <View style={styles.routeBox}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.routeHeader}>FROM</Text>
                   <Text style={styles.cityName} numberOfLines={1}>
                     {fromLoc}
@@ -531,7 +572,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                   <Ionicons name="airplane" size={16} color="#089A8D" />
                 </View>
 
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
                   <Text style={styles.routeHeader}>TO</Text>
                   <Text style={[styles.cityName, { textAlign: 'right' }]} numberOfLines={1}>
                     {toLoc}
@@ -626,7 +667,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   headerSubtitle: {
-    fontSize: 10,
+    fontSize: fontScale(10),
     fontWeight: '800',
     color: '#99F6E4',
     letterSpacing: 1.2,
@@ -637,15 +678,17 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   headerTitle: {
-    fontSize: 22,
+    fontSize: fontScale(22),
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   headerIconsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   headerPostTripBtn: {
     borderRadius: 14,
@@ -720,7 +763,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   earningsLabel: {
-    fontSize: 9,
+    fontSize: fontScale(9),
     fontWeight: '800',
     color: '#99F6E4',
     letterSpacing: 0.8,
@@ -731,19 +774,19 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   currencySymbol: {
-    fontSize: 18,
+    fontSize: fontScale(18),
     fontWeight: '800',
     color: '#2DD4BF',
     marginRight: 2,
   },
   earningsMain: {
-    fontSize: 28,
+    fontSize: fontScale(28),
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.5,
   },
   earningsDecimal: {
-    fontSize: 16,
+    fontSize: fontScale(16),
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.7)',
   },
@@ -789,15 +832,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   statValue: {
-    fontSize: 16,
+    fontSize: fontScale(16),
     fontWeight: '900',
     color: '#FFFFFF',
   },
   statSub: {
-    fontSize: 10,
+    fontSize: fontScale(10),
     fontWeight: '600',
     color: '#CCFBF1',
     marginTop: 2,
+    textAlign: 'center',
   },
   searchSection: {
     paddingHorizontal: 16,
@@ -850,11 +894,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(8),
     paddingHorizontal: 16,
     marginTop: 20,
     marginBottom: 12,
   },
   sectionTitleWithBar: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -864,13 +911,16 @@ const styles = StyleSheet.create({
     height: 18,
     backgroundColor: '#089A8D',
     borderRadius: 2,
+    flexShrink: 0,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: fontScale(16),
     fontWeight: '900',
     color: '#0F172A',
+    flexShrink: 1,
   },
   viewAllBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
@@ -952,11 +1002,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 8,
   },
   tripNumberPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    minWidth: 0,
     gap: 4,
   },
   tripNumberText: {
@@ -1019,6 +1072,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     backgroundColor: '#F8FAFC',
     borderRadius: 14,
     padding: 12,

@@ -155,10 +155,10 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
       const rawTxs = Array.isArray(txsRes?.results)
         ? txsRes.results
         : (Array.isArray(txsRes?.data?.results)
-            ? txsRes.data.results
-            : (Array.isArray(txsRes?.data)
-                ? txsRes.data
-                : (Array.isArray(txsRes) ? txsRes : [])));
+          ? txsRes.data.results
+          : (Array.isArray(txsRes?.data)
+            ? txsRes.data
+            : (Array.isArray(txsRes) ? txsRes : [])));
 
       if (rawTxs && rawTxs.length > 0) {
         const mappedTxs: TransactionItem[] = rawTxs.map((t: any) => {
@@ -340,9 +340,9 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
           style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) }]}
         >
           <View style={styles.topRow}>
-            <View>
-              <Text style={styles.subtitle}>Secure Escrow & Payouts</Text>
-              <Text style={styles.title}>FlyoraGo Wallet</Text>
+            <View style={{ flex: 1, minWidth: 0, marginRight: moderateScale(8) }}>
+              <Text style={styles.subtitle} numberOfLines={1}>Secure Escrow & Payouts</Text>
+              <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>FlyoraGo Wallet</Text>
             </View>
             <View style={styles.topRightActions}>
               <TouchableOpacity
@@ -392,7 +392,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
               activeOpacity={0.85}
             >
               <Ionicons name="add-circle" size={18} color={FlyoraColors.navyDark} />
-              <Text style={styles.depositBtnText}>Add Funds</Text>
+              <Text style={styles.depositBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Add Funds</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -401,7 +401,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
               activeOpacity={0.85}
             >
               <Ionicons name="arrow-up-circle" size={18} color={FlyoraColors.white} />
-              <Text style={styles.withdrawBtnText}>Withdraw Payout</Text>
+              <Text style={styles.withdrawBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Withdraw Payout</Text>
             </TouchableOpacity>
           </View>
         </LinearGradient>
@@ -899,6 +899,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: moderateScale(8),
+    flexShrink: 0,
   },
   headerIconBtn: {
     width: moderateScale(38),
@@ -998,6 +999,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#2DD4BF',
     paddingVertical: verticalScale(11),
+    paddingHorizontal: moderateScale(8),
     borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1007,6 +1009,7 @@ const styles = StyleSheet.create({
     fontSize: fontScale(13),
     fontWeight: '800',
     color: FlyoraColors.navyDark,
+    flexShrink: 1,
   },
   withdrawBtn: {
     flex: 1,
@@ -1015,6 +1018,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.25)',
     paddingVertical: verticalScale(11),
+    paddingHorizontal: moderateScale(8),
     borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1024,6 +1028,7 @@ const styles = StyleSheet.create({
     fontSize: fontScale(13),
     fontWeight: '700',
     color: FlyoraColors.white,
+    flexShrink: 1,
   },
   scrollContent: {
     padding: moderateScale(14),
@@ -1164,6 +1169,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
     gap: moderateScale(10),
   },
   txIconCircle: {
@@ -1172,9 +1178,11 @@ const styles = StyleSheet.create({
     borderRadius: moderateScale(19),
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   txDetails: {
     flex: 1,
+    minWidth: 0,
   },
   txDesc: {
     fontSize: fontScale(12.5),
@@ -1203,6 +1211,7 @@ const styles = StyleSheet.create({
   txRight: {
     alignItems: 'flex-end',
     marginLeft: moderateScale(8),
+    flexShrink: 0,
   },
   txAmount: {
     fontSize: fontScale(14),

@@ -1,5 +1,28 @@
 import { API_BASE_URL } from '../config';
 
+export function resolveMediaUrl(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:image') || trimmed.startsWith('blob:')) return trimmed;
+
+  // Normalize /media/... paths so localhost Vite dev and LAN IP both load cleanly via Vite proxy or API_BASE_URL
+  const mediaIdx = trimmed.indexOf('/media/');
+  if (trimmed.startsWith('/media/') || (mediaIdx > 0 && (trimmed.startsWith('http://') || trimmed.startsWith('https://')))) {
+    const mediaPath = mediaIdx >= 0 ? trimmed.slice(mediaIdx) : trimmed;
+    if (!API_BASE_URL) return mediaPath;
+    // If production/explicit API URL is configured, prefix it for /media/ paths
+    return `${API_BASE_URL.replace(/\/+$/, '')}${mediaPath}`;
+  }
+  if (trimmed.startsWith('media/')) {
+    return API_BASE_URL ? `${API_BASE_URL.replace(/\/+$/, '')}/${trimmed}` : `/${trimmed}`;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return '';
+}
+
 const inflightRequests = new Map<string, Promise<any>>();
 const apiCache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_TTL_MS = 3000; // 3 seconds cache for GET requests
@@ -24,6 +47,7 @@ function shouldTrackGlobalLoader(endpoint: string, method: string): boolean {
   if (method !== 'GET') return false;
   if (endpoint.includes('/notifications')) return false;
   if (endpoint.includes('/locations/')) return false;
+  if (endpoint.includes('/chat/')) return false;
   return true;
 }
 

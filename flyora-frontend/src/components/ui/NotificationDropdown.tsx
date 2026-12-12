@@ -46,19 +46,29 @@ export const NotificationDropdown: React.FC = () => {
     return () => window.removeEventListener('flyora:notification', handleCustomNotif);
   }, []);
 
-  // Listen for real-time WebSocket notifications & prepend live
+  // Listen for real-time WebSocket notifications & prepend live (skipping silent_refresh and duplicates)
   useEffect(() => {
-    if (lastMessage) {
+    if (!lastMessage) return;
+    if (lastMessage.silent_refresh === true || lastMessage.type === 'booking_status_update') return;
+
+    const incomingId = lastMessage.notification_id ?? Date.now();
+    const title = lastMessage.title || lastMessage.type?.replace(/_/g, ' ') || 'New Update';
+    const message = lastMessage.message || 'You have a new activity update.';
+
+    setNotifications(prev => {
+      if (prev.some(n => String(n.id) === String(incomingId) || (n.title === title && n.message === message && !n.is_read))) {
+        return prev;
+      }
       const newNotif: NotificationItem = {
-        id: Date.now(),
-        title: lastMessage.title || lastMessage.type?.replace(/_/g, ' ') || 'New Update',
-        message: lastMessage.message || 'You have a new activity update.',
-        created_at: new Date().toISOString(),
+        id: incomingId,
+        title,
+        message,
+        created_at: lastMessage.created_at || new Date().toISOString(),
         is_read: false,
-        notification_type: lastMessage.type || 'Booking',
+        notification_type: lastMessage.notif_type || lastMessage.type || 'Booking',
       };
-      setNotifications(prev => [newNotif, ...prev]);
-    }
+      return [newNotif, ...prev];
+    });
   }, [lastMessage]);
 
   // Close on outside click

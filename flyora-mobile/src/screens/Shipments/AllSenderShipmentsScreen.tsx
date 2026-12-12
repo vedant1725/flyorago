@@ -740,9 +740,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 12,
   },
   cardHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -754,6 +757,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E6FAF6',
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   cardParcelId: {
     fontSize: fontScale(13),
@@ -766,6 +770,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   statusBadge: {
+    flexShrink: 0,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 10,
@@ -786,6 +791,7 @@ const styles = StyleSheet.create({
   },
   routeCol: {
     flex: 1,
+    minWidth: 0,
   },
   routeLabel: {
     fontSize: fontScale(10),

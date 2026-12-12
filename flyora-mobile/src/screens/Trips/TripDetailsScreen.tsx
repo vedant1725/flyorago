@@ -24,9 +24,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, fontScale, scale } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
-import { apiFetch } from '../../services/api';
+import { apiFetch, extractParcelImages } from '../../services/api';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { DeliverySuccessModal } from '../../components/DeliverySuccessModal';
+import { UserAvatar } from '../../components/UserAvatar';
 
 const { width } = Dimensions.get('window');
 
@@ -103,6 +104,13 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
   const [selectedBookingToVerify, setSelectedBookingToVerify] = useState<any>(null);
   const [verificationImages, setVerificationImages] = useState<string[]>([]);
   const [submittingVerification, setSubmittingVerification] = useState(false);
+
+  // Interactive Parcel Photo Gallery & Lightbox Viewer State
+  const [activePhotoIndexByBooking, setActivePhotoIndexByBooking] = useState<Record<number, number>>({});
+  const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
+  const [photoViewerImages, setPhotoViewerImages] = useState<string[]>([]);
+  const [photoViewerIndex, setPhotoViewerIndex] = useState(0);
+  const [photoViewerTitle, setPhotoViewerTitle] = useState('Parcel Photos');
 
   // Advanced Pulse and Glow Animation for Live Active Status & Timeline Steps
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -699,16 +707,51 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
             const senderName = booking.sender?.name || booking.sender_name || 'Sender';
             const senderEmail = booking.sender?.email || 'sender@flyorago.com';
 
-            let recipientName = booking.receiver_name || booking.recipient_name || '';
-            let recipientPhone = booking.receiver_phone || booking.recipient_phone || '';
-            let recipientAddress = booking.receiver_address || booking.recipient_address || '';
+            let noteName = '';
+            let notePhone = '';
+            let noteAddress = '';
+            if (booking.sender_trip && typeof booking.sender_trip === 'object' && booking.sender_trip.notes) {
+              try {
+                const parsed = typeof booking.sender_trip.notes === 'string'
+                  ? JSON.parse(booking.sender_trip.notes)
+                  : booking.sender_trip.notes;
+                if (parsed?.receiver_name) noteName = String(parsed.receiver_name).trim();
+                if (parsed?.receiver_phone) notePhone = String(parsed.receiver_phone).trim();
+                if (parsed?.receiver_address) noteAddress = String(parsed.receiver_address).trim();
+              } catch {}
+            }
+
+            const rawRecName = String(
+              booking.receiver_name || booking.recipient_name || booking.receiver?.name || ''
+            ).trim();
+            const validBookingName =
+              rawRecName && !['receiver', 'designated receiver', 'recipient'].includes(rawRecName.toLowerCase())
+                ? rawRecName
+                : '';
+
+            let recipientName = noteName || validBookingName || '';
+            let recipientPhone = String(
+              notePhone || booking.receiver_phone || booking.recipient_phone || booking.receiver?.phone || ''
+            ).trim();
+            let recipientAddress = String(
+              noteAddress || booking.receiver_address || booking.recipient_address || booking.receiver?.address || ''
+            ).trim();
 
             if (booking.sender_trip && typeof booking.sender_trip === 'object') {
-              if (!recipientName && booking.sender_trip.terminal_from && booking.sender_trip.terminal_from !== 'N/A') {
+              if (!recipientName && booking.sender_trip.receiver_name) {
+                recipientName = String(booking.sender_trip.receiver_name).trim();
+              }
+              if (!recipientName && booking.sender_trip.terminal_from && !['N/A', 'Receiver'].includes(booking.sender_trip.terminal_from)) {
                 recipientName = booking.sender_trip.terminal_from;
+              }
+              if (!recipientPhone && booking.sender_trip.receiver_phone) {
+                recipientPhone = String(booking.sender_trip.receiver_phone).trim();
               }
               if (!recipientPhone && booking.sender_trip.terminal_to && booking.sender_trip.terminal_to !== 'N/A') {
                 recipientPhone = booking.sender_trip.terminal_to;
+              }
+              if (!recipientAddress && booking.sender_trip.receiver_address) {
+                recipientAddress = String(booking.sender_trip.receiver_address).trim();
               }
               if (!recipientAddress && booking.sender_trip.to_location) {
                 recipientAddress = booking.sender_trip.to_location;
@@ -716,24 +759,26 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
             }
 
             if (!recipientName) recipientName = 'Recipient';
-            if (!recipientPhone) recipientPhone = booking.sender?.phone || '+91 9427700297';
+            if (!recipientPhone) recipientPhone = booking.sender?.phone || '';
             if (!recipientAddress) recipientAddress = toLocation || 'Delivery Address';
             const packageName = booking.package_name || booking.package?.name || 'Parcel';
             const weight = booking.weight || '10.00';
             const reward = booking.reward || booking.agreed_price || '130.00';
             const bStatus = (booking.status || 'PENDING').toUpperCase();
 
-            // Extract verified images if already uploaded
-            let existingImages: string[] = [];
-            if (booking.package_image && typeof booking.package_image === 'string') {
-              if (booking.package_image.startsWith('[')) {
-                try {
-                  existingImages = JSON.parse(booking.package_image);
-                } catch (e) {}
-              } else if (booking.package_image.startsWith('http') || booking.package_image.startsWith('data:')) {
-                existingImages = [booking.package_image];
-              }
-            }
+            // Extract Sender Parcel Photos + Traveler Pickup Verification Photos
+            const verificationPhotos = extractParcelImages(booking.verification_images);
+            const senderPhotos = extractParcelImages(
+              booking.package_images,
+              booking.package_image,
+              booking.accepted_parcel_types,
+              booking.parcel_images
+            ).filter((uri) => !verificationPhotos.includes(uri));
+            const existingImages = verificationPhotos.length > 0
+              ? [...verificationPhotos, ...senderPhotos]
+              : senderPhotos;
+            const activeIdx = activePhotoIndexByBooking[booking.id] ?? 0;
+            const activePhotoUri = existingImages[activeIdx] || existingImages[0] || null;
 
             const isPendingRequest =
               bStatus === 'REQUEST_SENT' || bStatus === 'PENDING' || bStatus === 'REQUEST_CREATED';
@@ -774,9 +819,12 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
               <View key={`b-${booking.id || bIndex}`} style={styles.card}>
                 {/* 1. Sender Top Line & KYC Badge */}
                 <View style={styles.bookingSenderRow}>
-                  <View style={styles.avatarBox}>
-                    <Text style={styles.avatarText}>{senderName.charAt(0).toUpperCase()}</Text>
-                  </View>
+                  <UserAvatar
+                    uri={booking.sender?.avatar}
+                    name={senderName}
+                    size={scale(40)}
+                    fontSize={fontScale(15)}
+                  />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.senderName}>{senderName}</Text>
                     <Text style={styles.senderEmail}>{senderEmail}</Text>
@@ -980,14 +1028,21 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
                   <Text style={styles.recipientName}>{recipientName}</Text>
 
                   <View style={styles.recipientMetaRow}>
-                    <TouchableOpacity
-                      style={styles.phonePill}
-                      onPress={() => Linking.openURL(`tel:${recipientPhone}`)}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="call-outline" size={13} color="#089A8D" />
-                      <Text style={styles.phoneText}>{recipientPhone}</Text>
-                    </TouchableOpacity>
+                    {recipientPhone ? (
+                      <TouchableOpacity
+                        style={styles.phonePill}
+                        onPress={() => Linking.openURL(`tel:${recipientPhone}`)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="call-outline" size={13} color="#089A8D" />
+                        <Text style={styles.phoneText}>{recipientPhone}</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.phonePill}>
+                        <Ionicons name="call-outline" size={13} color="#94A3B8" />
+                        <Text style={[styles.phoneText, { color: '#94A3B8' }]}>No phone added</Text>
+                      </View>
+                    )}
 
                     <View style={styles.addressPill}>
                       <Ionicons name="location-outline" size={13} color="#64748B" />
@@ -998,20 +1053,82 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
                   </View>
                 </View>
 
-                {/* 5. Verified Pickup Photos if Available */}
-                {existingImages.length > 0 && (
+                {/* 5. Sender Uploaded Parcel Photos & Pickup Verification Photos */}
+                {existingImages.length > 0 && activePhotoUri && (
                   <View style={styles.verifiedPhotosBox}>
                     <View style={styles.verifiedPhotosHeader}>
-                      <Ionicons name="camera" size={13} color="#089A8D" />
+                      <Ionicons name="camera" size={14} color="#089A8D" />
                       <Text style={styles.verifiedPhotosTitle}>
-                        Verified Pickup Inspection Photos ({existingImages.length})
+                        {verificationPhotos.length > 0 && senderPhotos.length > 0
+                          ? `Verified Pickup & Sender Photos (${existingImages.length})`
+                          : verificationPhotos.length > 0
+                          ? `Verified Pickup Inspection Photos (${existingImages.length})`
+                          : `Sender Uploaded Parcel Photos (${existingImages.length})`}
                       </Text>
+                      <View style={styles.photoCountChip}>
+                        <Text style={styles.photoCountChipText}>
+                          {Math.min(activeIdx + 1, existingImages.length)}/{existingImages.length}
+                        </Text>
+                      </View>
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
-                      {existingImages.map((uri, idx) => (
-                        <Image key={idx} source={{ uri }} style={styles.verifiedThumb} />
-                      ))}
-                    </ScrollView>
+
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      style={styles.featuredPhotoCard}
+                      onPress={() => {
+                        setPhotoViewerImages(existingImages);
+                        setPhotoViewerIndex(Math.min(activeIdx, existingImages.length - 1));
+                        setPhotoViewerTitle(
+                          verificationPhotos.length > 0 && senderPhotos.length === 0
+                            ? 'Verified Pickup Photos'
+                            : 'Sender Parcel Photos'
+                        );
+                        setPhotoViewerVisible(true);
+                      }}
+                    >
+                      <ExpoImage
+                        source={{ uri: activePhotoUri }}
+                        style={styles.featuredPhotoImg}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                        transition={150}
+                      />
+                      <View style={styles.photoZoomBadge}>
+                        <Ionicons name="expand-outline" size={12} color="#FFFFFF" />
+                        <Text style={styles.photoZoomBadgeText}>Tap to Enlarge</Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {existingImages.length > 1 && (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
+                        {existingImages.map((uri, idx) => {
+                          const isSelected = idx === Math.min(activeIdx, existingImages.length - 1);
+                          return (
+                            <TouchableOpacity
+                              key={`${uri}-${idx}`}
+                              activeOpacity={0.8}
+                              onPress={() =>
+                                setActivePhotoIndexByBooking((prev) => ({
+                                  ...prev,
+                                  [booking.id]: idx,
+                                }))
+                              }
+                              style={[
+                                styles.thumbWrapBtn,
+                                isSelected && styles.thumbWrapBtnActive,
+                              ]}
+                            >
+                              <ExpoImage
+                                source={{ uri }}
+                                style={styles.verifiedThumb}
+                                contentFit="cover"
+                                cachePolicy="memory-disk"
+                              />
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
                   </View>
                 )}
 
@@ -1402,6 +1519,80 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
         deliveryDate="Today"
         trackingId={`FL-${lastDeliveredBooking?.id || tripId}`}
       />
+
+      {/* ─── 5. FULLSCREEN PHOTO ZOOM LIGHTBOX MODAL ─── */}
+      <Modal
+        visible={photoViewerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoViewerVisible(false)}
+      >
+        <View style={styles.photoViewerBackdrop}>
+          <View style={[styles.photoViewerHeader, { paddingTop: Math.max(insets.top, 16) + scale(6) }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.photoViewerTitle} numberOfLines={1}>
+                {photoViewerTitle}
+              </Text>
+              {photoViewerImages.length > 0 && (
+                <Text style={styles.photoViewerSubtitle}>
+                  Photo {photoViewerIndex + 1} of {photoViewerImages.length}
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              style={styles.photoViewerCloseBtn}
+              onPress={() => setPhotoViewerVisible(false)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="close" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.photoViewerCenter}>
+            {photoViewerImages[photoViewerIndex] && (
+              <ExpoImage
+                source={{ uri: photoViewerImages[photoViewerIndex] }}
+                style={styles.photoViewerFullImg}
+                contentFit="contain"
+              />
+            )}
+          </View>
+
+          {photoViewerImages.length > 1 && (
+            <View style={[styles.photoViewerFooter, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+              <TouchableOpacity
+                style={[styles.photoNavBtn, photoViewerIndex === 0 && styles.photoNavBtnDisabled]}
+                disabled={photoViewerIndex === 0}
+                onPress={() => setPhotoViewerIndex((i) => Math.max(0, i - 1))}
+              >
+                <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+                <Text style={styles.photoNavText}>Prev</Text>
+              </TouchableOpacity>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoViewerThumbStrip}>
+                {photoViewerImages.map((uri, idx) => (
+                  <TouchableOpacity
+                    key={`pv-${idx}`}
+                    onPress={() => setPhotoViewerIndex(idx)}
+                    style={[styles.photoViewerThumbItem, idx === photoViewerIndex && styles.photoViewerThumbItemActive]}
+                  >
+                    <ExpoImage source={{ uri }} style={styles.photoViewerThumbImg} contentFit="cover" />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <TouchableOpacity
+                style={[styles.photoNavBtn, photoViewerIndex >= photoViewerImages.length - 1 && styles.photoNavBtnDisabled]}
+                disabled={photoViewerIndex >= photoViewerImages.length - 1}
+                onPress={() => setPhotoViewerIndex((i) => Math.min(photoViewerImages.length - 1, i + 1))}
+              >
+                <Text style={styles.photoNavText}>Next</Text>
+                <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -1465,6 +1656,7 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
+    minWidth: 0,
     marginHorizontal: scale(10),
   },
   headerPillTag: {
@@ -1492,6 +1684,7 @@ const styles = StyleSheet.create({
     marginTop: scale(1),
   },
   headerStatusBadge: {
+    flexShrink: 0,
     backgroundColor: 'rgba(45, 212, 191, 0.22)',
     paddingHorizontal: scale(10),
     paddingVertical: scale(5),
@@ -1522,6 +1715,7 @@ const styles = StyleSheet.create({
   },
   headerRouteCol: {
     flex: 1,
+    minWidth: 0,
   },
   headerRouteLabel: {
     fontSize: fontScale(9),
@@ -1562,12 +1756,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(8),
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     paddingBottom: scale(10),
     marginBottom: scale(12),
   },
   cardTitleWrap: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: scale(6),
@@ -1625,11 +1822,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: scale(8),
     marginTop: scale(6),
     marginBottom: scale(12),
     paddingHorizontal: scale(4),
   },
   sectionHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: scale(6),
@@ -1638,8 +1838,10 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#0F172A',
     letterSpacing: -0.3,
+    flexShrink: 1,
   },
   requestCountBadge: {
+    flexShrink: 0,
     backgroundColor: '#EDFCF9',
     paddingHorizontal: scale(10),
     paddingVertical: scale(4),
@@ -2418,5 +2620,143 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     paddingVertical: scale(10),
     borderRadius: scale(20),
+  },
+  photoCountChip: {
+    marginLeft: 'auto',
+    backgroundColor: '#CCFBF1',
+    paddingHorizontal: scale(8),
+    paddingVertical: scale(2),
+    borderRadius: scale(999),
+  },
+  photoCountChipText: {
+    fontSize: fontScale(10),
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  featuredPhotoCard: {
+    width: '100%',
+    height: scale(170),
+    borderRadius: scale(12),
+    overflow: 'hidden',
+    backgroundColor: '#0F172A',
+    marginBottom: scale(8),
+    position: 'relative',
+  },
+  featuredPhotoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  photoZoomBadge: {
+    position: 'absolute',
+    right: scale(8),
+    bottom: scale(8),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(4),
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: scale(9),
+    paddingVertical: scale(4),
+    borderRadius: scale(999),
+  },
+  photoZoomBadgeText: {
+    fontSize: fontScale(10),
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  thumbWrapBtn: {
+    borderRadius: scale(10),
+    borderWidth: 2,
+    borderColor: 'transparent',
+    marginRight: scale(8),
+    overflow: 'hidden',
+  },
+  thumbWrapBtnActive: {
+    borderColor: '#089A8D',
+  },
+  photoViewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.96)',
+  },
+  photoViewerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: scale(16),
+    paddingBottom: scale(12),
+    gap: scale(12),
+  },
+  photoViewerTitle: {
+    fontSize: fontScale(15),
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  photoViewerSubtitle: {
+    fontSize: fontScale(11.5),
+    fontWeight: '600',
+    color: '#94A3B8',
+    marginTop: scale(2),
+  },
+  photoViewerCloseBtn: {
+    width: scale(38),
+    height: scale(38),
+    borderRadius: scale(19),
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoViewerCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: scale(12),
+  },
+  photoViewerFullImg: {
+    width: width - scale(24),
+    height: '100%',
+  },
+  photoViewerFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: scale(12),
+    paddingTop: scale(10),
+    gap: scale(8),
+  },
+  photoNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(2),
+    paddingHorizontal: scale(10),
+    paddingVertical: scale(8),
+    borderRadius: scale(10),
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  photoNavBtnDisabled: {
+    opacity: 0.35,
+  },
+  photoNavText: {
+    fontSize: fontScale(11.5),
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  photoViewerThumbStrip: {
+    alignItems: 'center',
+    paddingHorizontal: scale(4),
+    gap: scale(6),
+  },
+  photoViewerThumbItem: {
+    width: scale(44),
+    height: scale(44),
+    borderRadius: scale(8),
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+    opacity: 0.6,
+  },
+  photoViewerThumbItemActive: {
+    borderColor: '#14B8A6',
+    opacity: 1,
+  },
+  photoViewerThumbImg: {
+    width: '100%',
+    height: '100%',
   },
 });

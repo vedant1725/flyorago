@@ -7,7 +7,10 @@ import {
   Upload, ShieldAlert, QrCode, User, Phone
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { API_BASE_URL } from '../config';
+import { deriveEffectiveTripStatus } from '../utils/tripStatus';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
+import { UserAvatar } from '../components/ui/UserAvatar';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { useToast } from '../context/ToastContext';
 
@@ -20,7 +23,7 @@ const TripDetailsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
   const [activePhotoIndexes, setActivePhotoIndexes] = useState<{ [bookingId: number]: number }>({});
-  
+
   // Traveler Verification Modal State
   const [selectedBookingToVerify, setSelectedBookingToVerify] = useState<any>(null);
   const [verificationPreviews, setVerificationPreviews] = useState<string[]>([]);
@@ -52,18 +55,19 @@ const TripDetailsPage: React.FC = () => {
         try {
           const directRes = await apiFetch(`/api/trips/${id}/`);
           t = directRes.data || directRes;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (t) {
         // Find all bookings linked to this trip, matching route, or matching traveler
-        const linkedBookings = bookingsData.filter((bk: any) => 
+        const linkedBookings = bookingsData.filter((bk: any) =>
           bk.trip === t.id ||
           String(bk.trip?.id) === String(t.id) ||
           (bk.from_location === t.from_location && bk.to_location === t.to_location)
         );
 
         const mergedBookings = (t.bookings && t.bookings.length > 0) ? t.bookings : linkedBookings;
+        const statusMeta = deriveEffectiveTripStatus(t, mergedBookings);
 
         setTrip({
           id: t.id,
@@ -83,7 +87,8 @@ const TripDetailsPage: React.FC = () => {
           totalWeight: t.capacity_weight || 15,
           availableWeight: t.available_weight || 10,
           price: `₹${t.price_per_kg || 15}`,
-          status: t.status || 'Active',
+          status: statusMeta.label,
+          statusMeta,
           bookings: mergedBookings,
         });
       } else {
@@ -268,22 +273,46 @@ const TripDetailsPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* Header Banner */}
-              <section className="bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-7 border border-slate-100/90 shadow-[0_4px_25px_rgba(10,22,40,0.02)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+              {/* Header Banner (Clean Google/Meta Light Surface Matching User Dashboard) */}
+              <section
+                className={`rounded-[24px] p-6 sm:p-7 border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
+                  trip.statusMeta?.isCompleted
+                    ? 'bg-slate-50/90 border-emerald-200/80 shadow-[0_8px_28px_-12px_rgba(13,148,136,0.12)]'
+                    : 'bg-white border-slate-200/75 shadow-[0_4px_25px_rgba(10,22,40,0.03)]'
+                }`}
+              >
                 <div>
                   <div className="flex items-center gap-3 mb-1.5 flex-wrap">
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{trip.from} ➔ {trip.to}</h1>
-                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider">
-                      {trip.status}
+                    <h1 className="text-2xl sm:text-3xl font-black text-flyora-navy tracking-tight">
+                      {trip.from} ➔ {trip.to}
+                    </h1>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                        trip.statusMeta?.badgeClass || 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                      }`}
+                    >
+                      {trip.statusMeta?.isCompleted && <CheckCircle2 size={12} className="text-emerald-600" />}
+                      <span>{trip.statusMeta?.label || trip.status}</span>
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm font-semibold text-slate-500">{trip.airline} • {trip.flightNo} • Departs {trip.depDate}</p>
+                  <p className="text-xs sm:text-sm font-medium text-slate-500">
+                    {trip.airline} • {trip.flightNo} • Departs {trip.depDate}
+                  </p>
                 </div>
 
-                <div className="flex items-center gap-4 sm:gap-6 text-xs font-bold text-slate-600 bg-slate-50/80 px-4 py-2.5 rounded-2xl border border-slate-100">
+                <div className="flex items-center gap-4 sm:gap-6 text-xs font-bold px-4 py-2.5 rounded-2xl border bg-white border-slate-200/80 text-slate-600">
+                  {trip.statusMeta?.isCompleted && trip.statusMeta.totalEarned > 0 ? (
+                    <>
+                      <div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Escrow Settled</span>
+                        <span className="text-emerald-700 font-black text-sm">₹{trip.statusMeta.totalEarned.toFixed(2)}</span>
+                      </div>
+                      <div className="w-px h-8 bg-slate-200" />
+                    </>
+                  ) : null}
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Available Weight</span>
-                    <span className="text-slate-800 font-black text-sm">{trip.availableWeight || trip.totalWeight || 10} KG</span>
+                    <span className="text-flyora-navy font-black text-sm">{trip.availableWeight || trip.totalWeight || 10} KG</span>
                   </div>
                   <div className="w-px h-8 bg-slate-200" />
                   <div>
@@ -317,274 +346,303 @@ const TripDetailsPage: React.FC = () => {
                     </p>
                   </div>
                 ) : (
-                <div className="space-y-6">
-                  {associatedBookings.map((b: any) => {
-                    const isKycApproved = b.sender?.is_kyc_verified || b.sender?.kyc_status === 'APPROVED';
-                    const isPaid = b.payment_status === 'Escrow Hold' || b.payment_status === 'PAID' || b.status === 'PAID' || b.status === 'PAID' || b.status === 'PARCEL_VERIFIED' || b.status === 'IN_TRANSIT' || b.status === 'PAYMENT_RELEASED';
+                  <div className="space-y-6">
+                    {associatedBookings.map((b: any) => {
+                      const isKycApproved = b.sender?.is_kyc_verified || b.sender?.kyc_status === 'APPROVED';
+                      const isPaid = b.payment_status === 'Escrow Hold' || b.payment_status === 'PAID' || b.status === 'PAID' || b.status === 'PAID' || b.status === 'PARCEL_VERIFIED' || b.status === 'IN_TRANSIT' || b.status === 'PAYMENT_RELEASED';
 
-                    // Extract uploaded images
-                    const rawImgs = b.accepted_parcel_types || [];
-                    const pImg = b.package_image || b.package?.image;
-                    let allImgs: string[] = [];
+                      // Extract uploaded images (Sender Request photos + Traveler Pickup verification photos)
+                      const normalizeImgUrl = (raw?: string) => {
+                        if (!raw || typeof raw !== 'string') return null;
+                        const trimmed = raw.trim();
+                        if (!trimmed) return null;
+                        if (trimmed.startsWith('data:image') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+                          return trimmed;
+                        }
+                        if (trimmed.startsWith('/media/')) {
+                          return API_BASE_URL ? `${API_BASE_URL}${trimmed}` : trimmed;
+                        }
+                        if (trimmed.startsWith('media/')) {
+                          return API_BASE_URL ? `${API_BASE_URL}/${trimmed}` : `/${trimmed}`;
+                        }
+                        return null;
+                      };
 
-                    const vImgs = Array.isArray(b.verification_images) ? b.verification_images : [];
-                    vImgs.forEach((img: string) => {
-                      if (img && typeof img === 'string' && !allImgs.includes(img)) allImgs.push(img);
-                    });
+                      const rawImgs = b.accepted_parcel_types || [];
+                      const pkgImgs = Array.isArray(b.package_images) ? b.package_images : [];
+                      const pImg = b.package_image || b.package?.image;
+                      const vImgs = (Array.isArray(b.verification_images) ? b.verification_images : [])
+                        .map(normalizeImgUrl)
+                        .filter(Boolean) as string[];
 
-                    if (pImg && typeof pImg === 'string' && pImg.startsWith('[')) {
-                      try {
-                        const parsed = JSON.parse(pImg);
-                        if (Array.isArray(parsed)) allImgs.push(...parsed);
-                      } catch (e) {}
-                    }
+                      const senderImgs: string[] = [];
+                      const seenKeys = new Set<string>(vImgs.map((u) => {
+                        const idx = u.indexOf('/media/');
+                        return idx >= 0 ? u.slice(idx) : u;
+                      }));
+                      const pushSenderImg = (val?: string) => {
+                        const norm = normalizeImgUrl(val);
+                        if (norm) {
+                          const idx = norm.indexOf('/media/');
+                          const key = idx >= 0 ? norm.slice(idx) : norm;
+                          if (!seenKeys.has(key)) {
+                            seenKeys.add(key);
+                            senderImgs.push(norm);
+                          }
+                        }
+                      };
 
-                    if (Array.isArray(rawImgs)) {
-                      rawImgs.forEach((img: string) => {
-                        if (img && typeof img === 'string' && !allImgs.includes(img)) allImgs.push(img);
-                      });
-                    }
+                      pkgImgs.forEach(pushSenderImg);
+                      if (pImg && typeof pImg === 'string' && pImg.startsWith('[')) {
+                        try {
+                          const parsed = JSON.parse(pImg);
+                          if (Array.isArray(parsed)) parsed.forEach(pushSenderImg);
+                        } catch (e) { }
+                      } else {
+                        pushSenderImg(pImg);
+                      }
+                      if (Array.isArray(rawImgs)) {
+                        rawImgs.forEach(pushSenderImg);
+                      }
 
-                    if (pImg && typeof pImg === 'string' && !pImg.startsWith('[') && pImg.length > 30 && !allImgs.includes(pImg)) {
-                      allImgs.unshift(pImg);
-                    }
+                      const validImgs = vImgs.length > 0 ? [...vImgs, ...senderImgs] : senderImgs;
+                      const activePhotoIndex = activePhotoIndexes[b.id] || 0;
+                      const mainPhoto = validImgs[activePhotoIndex] || validImgs[0] || null;
 
-                    if (vImgs.length > 0) {
-                      allImgs = [...vImgs, ...allImgs.filter(img => !vImgs.includes(img))];
-                    }
-
-                    const validImgs = allImgs.filter(img => img && (img.startsWith('data:image') || img.startsWith('http') || img.startsWith('/')));
-
-                    const activePhotoIndex = activePhotoIndexes[b.id] || 0;
-                    const mainPhoto = validImgs[activePhotoIndex] || validImgs[0] || null;
-
-                    return (
-                      <div key={b.id} className="p-5 border-2 border-slate-100 rounded-2xl bg-white shadow-xs hover:border-teal-300 transition-all space-y-4">
-                        {/* Top Row: Sender Info & Status */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-black text-xs border border-teal-200 shrink-0">
-                              {b.sender_name?.slice(0,2)?.toUpperCase() || b.sender?.name?.slice(0,2)?.toUpperCase() || 'SD'}
+                      return (
+                        <div key={b.id} className="p-5 border-2 border-slate-100 rounded-2xl bg-white shadow-xs hover:border-teal-300 transition-all space-y-4">
+                          {/* Top Row: Sender Info & Status */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                            <div className="flex items-center gap-3">
+                              <UserAvatar
+                                src={b.sender?.avatar}
+                                name={b.sender_name || b.sender?.name || 'Sender'}
+                                sizeClass="w-10 h-10"
+                                textClass="text-xs"
+                                className="border border-teal-200"
+                              />
+                              <div className="min-w-0">
+                                <h4 className="text-sm font-black text-slate-800 truncate">{b.sender_name || b.sender?.name || 'Sender'}</h4>
+                                <p className="text-xs text-slate-500 font-medium truncate">{b.sender?.email || 'Registered Sender'}</p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <h4 className="text-sm font-black text-slate-800 truncate">{b.sender_name || b.sender?.name || 'Sender'}</h4>
-                              <p className="text-xs text-slate-500 font-medium truncate">{b.sender?.email || 'Registered Sender'}</p>
-                            </div>
-                          </div>
 
-                          {/* Status Badge */}
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {isKycApproved && (
-                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5">
-                                <ShieldCheck size={15} className="text-emerald-600" /> KYC Verified ✅
-                              </span>
-                            )}
-                            {b.status === 'PAYMENT_RELEASED' || b.status === 'DELIVERED' ? (
-                              <span className="bg-emerald-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                Completed ✅
-                              </span>
-                            ) : b.status === 'IN_TRANSIT' ? (
-                              <span className="bg-teal-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                In Transit ✈️
-                              </span>
-                            ) : b.status === 'OUT_FOR_DELIVERY' || b.status === 'ARRIVED' ? (
-                              <span className="bg-indigo-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                Out For Delivery 🚚
-                              </span>
-                            ) : b.status === 'PARCEL_VERIFIED' || b.status === 'PARCEL_VERIFIED' ? (
-                              <span className="bg-amber-500 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                Parcel Verified 📷
-                              </span>
-                            ) : b.status === 'REJECTED' ? (
-                              <span className="bg-rose-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                Rejected ❌
-                              </span>
-                            ) : isPaid ? (
-                              <span className="bg-emerald-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                                Paid ✅
-                              </span>
-                            ) : (
-                              <span className="bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase">
-                                {b.status}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Package & Verified Handover Photos */}
-                        {mainPhoto && (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                                <Camera size={13} className={vImgs.length > 0 ? "text-emerald-600" : "text-flyora-teal"} />
-                                {vImgs.length > 0 ? 'Verified Pickup Handover Photos 📷' : 'Parcel Photos'}
-                              </span>
-                              {validImgs.length > 1 && (
-                                <span className="text-[10px] font-bold text-slate-400">
-                                  {(activePhotoIndex || 0) + 1} of {validImgs.length}
+                            {/* Status Badge */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {isKycApproved && (
+                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5">
+                                  <ShieldCheck size={15} className="text-emerald-600" /> KYC Verified ✅
+                                </span>
+                              )}
+                              {b.status === 'PAYMENT_RELEASED' || b.status === 'DELIVERED' ? (
+                                <span className="bg-emerald-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  Completed ✅
+                                </span>
+                              ) : b.status === 'IN_TRANSIT' ? (
+                                <span className="bg-teal-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  In Transit ✈️
+                                </span>
+                              ) : b.status === 'OUT_FOR_DELIVERY' || b.status === 'ARRIVED' ? (
+                                <span className="bg-indigo-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  Out For Delivery 🚚
+                                </span>
+                              ) : b.status === 'PARCEL_VERIFIED' || b.status === 'PARCEL_VERIFIED' ? (
+                                <span className="bg-amber-500 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  Parcel Verified 📷
+                                </span>
+                              ) : b.status === 'REJECTED' ? (
+                                <span className="bg-rose-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  Rejected ❌
+                                </span>
+                              ) : isPaid ? (
+                                <span className="bg-emerald-600 text-white px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                                  Paid ✅
+                                </span>
+                              ) : (
+                                <span className="bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase">
+                                  {b.status}
                                 </span>
                               )}
                             </div>
-                            <div
-                              className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-video max-h-52 flex items-center justify-center relative cursor-zoom-in group shadow-xs"
-                              onClick={() => setZoomImg(mainPhoto)}
-                            >
-                              <img src={mainPhoto} alt="Package Photo" className="w-full h-full object-contain bg-slate-950" />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white font-bold text-xs gap-1.5 backdrop-blur-[2px]">
-                                <Eye size={16} /> Click to Enlarge Image
+                          </div>
+
+                          {/* Package & Verified Handover Photos */}
+                          {mainPhoto && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                  <Camera size={13} className={vImgs.length > 0 ? "text-emerald-600" : "text-flyora-teal"} />
+                                  {vImgs.length > 0 && senderImgs.length > 0
+                                    ? 'Verified Pickup & Sender Parcel Photos 📷'
+                                    : vImgs.length > 0
+                                      ? 'Verified Pickup Handover Photos 📷'
+                                      : 'Sender Uploaded Parcel Photos 📦'}
+                                </span>
+                                {validImgs.length > 1 && (
+                                  <span className="text-[10px] font-bold text-slate-400">
+                                    {(activePhotoIndex || 0) + 1} of {validImgs.length}
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-video max-h-52 flex items-center justify-center relative cursor-zoom-in group shadow-xs"
+                                onClick={() => setZoomImg(mainPhoto)}
+                              >
+                                <img src={mainPhoto} alt="Package Photo" className="w-full h-full object-contain bg-slate-950" />
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white font-bold text-xs gap-1.5 backdrop-blur-[2px]">
+                                  <Eye size={16} /> Click to Enlarge Image
+                                </div>
+                              </div>
+                              {validImgs.length > 1 && (
+                                <div className="flex gap-2 overflow-x-auto py-1">
+                                  {validImgs.map((img, idx) => (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => setActivePhotoIndexes(prev => ({ ...prev, [b.id]: idx }))}
+                                      className={`w-12 h-12 rounded-xl border-2 overflow-hidden flex-shrink-0 transition-all ${(activePhotoIndex || 0) === idx ? 'border-teal-500 ring-2 ring-teal-200 scale-105' : 'border-slate-200 opacity-60 hover:opacity-100'
+                                        }`}
+                                    >
+                                      <img src={img} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Designated Receiver Details Card */}
+                          {(b.receiver_name || b.receiver?.name || b.receiver_phone || b.receiver?.phone) && (
+                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/40 to-slate-50 border border-emerald-200/80 shadow-2xs">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shadow-sm shrink-0">
+                                    <User size={16} />
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-300/60">
+                                        Parcel Recipient
+                                      </span>
+                                      <span className="text-[11px] font-semibold text-slate-400">Delivery Contact</span>
+                                    </div>
+                                    <h5 className="text-sm font-black text-slate-800 mt-0.5">
+                                      {b.receiver_name || b.receiver?.name || 'Designated Receiver'}
+                                    </h5>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  {(b.receiver_phone || b.receiver?.phone) && (
+                                    <a
+                                      href={`tel:${b.receiver_phone || b.receiver?.phone}`}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 font-extrabold text-xs hover:bg-emerald-600 hover:text-white transition shadow-xs"
+                                      title="Call Receiver"
+                                    >
+                                      <Phone size={13} />
+                                      <span>{b.receiver_phone || b.receiver?.phone}</span>
+                                    </a>
+                                  )}
+                                  {(b.receiver_address || b.receiver?.address) && (
+                                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-slate-200 text-slate-600 text-xs font-semibold">
+                                      <MapPin size={13} className="text-emerald-600 shrink-0" />
+                                      <span className="truncate max-w-[220px]" title={b.receiver_address || b.receiver?.address}>
+                                        {b.receiver_address || b.receiver?.address}
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                            {validImgs.length > 1 && (
-                              <div className="flex gap-2 overflow-x-auto py-1">
-                                {validImgs.map((img, idx) => (
+                          )}
+
+                          {/* Specs & Actions */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
+                            <div className="grid grid-cols-3 gap-3 flex-1 text-xs">
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Package</span>
+                                <strong className="text-slate-800 font-bold">{b.package_name || b.package?.name || 'Parcel'}</strong>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Weight</span>
+                                <strong className="text-slate-800 font-bold">{b.weight} KG Space</strong>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Reward</span>
+                                <strong className="text-emerald-600 font-bold">₹{b.reward || b.agreed_price || 0}</strong>
+                              </div>
+                            </div>
+
+                            {/* Traveler Verification & Transit Action Buttons */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {b.status === 'REQUEST_SENT' && (
+                                <div className="flex items-center gap-2">
                                   <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() => setActivePhotoIndexes(prev => ({ ...prev, [b.id]: idx }))}
-                                    className={`w-12 h-12 rounded-xl border-2 overflow-hidden flex-shrink-0 transition-all ${
-                                      (activePhotoIndex || 0) === idx ? 'border-teal-500 ring-2 ring-teal-200 scale-105' : 'border-slate-200 opacity-60 hover:opacity-100'
-                                    }`}
+                                    onClick={() => handleBookingAction(b.id, 'ACCEPT')}
+                                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
                                   >
-                                    <img src={img} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
+                                    <CheckCircle2 size={14} /> Accept Request
                                   </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Designated Receiver Details Card */}
-                        {(b.receiver_name || b.receiver?.name || b.receiver_phone || b.receiver?.phone) && (
-                          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/40 to-slate-50 border border-emerald-200/80 shadow-2xs">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shadow-sm shrink-0">
-                                  <User size={16} />
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-300/60">
-                                      Parcel Recipient
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-slate-400">Delivery Contact</span>
-                                  </div>
-                                  <h5 className="text-sm font-black text-slate-800 mt-0.5">
-                                    {b.receiver_name || b.receiver?.name || 'Designated Receiver'}
-                                  </h5>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 flex-wrap">
-                                {(b.receiver_phone || b.receiver?.phone) && (
-                                  <a
-                                    href={`tel:${b.receiver_phone || b.receiver?.phone}`}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 font-extrabold text-xs hover:bg-emerald-600 hover:text-white transition shadow-xs"
-                                    title="Call Receiver"
+                                  <button
+                                    onClick={() => handleBookingAction(b.id, 'REJECT')}
+                                    className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
                                   >
-                                    <Phone size={13} />
-                                    <span>{b.receiver_phone || b.receiver?.phone}</span>
-                                  </a>
-                                )}
-                                {(b.receiver_address || b.receiver?.address) && (
-                                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-slate-200 text-slate-600 text-xs font-semibold">
-                                    <MapPin size={13} className="text-emerald-600 shrink-0" />
-                                    <span className="truncate max-w-[220px]" title={b.receiver_address || b.receiver?.address}>
-                                      {b.receiver_address || b.receiver?.address}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        )}
+                                    <XCircle size={14} /> Reject Request
+                                  </button>
+                                </div>
+                              )}
 
-                        {/* Specs & Actions */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
-                          <div className="grid grid-cols-3 gap-3 flex-1 text-xs">
-                            <div>
-                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Package</span>
-                              <strong className="text-slate-800 font-bold">{b.package_name || b.package?.name || 'Parcel'}</strong>
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Weight</span>
-                              <strong className="text-slate-800 font-bold">{b.weight} KG Space</strong>
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Reward</span>
-                              <strong className="text-emerald-600 font-bold">₹{b.reward || b.agreed_price || 0}</strong>
-                            </div>
-                          </div>
-
-                          {/* Traveler Verification & Transit Action Buttons */}
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {b.status === 'REQUEST_SENT' && (
-                              <div className="flex items-center gap-2">
+                              {/* TRAVELER PARCEL VERIFICATION BUTTON (ONLY FOR TRAVELER WHEN PAID) */}
+                              {isPaid && b.status !== 'PARCEL_VERIFIED' && b.status !== 'IN_TRANSIT' && b.status !== 'OUT_FOR_DELIVERY' && b.status !== 'PAYMENT_RELEASED' && (
                                 <button
-                                  onClick={() => handleBookingAction(b.id, 'ACCEPT')}
-                                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
+                                  type="button"
+                                  onClick={() => setSelectedBookingToVerify(b)}
+                                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold rounded-xl shadow-md transition flex items-center gap-1.5 animate-pulse"
                                 >
-                                  <CheckCircle2 size={14} /> Accept Request
+                                  <Camera size={15} /> Verify Parcel & Upload Handover Photos 📷
                                 </button>
+                              )}
+
+                              {b.status === 'PARCEL_VERIFIED' && (
                                 <button
-                                  onClick={() => handleBookingAction(b.id, 'REJECT')}
-                                  className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
+                                  type="button"
+                                  onClick={() => handleBookingAction(b.id, 'START_TRANSIT')}
+                                  className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
                                 >
-                                  <XCircle size={14} /> Reject Request
+                                  <Plane size={15} /> Mark In Transit ✈️
                                 </button>
-                              </div>
-                            )}
+                              )}
 
-                            {/* TRAVELER PARCEL VERIFICATION BUTTON (ONLY FOR TRAVELER WHEN PAID) */}
-                            {isPaid && b.status !== 'PARCEL_VERIFIED' && b.status !== 'IN_TRANSIT' && b.status !== 'OUT_FOR_DELIVERY' && b.status !== 'PAYMENT_RELEASED' && (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedBookingToVerify(b)}
-                                className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold rounded-xl shadow-md transition flex items-center gap-1.5 animate-pulse"
-                              >
-                                <Camera size={15} /> Verify Parcel & Upload Handover Photos 📷
-                              </button>
-                            )}
+                              {b.status === 'IN_TRANSIT' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBookingAction(b.id, 'OUT_FOR_DELIVERY')}
+                                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
+                                >
+                                  <Truck size={15} /> Mark Arrived / Out for Delivery 📍
+                                </button>
+                              )}
 
-                            {b.status === 'PARCEL_VERIFIED' && (
-                              <button
-                                type="button"
-                                onClick={() => handleBookingAction(b.id, 'START_TRANSIT')}
-                                className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
-                              >
-                                <Plane size={15} /> Mark In Transit ✈️
-                              </button>
-                            )}
-
-                            {b.status === 'IN_TRANSIT' && (
-                              <button
-                                type="button"
-                                onClick={() => handleBookingAction(b.id, 'OUT_FOR_DELIVERY')}
-                                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
-                              >
-                                <Truck size={15} /> Mark Arrived / Out for Delivery 📍
-                              </button>
-                            )}
-
-                            {(b.status === 'OUT_FOR_DELIVERY' || b.status === 'ARRIVED') && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedBookingForOtp(b);
-                                  setInputOtp('');
-                                  setOtpError(null);
-                                }}
-                                className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5"
-                              >
-                                <KeyRound size={15} /> Complete Handover (Verify OTP)
-                              </button>
-                            )}
+                              {(b.status === 'OUT_FOR_DELIVERY' || b.status === 'ARRIVED') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedBookingForOtp(b);
+                                    setInputOtp('');
+                                    setOtpError(null);
+                                  }}
+                                  className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5"
+                                >
+                                  <KeyRound size={15} /> Complete Handover (Verify OTP)
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                )}
               </section>
             </>
           )}

@@ -7,19 +7,9 @@
     "icon": "./assets/images/icon.png",
     "scheme": "flyorago",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/images/splash-logo-clean.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.flyorago.app",
-      "splash": {
-        "image": "./assets/images/splash-logo-clean.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#FFFFFF"
-      }
+      "bundleIdentifier": "com.flyorago.app"
     },
     "android": {
       "package": "flyorago.me",
@@ -27,11 +17,6 @@
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
-      },
-      "splash": {
-        "image": "./assets/images/splash-logo-clean.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -48,6 +33,16 @@
           "image": "./assets/images/splash-logo-clean.png",
           "imageWidth": 260,
           "resizeMode": "contain"
+        }
+      ],
+      "expo-image",
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
         }
       ]
     ],

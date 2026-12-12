@@ -183,35 +183,31 @@ const Stats: React.FC = () => {
                     {/* Active Smooth Top Bar Indicator */}
                     <span
                       aria-hidden="true"
-                      className={`absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0F766E] to-[#14B8A6] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        isActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
-                      }`}
+                      className={`absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0F766E] to-[#14B8A6] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                        }`}
                     />
 
                     {/* Subtle Wash on Active Column */}
                     <div
                       aria-hidden="true"
-                      className={`absolute inset-0 bg-gradient-to-b from-teal-50/45 to-transparent transition-opacity duration-500 pointer-events-none ${
-                        isActive ? 'opacity-100' : 'opacity-0'
-                      }`}
+                      className={`absolute inset-0 bg-gradient-to-b from-teal-50/45 to-transparent transition-opacity duration-500 pointer-events-none ${isActive ? 'opacity-100' : 'opacity-0'
+                        }`}
                     />
 
                     <div className="relative z-10">
                       <div className="flex items-center justify-between mb-6">
                         <div
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            isActive
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive
                               ? 'bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white shadow-[0_10px_24px_rgba(13,148,136,0.32)] -translate-y-0.5'
                               : 'bg-teal-50 text-flyora-teal'
-                          }`}
+                            }`}
                         >
                           <Icon size={20} strokeWidth={2.1} />
                         </div>
 
                         <span
-                          className={`text-xs font-black tracking-widest tabular-nums transition-colors duration-300 ${
-                            isActive ? 'text-flyora-teal' : 'text-slate-300'
-                          }`}
+                          className={`text-xs font-black tracking-widest tabular-nums transition-colors duration-300 ${isActive ? 'text-flyora-teal' : 'text-slate-300'
+                            }`}
                         >
                           {item.step}
                         </span>

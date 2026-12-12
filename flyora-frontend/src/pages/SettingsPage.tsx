@@ -8,7 +8,7 @@ import {
 import { Sidebar } from '../components/Sidebar';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
-import { apiFetch } from '../utils/api';
+import { apiFetch, resolveMediaUrl } from '../utils/api';
 import './dashboard.css';
 
 const SettingsPage: React.FC = () => {
@@ -76,11 +76,14 @@ const SettingsPage: React.FC = () => {
             setPhone(d.phone_number);
             localStorage.setItem('flyora_user_phone', d.phone_number);
           }
-          if (!localStorage.getItem('flyora_user_avatar') && (d.avatar || d.avatar_url)) {
-            const avatarVal = d.avatar || d.avatar_url;
-            setUserAvatar(avatarVal);
-            localStorage.setItem('flyora_user_avatar', avatarVal);
+          const fetchedAvatar = resolveMediaUrl(d.avatar || d.avatar_url || '');
+          setUserAvatar(fetchedAvatar);
+          if (fetchedAvatar) {
+            localStorage.setItem('flyora_user_avatar', fetchedAvatar);
+          } else {
+            localStorage.removeItem('flyora_user_avatar');
           }
+          window.dispatchEvent(new Event('profileUpdated'));
         }
       } catch (err) {
         console.error('Failed to fetch settings user data', err);
@@ -116,19 +119,21 @@ const SettingsPage: React.FC = () => {
     reader.onloadend = async () => {
       const base64String = reader.result as string;
       setUserAvatar(base64String);
-      localStorage.setItem('flyora_user_avatar', base64String);
-      window.dispatchEvent(new Event('profileUpdated'));
-
-      setSuccessMsg('Profile photo updated successfully!');
-      setTimeout(() => setSuccessMsg(''), 3500);
 
       try {
-        await apiFetch('/api/profiles/me', {
+        const res = await apiFetch('/api/profiles/me', {
           method: 'PATCH',
           body: JSON.stringify({ avatar: base64String, avatar_url: base64String }),
         });
+        const savedAvatar = resolveMediaUrl(res?.data?.avatar || res?.data?.avatar_url || '') || base64String;
+        setUserAvatar(savedAvatar);
+        localStorage.setItem('flyora_user_avatar', savedAvatar);
+        window.dispatchEvent(new Event('profileUpdated'));
+        setSuccessMsg('Profile photo saved successfully!');
+        setTimeout(() => setSuccessMsg(''), 3500);
       } catch (err) {
-        console.error('Background sync notice for avatar:', err);
+        console.error('Failed syncing avatar:', err);
+        alert('Could not save profile photo to server. Please try a smaller image.');
       }
     };
     reader.readAsDataURL(file);
@@ -154,17 +159,26 @@ const SettingsPage: React.FC = () => {
     setTimeout(() => setSuccessMsg(''), 3500);
 
     try {
-      await apiFetch('/api/profiles/me', {
+      const payload: Record<string, any> = {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: updatedEmail,
+        phone_number: updatedPhone,
+      };
+      if (userAvatar) {
+        payload.avatar = userAvatar;
+        payload.avatar_url = userAvatar;
+      }
+      const res = await apiFetch('/api/profiles/me', {
         method: 'PATCH',
-        body: JSON.stringify({
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          email: updatedEmail,
-          phone_number: updatedPhone,
-          avatar: userAvatar,
-          avatar_url: userAvatar,
-        })
+        body: JSON.stringify(payload)
       });
+      const savedAvatar = resolveMediaUrl(res?.data?.avatar || res?.data?.avatar_url || '');
+      if (savedAvatar) {
+        setUserAvatar(savedAvatar);
+        localStorage.setItem('flyora_user_avatar', savedAvatar);
+        window.dispatchEvent(new Event('profileUpdated'));
+      }
     } catch (err) {
       console.log('Background sync notice:', err);
     }

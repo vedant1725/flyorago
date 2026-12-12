@@ -23,6 +23,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     typeof window !== 'undefined' ? window.localStorage.getItem('flyora_user_id') : null
   );
   const wsRef = useRef<WebSocket | null>(null);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const recentMsgKeysRef = useRef<Map<string, number>>(new Map());
 
   // Auto-request notification permission on first user gesture if permission is 'default'
   useEffect(() => {
@@ -76,6 +78,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const connect = () => {
       if (isDisposed) return;
+      if (wsRef.current) {
+        try { wsRef.current.onclose = null; wsRef.current.close(); } catch {}
+        wsRef.current = null;
+      }
       try {
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
@@ -86,29 +92,50 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           console.log(`[Flyora WebSocket] Connected successfully for User #${activeUserId}`);
         };
 
-        const lastWsNotifMap: { [key: string]: number } = {};
-
         ws.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
             setLastMessage(data);
 
+            // Always broadcast to open components (BookingDetails, Dashboard, NotificationsPage) for live state refresh
+            window.dispatchEvent(new CustomEvent('flyora:notification', { detail: data }));
+
+            // Skip popup/toast/chime for silent live-sync events (user_notification carries the 1 user-facing alert)
+            if (data.silent_refresh === true || data.type === 'booking_status_update') {
+              return;
+            }
+
             const title = data.title || (data.status ? `Trip Update: ${data.status}` : 'Notification');
             const message = data.message || 'You have a new update regarding your journey.';
 
-            // Deduplicate incoming WebSocket messages within 3 seconds
-            const msgKey = `${title}:::${message}`;
-            const now = Date.now();
-            if (lastWsNotifMap[msgKey] && (now - lastWsNotifMap[msgKey] < 3000)) {
-              return; // Ignore duplicate broadcast
+            // Strict deduplication: first by persistent backend notification_id, second by 5s content window
+            const notifId = data.notification_id !== undefined && data.notification_id !== null
+              ? String(data.notification_id)
+              : null;
+            if (notifId) {
+              if (seenNotifIdsRef.current.has(notifId)) {
+                return;
+              }
+              seenNotifIdsRef.current.add(notifId);
+              if (seenNotifIdsRef.current.size > 200) {
+                const first = seenNotifIdsRef.current.values().next().value;
+                if (first) seenNotifIdsRef.current.delete(first);
+              }
             }
-            lastWsNotifMap[msgKey] = now;
+
+            const msgKey = `${data.type || 'notif'}:::${title}:::${message}`;
+            const now = Date.now();
+            const lastSeen = recentMsgKeysRef.current.get(msgKey) || 0;
+            if (now - lastSeen < 5000) {
+              return;
+            }
+            recentMsgKeysRef.current.set(msgKey, now);
 
             // 1. Play subtle audio ping
             playNotificationChime();
 
-            // 2. In-app toast banner
-            const toastType: 'success' | 'info' | 'warning' = 
+            // 2. In-app toast banner (strictly once per notification)
+            const toastType: 'success' | 'info' | 'warning' =
               data.type === 'payment_secured' || data.status === 'ACCEPTED' || data.status === 'DELIVERED'
                 ? 'success'
                 : data.status === 'CANCELLED' || data.status === 'REJECTED'
@@ -118,9 +145,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
             // 3. Native mobile notification shade / desktop system tray
             triggerNativeNotification(title, message, '/notifications');
-
-            // 4. Global broadcast so all open components (NotificationsPage, Badges) refresh instantly
-            window.dispatchEvent(new CustomEvent('flyora:notification', { detail: data }));
           } catch (e) {
             console.error('[Flyora WebSocket] Error parsing message:', e);
           }

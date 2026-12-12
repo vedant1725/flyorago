@@ -118,8 +118,15 @@ export const NotificationService = {
         }
       }
 
+      // Deterministic identifier guarantees OS never stacks duplicate shuttle alerts for the same notification_id
+      const rawNotifId = data?.notification_id ?? data?.id;
+      const stableIdentifier = rawNotifId !== undefined && rawNotifId !== null
+        ? `flyora_notif_${String(rawNotifId)}`
+        : undefined;
+
       // 1-second timeout scheduler puts notification directly into Android / iOS Shuttle
       const identifier = await Notifications.scheduleNotificationAsync({
+        ...(stableIdentifier ? { identifier: stableIdentifier } : {}),
         content: {
           title,
           body,

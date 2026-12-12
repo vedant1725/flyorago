@@ -11,6 +11,7 @@ import { apiFetch } from '../utils/api';
 import { useSocket } from '../context/SocketContext';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
+import { UserAvatar } from '../components/ui/UserAvatar';
 import { useToast } from '../context/ToastContext';
 import { API_BASE_URL } from '../config';
 import './dashboard.css';
@@ -130,6 +131,7 @@ const BookingDetailsPage: React.FC = () => {
           traveler: hasTraveler ? {
             name: (typeof linkedBooking?.traveler === 'object' ? linkedBooking?.traveler?.name : linkedBooking?.traveler) || linkedBooking?.traveler_name || 'Assigned Traveler',
             email: linkedBooking?.traveler?.email || 'traveler@flyora.com',
+            avatar: linkedBooking?.traveler?.avatar || '',
             flightNo: linkedBooking?.flight_number || linkedBooking?.trip_details?.flight_number || 'FL-782',
             airline: linkedBooking?.airline || linkedBooking?.trip_details?.airline || 'Commercial Airline',
             isKycVerified: true,
@@ -181,6 +183,7 @@ const BookingDetailsPage: React.FC = () => {
             id: b.traveler?.id || b.traveler_id,
             name: b.traveler_name || b.traveler?.name || 'Traveler',
             email: b.traveler?.email || '',
+            avatar: b.traveler?.avatar || '',
             flightNo: b.trip?.flight_number || 'FL-102',
             airline: b.trip?.airline || 'Commercial Airline',
             isKycVerified: true,
@@ -814,9 +817,14 @@ const BookingDetailsPage: React.FC = () => {
                   <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200/80 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-full bg-teal-500 text-white flex items-center justify-center font-black text-sm shadow-md">
-                          {booking.traveler.name?.slice(0, 2)?.toUpperCase() || 'TR'}
-                        </div>
+                        <UserAvatar
+                          src={booking.traveler.avatar}
+                          name={booking.traveler.name || 'Traveler'}
+                          sizeClass="w-12 h-12"
+                          textClass="text-sm"
+                          variant="solid"
+                          className="shadow-md"
+                        />
                         <div>
                           <h4 className="text-base font-black text-slate-800">{booking.traveler.name}</h4>
                           <p className="text-xs text-slate-500 font-medium">{booking.traveler.email || 'Verified Traveler'}</p>
