@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Plane, Clock, ShieldCheck } from 'lucide-react';
 import { useInViewReveal } from '../hooks/useElementScrollProgress';
+import { SectionSantaGiftDrop } from './SectionSantaGiftDrop';
 
 interface RouteData {
   id: string;
@@ -99,21 +100,24 @@ const PopularRoutes: React.FC = () => {
       </div>
 
       <div className="container-flyora relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 lg:gap-6 mb-8 lg:mb-14">
-          <div className="max-w-2xl">
-            <span className="md:hidden inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-[11px] uppercase tracking-widest mb-3">
-              Global Network
-            </span>
-            <h2 className="text-[28px] md:text-4xl lg:text-5xl font-black text-flyora-navy mb-2.5 lg:mb-3 leading-tight tracking-tight">
-              Popular Corridors Connecting <br className="hidden md:block" />
-              India &amp; the World
-            </h2>
-            <p className="text-xs sm:text-base lg:text-lg text-flyora-gray-600 leading-relaxed">
-              <span className="lg:hidden">High-demand flight routes shared by verified travelers.</span>
-              <span className="hidden lg:inline">
-                Direct international flight corridors shared by KYC-verified travelers.
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 lg:gap-6 mb-8 lg:mb-14">
+          <div className="flex items-center gap-6 lg:gap-8">
+            <div className="max-w-2xl">
+              <span className="md:hidden inline-block py-1 px-3 rounded-full bg-flyora-teal/10 border border-flyora-teal/20 text-flyora-teal-dark font-bold text-[11px] uppercase tracking-widest mb-3">
+                Global Network
               </span>
-            </p>
+              <h2 className="text-[28px] md:text-4xl lg:text-5xl font-black text-flyora-navy mb-2.5 lg:mb-3 leading-tight tracking-tight">
+                Popular Corridors Connecting <br className="hidden md:block" />
+                India &amp; the World
+              </h2>
+              <p className="text-xs sm:text-base lg:text-lg text-flyora-gray-600 leading-relaxed">
+                <span className="lg:hidden">High-demand flight routes shared by verified travelers.</span>
+                <span className="hidden lg:inline">
+                  Direct international flight corridors shared by KYC-verified travelers.
+                </span>
+              </p>
+            </div>
+            <SectionSantaGiftDrop />
           </div>
           <Link
             to="/international-package-delivery"
@@ -197,11 +201,10 @@ const PopularRoutes: React.FC = () => {
                   {/* Animated Vertical Active Beam */}
                   <span
                     aria-hidden="true"
-                    className={`absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isSelected
-                        ? 'bg-gradient-to-b from-[#0F766E] to-[#14B8A6] opacity-100 scale-y-100'
-                        : 'bg-slate-300 opacity-0 scale-y-50'
-                    }`}
+                    className={`absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isSelected
+                      ? 'bg-gradient-to-b from-[#0F766E] to-[#14B8A6] opacity-100 scale-y-100'
+                      : 'bg-slate-300 opacity-0 scale-y-50'
+                      }`}
                   />
 
                   <div className="flex items-center justify-between gap-4">
@@ -227,9 +230,8 @@ const PopularRoutes: React.FC = () => {
                           </span>
                           <Plane
                             size={13}
-                            className={`transition-all duration-300 ${
-                              isSelected ? 'text-flyora-teal translate-x-0.5' : 'text-slate-300'
-                            }`}
+                            className={`transition-all duration-300 ${isSelected ? 'text-flyora-teal translate-x-0.5' : 'text-slate-300'
+                              }`}
                           />
                           <span className={isSelected ? 'text-flyora-navy' : 'text-slate-600 group-hover:text-flyora-navy transition-colors'}>
                             {route.toCity}
@@ -249,11 +251,10 @@ const PopularRoutes: React.FC = () => {
                     <Link
                       to={route.to}
                       aria-label={`Explore ${route.fromCity} to ${route.toCity}`}
-                      className={`inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full transition-all duration-300 shrink-0 ${
-                        isSelected
-                          ? 'bg-teal-50 text-flyora-teal-dark hover:bg-flyora-teal hover:text-white'
-                          : 'text-slate-400 hover:text-flyora-teal'
-                      }`}
+                      className={`inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full transition-all duration-300 shrink-0 ${isSelected
+                        ? 'bg-teal-50 text-flyora-teal-dark hover:bg-flyora-teal hover:text-white'
+                        : 'text-slate-400 hover:text-flyora-teal'
+                        }`}
                     >
                       <span>View</span>
                       <ArrowRight size={13} />

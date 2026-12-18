@@ -101,10 +101,19 @@ const Header: React.FC = () => {
                 {/* Subtle Ambient Glow */}
                 <div className="absolute inset-0 rounded-full bg-flyora-teal/20 blur-sm group-hover:bg-flyora-teal/35 transition-all duration-300" />
                 <img
+                  src="/images/santa-hat.png"
+                  alt=""
+                  aria-hidden="true"
+                  className={`
+                    pointer-events-none absolute z-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.18)] -rotate-12 transition-all duration-300 group-hover:rotate-[-6deg] group-hover:scale-105
+                    ${isScrolled ? '-top-3.5 -left-1 w-7 h-7 sm:w-8 sm:h-8' : '-top-4 -left-1 w-8 h-8 sm:w-9 sm:h-9'}
+                  `}
+                />
+                <img
                   src="/images/flyorago-header-icon.png"
                   alt="Flyorago Official Logo"
                   className={`
-                    relative object-contain transform group-hover:scale-105 transition-all duration-300 drop-shadow-[0_2px_8px_rgba(13,148,136,0.25)]
+                    relative z-10 object-contain transform group-hover:scale-105 transition-all duration-300 drop-shadow-[0_2px_8px_rgba(13,148,136,0.25)]
                     ${isScrolled ? 'w-8 h-8 sm:w-9 sm:h-9' : 'w-9 h-9 sm:w-10 sm:h-10'}
                   `}
                 />

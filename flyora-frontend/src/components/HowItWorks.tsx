@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { SectionSantaGiftDrop } from './SectionSantaGiftDrop';
 import { Link } from 'react-router-dom';
 import {
   Search, ShieldCheck, Plane, CheckCircle2,
@@ -155,7 +156,7 @@ const HowItWorks: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ─── Section Header (Editorial, No Pill Clutter) ─── */}
-        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-16">
+        <div className="relative text-center max-w-3xl mx-auto mb-8 lg:mb-16">
           <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-3">
             How Flyorago Works
           </h2>
@@ -163,6 +164,8 @@ const HowItWorks: React.FC = () => {
           <p className="text-slate-500 text-xs sm:text-base leading-relaxed font-normal max-w-xl mx-auto">
             Match with verified flyers, pay safely via escrow, and confirm delivery with OTP.
           </p>
+
+          <SectionSantaGiftDrop className="lg:absolute lg:-right-28 lg:-top-5" />
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════

@@ -11,6 +11,7 @@ import CommunityTestimonials from '../components/CommunityTestimonials';
 import MobileAppShowcase from '../components/MobileAppShowcase';
 import FAQSection from '../components/FAQSection';
 import Footer from '../components/Footer';
+import { ChristmasSantaOverlay } from '../components/ChristmasSantaOverlay';
 import { SeoHead } from '../components/seo/SeoHead';
 import {
   getOrganizationSchema,
@@ -54,6 +55,7 @@ const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen overflow-x-hidden">
+      <ChristmasSantaOverlay />
       <SeoHead
         title={title}
         description={description}

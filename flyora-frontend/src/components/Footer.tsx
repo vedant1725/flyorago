@@ -32,9 +32,15 @@ const Footer: React.FC = () => {
                 <div className="relative flex items-center justify-center p-0.5">
                   <div className="absolute inset-0 rounded-full bg-flyora-teal/25 blur-md group-hover:bg-flyora-teal/45 transition-all duration-300" />
                   <img
+                    src="/images/santa-hat.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-4 -left-1 w-9 h-9 z-0 object-contain drop-shadow-[0_2px_5px_rgba(0,0,0,0.18)] -rotate-12 transition-all duration-300 group-hover:rotate-[-6deg] group-hover:scale-105"
+                  />
+                  <img
                     src="/images/flyorago-header-icon.png"
                     alt="Flyorago Official Logo"
-                    className="relative w-11 h-11 object-contain transform group-hover:scale-108 transition-all duration-300 drop-shadow-[0_4px_12px_rgba(13,148,136,0.30)]"
+                    className="relative z-10 w-11 h-11 object-contain transform group-hover:scale-108 transition-all duration-300 drop-shadow-[0_4px_12px_rgba(13,148,136,0.30)]"
                   />
                 </div>
                 <div className="flex flex-col leading-none">

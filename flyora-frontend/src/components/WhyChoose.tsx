@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { SectionSantaGiftDrop } from './SectionSantaGiftDrop';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Lock, PackageCheck,
@@ -116,21 +117,25 @@ const WhyChoose: React.FC = () => {
       <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 relative z-10">
 
         {/* Section Header */}
-        <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left mb-6 lg:mb-14 px-1">
-          <div className="lg:hidden inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
-            <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
-            <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
-              Trust & Safety
-            </span>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-start gap-6 lg:gap-10 mb-6 lg:mb-14 px-1">
+          <div className="max-w-3xl mx-auto lg:mx-0 text-center lg:text-left">
+            <div className="lg:hidden inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-teal-200/80 shadow-xs mb-3">
+              <span className="w-2 h-2 rounded-full bg-flyora-teal animate-pulse" />
+              <span className="text-[11px] font-bold text-flyora-teal-dark tracking-wide uppercase">
+                Trust & Safety
+              </span>
+            </div>
+
+            <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-2.5">
+              Built on Trust. Designed for Speed.
+            </h2>
+
+            <p className="text-slate-500 text-xs sm:text-base leading-relaxed font-normal max-w-xl mx-auto lg:mx-0">
+              Verified travelers, escrow protection, and OTP delivery across global routes.
+            </p>
           </div>
 
-          <h2 className="text-[28px] sm:text-4xl lg:text-5xl font-black text-flyora-navy tracking-tight leading-[1.16] mb-2.5">
-            Built on Trust. Designed for Speed.
-          </h2>
-
-          <p className="text-slate-500 text-xs sm:text-base leading-relaxed font-normal max-w-xl mx-auto lg:mx-0">
-            Verified travelers, escrow protection, and OTP delivery across global routes.
-          </p>
+          <SectionSantaGiftDrop className="lg:mr-8" />
         </div>
 
         {/* ════════════════════════════════════════════════════════════════════════
