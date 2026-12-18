@@ -46,6 +46,7 @@ export function subscribeApiLoading(cb: (loading: boolean) => void): () => void 
 function shouldTrackGlobalLoader(endpoint: string, method: string): boolean {
   if (method !== 'GET') return false;
   if (endpoint.includes('/notifications')) return false;
+  if (endpoint.startsWith('/api/bookings/matches/marketplace/')) return false;
   if (endpoint.includes('/locations/')) return false;
   if (endpoint.includes('/chat/')) return false;
   return true;
@@ -54,12 +55,13 @@ function shouldTrackGlobalLoader(endpoint: string, method: string): boolean {
 export async function apiFetch(endpoint: string, options: RequestInit = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const token = localStorage.getItem('flyora_access_token');
+  const skipCache = options.cache === 'no-store' || endpoint.startsWith('/api/bookings/matches/marketplace/');
   const cacheKey = `${method}:${endpoint}`;
 
   // Invalidate cache on mutations
   if (method !== 'GET') {
     apiCache.clear();
-  } else if (!options.body) {
+  } else if (!options.body && !skipCache) {
     // Check short-term memory cache
     const cached = apiCache.get(cacheKey);
     if (cached && (Date.now() - cached.timestamp < CACHE_TTL_MS)) {
@@ -121,11 +123,14 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
       if (!response.ok) {
         const listMsg = Array.isArray(resData) && resData.length > 0 ? String(resData[0]) : '';
         const hasErrors = resData.errors && Object.keys(resData.errors).length > 0;
+        if (hasErrors && endpoint === '/api/trips/' && typeof options.body === 'string' && options.body.startsWith('{"creation":')) {
+          throw new Error(Object.values(resData.errors).flat().join(' '));
+        }
         const errorDetails = hasErrors ? JSON.stringify(resData.errors) : '';
         throw new Error(`${resData.error || resData.message || resData.detail || listMsg || 'Request failed'}${errorDetails ? ' ' + errorDetails : ''}`);
       }
 
-      if (method === 'GET') {
+      if (method === 'GET' && !skipCache) {
         apiCache.set(cacheKey, { data: resData, timestamp: Date.now() });
       }
 
@@ -139,9 +144,44 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
     }
   })();
 
-  if (method === 'GET' && !options.body) {
+  if (method === 'GET' && !options.body && !skipCache) {
     inflightRequests.set(cacheKey, fetchPromise);
   }
 
   return fetchPromise;
+}
+
+// Keep the existing JSON route for trips. Multipart requests need byte-level upload progress.
+export async function publishCreation(creation: object, files: File[] = [], progress?: (n: number) => void, editId?: string) {
+  if (!files.length && !editId) {
+    return apiFetch('/api/trips/', { method: 'POST', body: JSON.stringify({ creation }) });
+  }
+  const payload = new FormData();
+  payload.append('creation', JSON.stringify(creation));
+  files.forEach(file => payload.append('photos', file));
+  return new Promise<{ data: { id: number }; status: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(editId ? 'PATCH' : 'POST', API_BASE_URL + (editId ? '/api/trips/' + editId + '/?edit=1' : '/api/trips/'));
+    xhr.setRequestHeader('Authorization', 'Bearer ' + localStorage.getItem('flyora_access_token'));
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) progress?.(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onerror = () => reject(new Error('Photo upload interrupted. Check your connection and retry.'));
+    xhr.onload = () => {
+      if (xhr.status === (editId ? 200 : 201) && xhr.response?.data) {
+        apiCache.clear();
+        resolve(xhr.response);
+      } else {
+        const fields = xhr.response?.errors;
+        if (editId && xhr.status === 409 && fields?.withdraw_pending === true) {
+          reject(Object.assign(new Error(xhr.response.message), { requiresWithdrawal: true }));
+          return;
+        }
+        const message = fields && Object.values(fields).flat().join(' ');
+        reject(new Error(message || xhr.response?.message || xhr.response?.detail || 'Could not upload parcel photos.'));
+      }
+    };
+    xhr.send(payload);
+  });
 }

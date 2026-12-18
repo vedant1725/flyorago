@@ -1,15 +1,16 @@
+import { SenderPhotos } from '../components/CreationFields';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import {
   Package, Search, Plus, Plane, Shield, CreditCard, Clock,
-  CalendarDays, Eye, Wallet, ArrowRight, Trash2, X, Upload, CheckCircle2, Send
+  CalendarDays, Eye, Pencil, Wallet, ArrowRight, Trash2, X, Upload, CheckCircle2
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useKycValidation } from '../hooks/useKycValidation';
 import { KycValidationModal } from '../components/ui/KycValidationModal';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
-import { UserAvatar } from '../components/ui/UserAvatar';
+import { MarketplaceDialog, type MarketplaceMatch } from '../components/MarketplaceDialog';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import { LocationAutocomplete } from '../components/ui/LocationAutocomplete';
 import { useSocket } from '../context/SocketContext';
@@ -31,25 +32,8 @@ const SenderPage: React.FC = () => {
 
   const [files, setFiles] = useState<File[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
-  const [allAvailableTrips, setAllAvailableTrips] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
-  const [currentUser, setCurrentUser] = useState<{ id?: any; email?: string } | null>(null);
   const [platformFee, setPlatformFee] = useState<number>(10.00);
-  const [isSendingRequest, setIsSendingRequest] = useState(false);
-
-  const fetchUserProfile = async () => {
-    try {
-      const res = await apiFetch('/api/profiles/me/');
-      if (res?.data) {
-        setCurrentUser({
-          id: res.data.user?.id || res.data.id || res.data.userId,
-          email: res.data.user?.email || res.data.email
-        });
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   const { lastMessage } = useSocket();
 
@@ -68,12 +52,8 @@ const SenderPage: React.FC = () => {
     } catch (e) {}
 
     try {
-      const overviewRes = await apiFetch('/api/sender/dashboard-overview/');
+      const overviewRes = await apiFetch('/api/sender/dashboard-overview/?workspace_only=1', { cache: 'no-store' });
       const data = overviewRes?.data || {};
-
-      if (data.user) {
-        setCurrentUser({ id: data.user.id, email: data.user.email });
-      }
 
       const tripsData = data.trips || [];
       const senderReqs = tripsData.filter((t: any) => t.airline === 'SENDER_REQUEST');
@@ -88,28 +68,13 @@ const SenderPage: React.FC = () => {
         sessionStorage.setItem('flyora_sender_bookings', JSON.stringify(bookingsData));
       } catch (e) {}
 
-      if (data.availableTravelers) {
-        setAllAvailableTrips(data.availableTravelers);
-      }
     } catch (err) {
       console.error(err);
     }
   };
 
-  const fetchTravelers = async () => {
-    try {
-      const res = await apiFetch('/api/trips/');
-      const trips = res.data || res.results || (Array.isArray(res) ? res : []);
-      setAllAvailableTrips(trips.filter((t: any) => t.airline !== 'SENDER_REQUEST'));
-    } catch (err: any) {
-      console.error(err);
-    }
-  };
-
   useEffect(() => {
-    fetchUserProfile();
     fetchData();
-    fetchTravelers();
 
     const fetchPlatformFeeSetting = async () => {
       try {
@@ -123,11 +88,6 @@ const SenderPage: React.FC = () => {
     };
     fetchPlatformFeeSetting();
   }, []);
-
-  const handleOpenFindTraveler = (req: any) => {
-    setSelectedRequestToMatch(req);
-    fetchTravelers();
-  };
 
   const [formData, setFormData] = useState({
     pickup: '',
@@ -244,70 +204,60 @@ const SenderPage: React.FC = () => {
     }
   };
 
-  const handleSendRequestToTraveler = async (travelerTrip: any) => {
-    if (!selectedRequestToMatch || isSendingRequest) return;
-    setIsSendingRequest(true);
+  const handleSendRequestToTraveler = async (travelerTrip: MarketplaceMatch) => {
+    if (!selectedRequestToMatch) return;
+    let recName = '';
+    let recPhone = '';
+    let recAddr = '';
     try {
-      const reqWeight = parseFloat(selectedRequestToMatch.capacity_weight) || 1;
-      const availWeight = parseFloat(travelerTrip.available_weight) || 0;
-      const safeWeight = reqWeight > availWeight ? availWeight : reqWeight;
-
-      let recName = '';
-      let recPhone = '';
-      let recAddr = '';
-      try {
-        if (selectedRequestToMatch.notes) {
-          const parsed = typeof selectedRequestToMatch.notes === 'string'
-            ? JSON.parse(selectedRequestToMatch.notes)
-            : selectedRequestToMatch.notes;
-          if (parsed?.receiver_name) recName = String(parsed.receiver_name).trim();
-          if (parsed?.receiver_phone) recPhone = String(parsed.receiver_phone).trim();
-          if (parsed?.receiver_address) recAddr = String(parsed.receiver_address).trim();
-        }
-      } catch (e) {}
-
-      const directRecName = String(selectedRequestToMatch.receiver_name || '').trim();
-      if (!recName && directRecName && directRecName.toLowerCase() !== 'receiver') recName = directRecName;
-      if (!recPhone && selectedRequestToMatch.receiver_phone) recPhone = String(selectedRequestToMatch.receiver_phone).trim();
-      if (!recAddr && selectedRequestToMatch.receiver_address) recAddr = String(selectedRequestToMatch.receiver_address).trim();
-
-      if (!recName && selectedRequestToMatch.terminal_from && !['N/A', 'Receiver'].includes(selectedRequestToMatch.terminal_from)) {
-        recName = selectedRequestToMatch.terminal_from;
+      if (selectedRequestToMatch.notes) {
+        const parsed = typeof selectedRequestToMatch.notes === 'string'
+          ? JSON.parse(selectedRequestToMatch.notes)
+          : selectedRequestToMatch.notes;
+        if (parsed?.receiver_name) recName = String(parsed.receiver_name).trim();
+        if (parsed?.receiver_phone) recPhone = String(parsed.receiver_phone).trim();
+        if (parsed?.receiver_address) recAddr = String(parsed.receiver_address).trim();
       }
-      if (!recPhone && selectedRequestToMatch.terminal_to && selectedRequestToMatch.terminal_to !== 'N/A') {
-        recPhone = selectedRequestToMatch.terminal_to;
-      }
-      if (!recAddr) {
-        recAddr = selectedRequestToMatch.to_location || '';
-      }
+    } catch (e) {}
 
-      const parcelImgs = Array.isArray(selectedRequestToMatch.parcel_images) && selectedRequestToMatch.parcel_images.length > 0
-        ? selectedRequestToMatch.parcel_images
-        : (selectedRequestToMatch.accepted_parcel_types || []);
+    const directRecName = String(selectedRequestToMatch.receiver_name || '').trim();
+    if (!recName && directRecName && directRecName.toLowerCase() !== 'receiver') recName = directRecName;
+    if (!recPhone && selectedRequestToMatch.receiver_phone) recPhone = String(selectedRequestToMatch.receiver_phone).trim();
+    if (!recAddr && selectedRequestToMatch.receiver_address) recAddr = String(selectedRequestToMatch.receiver_address).trim();
 
-      const payload = {
-        trip: travelerTrip.id,
-        sender_trip: selectedRequestToMatch.id,
-        package_name: selectedRequestToMatch.aircraft || selectedRequestToMatch.package_name || 'Parcel',
-        package_category: selectedRequestToMatch.aircraft || 'General',
-        package_image: JSON.stringify(parcelImgs),
-        package_images: parcelImgs,
-        weight: safeWeight > 0 ? safeWeight : 0.1,
-        reward: Number((safeWeight * (parseFloat(travelerTrip.price_per_kg) || 10.0)).toFixed(2)),
-        receiver_name: recName || 'Receiver',
-        receiver_phone: recPhone || '',
-        receiver_address: recAddr || ''
-      };
-      await apiFetch('/api/bookings/', { method: 'POST', body: JSON.stringify(payload) });
-
-      await fetchData();
-      addToast?.("Request sent to traveler successfully!", "success");
-      setSelectedRequestToMatch(null);
-    } catch (err: any) {
-      alert("Failed to send request: " + err.message);
-    } finally {
-      setIsSendingRequest(false);
+    if (!recName && selectedRequestToMatch.terminal_from && !['N/A', 'Receiver'].includes(selectedRequestToMatch.terminal_from)) {
+      recName = selectedRequestToMatch.terminal_from;
     }
+    if (!recPhone && selectedRequestToMatch.terminal_to && selectedRequestToMatch.terminal_to !== 'N/A') {
+      recPhone = selectedRequestToMatch.terminal_to;
+    }
+    if (!recAddr) {
+      recAddr = selectedRequestToMatch.to_location || '';
+    }
+
+    const parcelImgs = Array.isArray(selectedRequestToMatch.parcel_images) && selectedRequestToMatch.parcel_images.length > 0
+      ? selectedRequestToMatch.parcel_images
+      : (selectedRequestToMatch.accepted_parcel_types || []);
+
+    const payload = {
+      marketplace: true,
+      trip: travelerTrip.id,
+      sender_trip: selectedRequestToMatch.id,
+      package_name: selectedRequestToMatch.aircraft || selectedRequestToMatch.package_name || 'Parcel',
+      package_category: selectedRequestToMatch.aircraft || 'General',
+      package_image: JSON.stringify(parcelImgs),
+      package_images: parcelImgs,
+      weight: travelerTrip.weight,
+      reward: travelerTrip.total,
+      receiver_name: recName || 'Receiver',
+      receiver_phone: recPhone || '',
+      receiver_address: recAddr || ''
+    };
+    await apiFetch('/api/bookings/', { method: 'POST', body: JSON.stringify(payload) });
+
+    await fetchData();
+    addToast?.("Request sent to traveler successfully!", "success");
+    setSelectedRequestToMatch(null);
   };
 
   const handleDepositEscrow = async (bookingId: number) => {
@@ -323,7 +273,7 @@ const SenderPage: React.FC = () => {
 
   // Enrich every sender request with its latest linked booking and exact mutually-exclusive lifecycle bucket
   const enrichedRequests = useMemo(() => {
-    const getLinkedBooking = (req: any) => {
+    const getLinkedBookings = (req: any) => {
       const reqIdStr = String(req.id);
       const matches = bookings
         .filter((b: any) => {
@@ -338,14 +288,16 @@ const SenderPage: React.FC = () => {
         })
         .sort((a: any, b: any) => (Number(b.id) || 0) - (Number(a.id) || 0));
 
-      const nonCancelled = matches.find(
-        (b: any) => !['CANCELLED', 'REJECTED'].includes(String(b.status || '').toUpperCase())
-      );
-      return nonCancelled || matches[0] || null;
+      return matches;
     };
 
     return requests.map((req: any) => {
-      const linkedBk = getLinkedBooking(req);
+      const matches = getLinkedBookings(req);
+      const active = matches.filter(b => !['CANCELLED', 'REJECTED', 'EXPIRED'].includes(String(b.status).toUpperCase()));
+      const linkedBk = active[0] || matches[0] || null;
+      const canEdit = req.status === 'Active' && !req.sender_edit_locked && active.every(b =>
+        ['REQUEST_CREATED', 'REQUEST_SENT', 'REQUEST_RECEIVED', 'Waiting Traveller', 'Booking Requested',
+          'PENDING', 'Draft', 'MATCH_FOUND'].includes(b.status) && b.payment_status === 'Unpaid' && !b.escrow_status);
       const rawBkStatus = String(linkedBk?.status || '').toUpperCase().trim();
       const payStatus = String(linkedBk?.payment_status || '').toUpperCase().trim();
 
@@ -389,7 +341,7 @@ const SenderPage: React.FC = () => {
         bucket = 'Pending';
       }
 
-      return { req, linkedBk, cardStatus, bucket };
+      return { req, linkedBk, cardStatus, bucket, canEdit };
     });
   }, [requests, bookings]);
 
@@ -685,7 +637,7 @@ const SenderPage: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {filteredRequests.map(({ req, linkedBk, cardStatus, bucket }) => {
+              {filteredRequests.map(({ req, linkedBk, cardStatus, bucket, canEdit }) => {
                 const isDelivered = bucket === 'Delivered';
                 const badge = getStatusBadge(cardStatus);
 
@@ -764,8 +716,9 @@ const SenderPage: React.FC = () => {
                       </div>
                     </div>
 
+                    <SenderPhotos id={req.id} count={req.parcel_photo_count} />
                     {/* Card Actions */}
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-3 gap-2">
+                    <div className="flex flex-wrap items-center justify-between border-t border-slate-100 pt-3 gap-2">
                       <button
                         onClick={() => navigate(`/booking/${req.id}`)}
                         className="px-3.5 py-2 bg-white border border-slate-200/80 hover:border-flyora-teal text-flyora-navy hover:text-flyora-teal text-xs font-bold rounded-xl transition flex items-center gap-1.5"
@@ -775,9 +728,17 @@ const SenderPage: React.FC = () => {
                         <span>Details</span>
                       </button>
 
-                      {(!linkedBk || (linkedBk.status !== 'ACCEPTED' && linkedBk.status !== 'PAID' && linkedBk.status !== 'IN_TRANSIT' && linkedBk.status !== 'DELIVERED' && linkedBk.status !== 'PAYMENT_RELEASED')) && (
+                      {canEdit && (
+                        <button type="button" onClick={() => validateAction(() => navigate('/sender/new?edit=' + req.id))}
+                          className="px-3 py-2 bg-white border border-slate-200 hover:border-flyora-teal text-teal-700 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+                          title="Edit request" aria-label={'Edit request ' + req.id}>
+                          <Pencil size={13} /> Edit
+                        </button>
+                      )}
+
+                      {req.status === 'Active' && (!linkedBk || ['REQUEST_CREATED', 'Waiting Traveller', 'Draft', 'MATCH_FOUND', 'REJECTED', 'CANCELLED', 'Cancelled', 'EXPIRED'].includes(linkedBk.status)) && (
                         <button
-                          onClick={() => handleOpenFindTraveler(req)}
+                          onClick={() => validateAction(() => setSelectedRequestToMatch(req))}
                           className="flex-1 bg-flyora-navy hover:bg-flyora-teal text-white text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                         >
                           <Search size={13} />
@@ -795,13 +756,13 @@ const SenderPage: React.FC = () => {
                         </button>
                       )}
 
-                      <button
+                      {canEdit && <button
                         onClick={() => handleDeleteRequest(req.id)}
                         className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500 flex items-center justify-center transition shrink-0"
                         title="Cancel Request"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 );
@@ -966,176 +927,10 @@ const SenderPage: React.FC = () => {
         </div>
       )}
 
-      {/* ─── Find Traveler Modal ─── */}
-      {selectedRequestToMatch && (() => {
-        try {
-          const reqFrom = String(selectedRequestToMatch?.from_location || '').toLowerCase().trim();
-          const reqTo = String(selectedRequestToMatch?.to_location || '').toLowerCase().trim();
-          const reqWeight = parseFloat(selectedRequestToMatch?.capacity_weight) || 1.0;
-
-          const fuzzyMatch = (locA: any, locB: any): boolean => {
-            if (!locA || !locB) return false;
-            const a = String(locA).toLowerCase().replace(/[().,]/g, ' ').trim();
-            const b = String(locB).toLowerCase().replace(/[().,]/g, ' ').trim();
-            if (!a || !b) return false;
-            if (a === b || a.includes(b) || b.includes(a)) return true;
-            const tokensA = a.split(/\s+/).filter((w: string) => w.length >= 3);
-            const tokensB = b.split(/\s+/).filter((w: string) => w.length >= 3);
-            return tokensA.some((ta: string) => tokensB.some((tb: string) => ta === tb || ta.includes(tb) || tb.includes(ta)));
-          };
-
-          const currentUserId = currentUser?.id ? String(currentUser.id) : (localStorage.getItem('flyora_user_id') || '');
-          const currentUserEmail = (currentUser?.email || localStorage.getItem('flyora_user_email') || '').toLowerCase().trim();
-
-          const otherUsersTrips = (Array.isArray(allAvailableTrips) ? allAvailableTrips : []).filter((t: any) => {
-            if (!t) return false;
-            if (t.airline === 'SENDER_REQUEST') return false;
-            
-            // Exclude trips belonging to current user
-            const tripUserId = t.user ? (typeof t.user === 'object' ? String(t.user.id || '') : String(t.user)) : '';
-            if (currentUserId && tripUserId && currentUserId === tripUserId) return false;
-            
-            const travelerEmail = (t.traveler_email || (typeof t.user === 'object' ? t.user.email : '') || '').toLowerCase().trim();
-            if (currentUserEmail && travelerEmail && currentUserEmail === travelerEmail) return false;
-            
-            return true;
-          });
-
-          const fullRouteTrips = otherUsersTrips.filter((t: any) => {
-            const fromMatch = fuzzyMatch(t?.from_location || '', reqFrom) || fuzzyMatch(t?.from_airport || '', reqFrom);
-            const toMatch = fuzzyMatch(t?.to_location || '', reqTo) || fuzzyMatch(t?.to_airport || '', reqTo);
-            return fromMatch && toMatch;
-          });
-
-          const perfectMatches = fullRouteTrips.filter((t: any) => (parseFloat(t?.available_weight) || 0) >= reqWeight);
-
-          const fromLabel = String(selectedRequestToMatch?.from_location || 'Origin');
-          const toLabel = String(selectedRequestToMatch?.to_location || 'Destination');
-
-          return (
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setSelectedRequestToMatch(null); }}>
-              <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                  <div>
-                    <h3 className="font-bold text-slate-800 text-sm sm:text-base">Available Matching Travelers ({perfectMatches.length})</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">Matching route: {fromLabel} to {toLabel}</p>
-                  </div>
-                  <button onClick={() => setSelectedRequestToMatch(null)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 text-slate-500 transition cursor-pointer">
-                    <X size={18} />
-                  </button>
-                </div>
-
-                <div className="p-3 sm:p-6 overflow-y-auto flex-1 bg-slate-50">
-                  {perfectMatches.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-10 px-4 text-center bg-white rounded-2xl border border-slate-200 shadow-2xs">
-                      <div className="w-14 h-14 bg-teal-50 text-teal-600 rounded-2xl flex items-center justify-center mb-3">
-                        <Search size={28} />
-                      </div>
-                      <h4 className="text-slate-800 font-bold text-base mb-1">No Matching Travelers Found</h4>
-                      <p className="text-slate-500 text-xs max-w-md leading-relaxed">
-                        No travelers from other users are currently flying on route <span className="font-bold text-slate-800">{fromLabel} → {toLabel}</span> with at least <span className="font-bold text-emerald-600">{reqWeight} KG</span> available baggage space.
-                      </p>
-                      <p className="text-slate-400 text-[11px] mt-3 font-medium bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
-                        ✨ Note: Only travelers with matching route AND sufficient available space (≥ {reqWeight} KG) are shown.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-4">
-                      <div>
-                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between mb-3">
-                          <span>✅ Matching Route & Available Space Travelers</span>
-                          <span className="bg-emerald-600 text-white px-2.5 py-0.5 rounded-full text-[10px] font-extrabold">{perfectMatches.length} Match{perfectMatches.length > 1 ? 'es' : ''}</span>
-                        </div>
-                        <div className="flex flex-col gap-3">
-                          {perfectMatches.map((t: any) => {
-                            const avail = parseFloat(t?.available_weight) || 0;
-                            const name = t?.traveler_name || 
-                              (t?.user && typeof t.user === 'object' && t.user.first_name ? `${t.user.first_name} ${t.user.last_name || ''}`.trim() : null) || 
-                              (typeof t?.user === 'string' ? t.user : null) ||
-                              (t?.traveler_email ? t.traveler_email.split('@')[0] : null) || 
-                              'Verified Traveler';
-                            
-                            const isAlreadyRequested = Array.isArray(bookings) && bookings.some((b: any) =>
-                              b &&
-                              (Number(b.trip?.id || b.trip_id || b.trip) === Number(t.id)) &&
-                              (Number(b.sender_trip?.id || b.sender_trip_id || b.sender_trip) === Number(selectedRequestToMatch?.id)) &&
-                              b.status !== 'CANCELLED' && b.status !== 'REJECTED'
-                            );
-
-                            const initialLetter = (name && typeof name === 'string' && name.trim().length > 0) ? name.trim().charAt(0).toUpperCase() : 'T';
-
-                            return (
-                              <div key={t.id || Math.random()} className="bg-white border border-emerald-200 hover:border-teal-400 rounded-xl p-4 shadow-2xs hover:shadow-md transition-all">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                      <UserAvatar
-                                        src={t?.traveler_avatar}
-                                        name={name}
-                                        sizeClass="w-7 h-7"
-                                        textClass="text-[11px]"
-                                      />
-                                      <span className="text-xs font-bold text-slate-800">{name}</span>
-                                      <span className="w-1 h-1 bg-slate-300 rounded-full shrink-0" />
-                                      <span className="text-xs text-slate-500">{String(t.departure_date || '')}</span>
-                                    </div>
-                                    <div className="text-xs font-black text-slate-800 flex items-center gap-1.5 mb-1.5 min-w-0">
-                                      <span className="truncate max-w-[130px]" title={String(t.from_location || '')}>{String(t.from_location || '')}</span>
-                                      <Plane size={12} className="text-teal-500 rotate-90 shrink-0" />
-                                      <span className="truncate max-w-[130px]" title={String(t.to_location || '')}>{String(t.to_location || '')}</span>
-                                    </div>
-                                    <div className="text-xs text-slate-500 flex flex-wrap gap-2">
-                                      <span>Space: <strong className="text-emerald-700">{avail} KG Available</strong></span>
-                                      <span>•</span>
-                                      <span>Airline: <strong className="text-slate-700">{t.airline && t.airline !== 'TRAVELER_TRIP' ? String(t.airline) : 'Commercial'}</strong></span>
-                                    </div>
-                                  </div>
-
-                                  {isAlreadyRequested ? (
-                                    <div className="px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0 shadow-xs">
-                                      <CheckCircle2 size={14} className="text-emerald-600" /> Request Sent
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={isSendingRequest}
-                                      onClick={() => handleSendRequestToTraveler(t)}
-                                      className="px-4 py-2.5 bg-flyora-teal hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-sm transition whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                      <Send size={13} /> {isSendingRequest ? 'Sending...' : 'Send Request'}
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        } catch (modalErr) {
-          console.error("Error rendering Find Traveler Modal:", modalErr);
-          return (
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-              <div className="bg-white p-6 rounded-2xl max-w-md w-full text-center shadow-2xl">
-                <p className="text-sm font-bold text-slate-800">Unable to load travelers</p>
-                <p className="text-xs text-slate-500 mt-1 mb-4">An error occurred while displaying matching travelers.</p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedRequestToMatch(null)}
-                  className="px-4 py-2 bg-flyora-teal text-white rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          );
-        }
-      })()}
+      {selectedRequestToMatch && (
+        <MarketplaceDialog source={selectedRequestToMatch} onRequest={handleSendRequestToTraveler}
+          onClose={() => setSelectedRequestToMatch(null)} />
+      )}
 
       {/* ─── Secure Escrow Payment Modal ─── */}
       {selectedBookingToPay && (

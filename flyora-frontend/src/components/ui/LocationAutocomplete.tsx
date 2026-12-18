@@ -17,6 +17,7 @@ interface LocationAutocompleteProps {
   className?: string;
   label?: string;
   id?: string;
+  catalogOnly?: boolean;
 }
 
 export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
@@ -28,7 +29,8 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
   disabled = false,
   className = '',
   label,
-  id
+  id,
+  catalogOnly = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState<number>(-1);
@@ -70,7 +72,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
   // Live Geocoding API Query across all of India (localities, areas, streets, towns, pin codes)
   useEffect(() => {
     const trimmed = (value || '').trim();
-    if (trimmed.length < 2) {
+    if (catalogOnly || trimmed.length < 2) {
       setLiveSuggestions([]);
       setIsLoadingLive(false);
       return;
@@ -99,7 +101,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [value]);
+  }, [value, catalogOnly]);
 
   // Merge local & exact live locations
   const combinedSuggestions = React.useMemo(() => {
@@ -107,7 +109,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
     const merged: any[] = [];
 
     // Add exact live results first (they have exact street/area/locality/pincode)
-    for (const item of liveSuggestions) {
+    for (const item of catalogOnly ? [] : liveSuggestions) {
       const key = (item.formatted || item.name || '').toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -117,6 +119,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
 
     // Add local dataset results
     for (const item of localSuggestions) {
+      if (catalogOnly && !['city', 'airport', 'town'].includes(item.type)) continue;
       const key = (item.formatted || item.name || '').toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -125,7 +128,7 @@ export const LocationAutocomplete: React.FC<LocationAutocompleteProps> = ({
     }
 
     return merged.slice(0, 15);
-  }, [liveSuggestions, localSuggestions]);
+  }, [liveSuggestions, localSuggestions, catalogOnly]);
 
   // Click outside listener
   useEffect(() => {

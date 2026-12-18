@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { TripItinerary } from '../components/TripItinerary';
+import { MarketplaceDialog } from '../components/MarketplaceDialog';
 import { Sidebar } from '../components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -23,14 +25,10 @@ const TravelerPage: React.FC = () => {
   const [headerSearchQuery, setHeaderSearchQuery] = useState('');
   const [filterText, setFilterText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [trips, setTrips] = useState<any[]>(() => {
-    try {
-      const saved = localStorage.getItem('flyora_cache_traveler_trips');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [trips, setTrips] = useState<any[]>([]);
+  const [loadingTrips, setLoadingTrips] = useState(true);
+  const [detailsId, setDetailsId] = useState<number | null>(null);
+  const [matchingTrip, setMatchingTrip] = useState<{ id: number; from_location: string; to_location: string } | null>(null);
   const [bookingRequests, setBookingRequests] = useState<any[]>([]);
   const [totalEarnings, setTotalEarnings] = useState<number>(0);
   const [completedCount, setCompletedCount] = useState<number>(0);
@@ -38,13 +36,12 @@ const TravelerPage: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const res = await apiFetch('/api/traveler/dashboard-overview/');
+      const res = await apiFetch('/api/traveler/dashboard-overview/?workspace_only=1', { cache: 'no-store' });
       const data = res?.data || {};
 
       if (Array.isArray(data.trips)) {
         const filtered = data.trips.filter((t: any) => t.airline !== 'SENDER_REQUEST');
         setTrips(filtered);
-        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
       }
       if (Array.isArray(data.bookings)) {
         setBookingRequests(data.bookings);
@@ -61,16 +58,17 @@ const TravelerPage: React.FC = () => {
     } catch (err: any) {
       console.error("Error fetching traveler overview, falling back to /api/trips/:", err);
       try {
-        const fallbackRes = await apiFetch('/api/trips/?user_only=true');
+        const fallbackRes = await apiFetch('/api/trips/?user_only=true', { cache: 'no-store' });
         const list = Array.isArray(fallbackRes?.data)
           ? fallbackRes.data
           : (Array.isArray(fallbackRes?.results) ? fallbackRes.results : (Array.isArray(fallbackRes) ? fallbackRes : []));
         const filtered = list.filter((t: any) => t.airline !== 'SENDER_REQUEST');
         setTrips(filtered);
-        try { localStorage.setItem('flyora_cache_traveler_trips', JSON.stringify(filtered)); } catch { }
       } catch (fallbackErr) {
         console.error("Fallback trips fetch failed:", fallbackErr);
       }
+    } finally {
+      setLoadingTrips(false);
     }
   };
 
@@ -122,6 +120,15 @@ const TravelerPage: React.FC = () => {
     const derivedCompleted = enrichedTrips.filter((x) => x.statusMeta.isCompleted).length;
     return Math.max(completedCount, derivedCompleted);
   }, [completedCount, enrichedTrips]);
+
+  const selected = enrichedTrips.find(({ trip }) => trip.id === detailsId);
+  const detailsButton = (id: number) => (
+    <button type="button" aria-haspopup="dialog" aria-label={`View trip #${id} details`}
+      onClick={() => setDetailsId(id)}
+      className="inline-flex cursor-pointer items-center gap-1.5 self-start text-xs font-bold text-teal-700 hover:text-teal-900 mb-3 after:absolute after:inset-0 after:rounded-[22px] focus-visible:after:ring-2 focus-visible:after:ring-teal-600">
+      View trip details <ArrowRight size={14} />
+    </button>
+  );
 
   // Filtered trips list
   const filteredTrips = useMemo(() => {
@@ -347,7 +354,9 @@ const TravelerPage: React.FC = () => {
             </div>
 
             {/* Content: Empty State OR Clean Minimalist Trip Cards */}
-            {filteredTrips.length === 0 ? (
+            {loadingTrips ? (
+              <p role="status" className="text-sm text-slate-500 py-8 text-center">Loading trips…</p>
+            ) : filteredTrips.length === 0 ? (
               <div className="bg-white rounded-[24px] border border-slate-200/75 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] p-12 sm:p-14 flex flex-col items-center justify-center text-center">
                 <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200/75 flex items-center justify-center text-slate-400 mb-3.5">
                   <Plane size={22} className="transform -rotate-45" />
@@ -372,7 +381,7 @@ const TravelerPage: React.FC = () => {
                     return (
                       <div
                         key={t.id}
-                        className="group bg-slate-50/85 hover:bg-white rounded-[22px] border border-slate-200/90 hover:border-emerald-300/80 shadow-[0_2px_12px_-6px_rgba(10,22,40,0.04)] hover:shadow-[0_12px_28px_-12px_rgba(10,22,40,0.1)] transition-all duration-200 p-5 flex flex-col justify-between"
+                        className="group relative bg-slate-50/85 hover:bg-white rounded-[22px] border border-slate-200/90 hover:border-emerald-300/80 shadow-[0_2px_12px_-6px_rgba(10,22,40,0.04)] hover:shadow-[0_12px_28px_-12px_rgba(10,22,40,0.1)] transition-all duration-200 p-5 flex flex-col justify-between"
                       >
                         <div>
                           {/* Clean Minimalist Completed Header */}
@@ -431,8 +440,8 @@ const TravelerPage: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Clean Outlined Secondary Action Row */}
-                        <div className="flex items-center justify-between gap-2 pt-1">
+                        {detailsButton(t.id)}
+                        <div className="relative flex items-center justify-between gap-2 pt-1">
                           <button
                             onClick={() => navigate(`/trip/${t.id}`)}
                             className="flex-1 bg-white border border-slate-200/90 hover:border-flyora-teal text-flyora-navy hover:text-flyora-teal text-xs font-bold py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5"
@@ -460,7 +469,7 @@ const TravelerPage: React.FC = () => {
                   return (
                     <div
                       key={t.id}
-                      className="group bg-white rounded-[22px] border border-slate-200/80 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] hover:border-teal-200/90 hover:shadow-[0_14px_30px_-12px_rgba(13,148,136,0.14)] hover:-translate-y-0.5 transition-all duration-200 p-5 flex flex-col justify-between"
+                      className="group relative bg-white rounded-[22px] border border-slate-200/80 shadow-[0_4px_20px_-10px_rgba(10,22,40,0.05)] hover:border-teal-200/90 hover:shadow-[0_14px_30px_-12px_rgba(13,148,136,0.14)] hover:-translate-y-0.5 transition-all duration-200 p-5 flex flex-col justify-between"
                     >
                       <div>
                         {/* Card Top Row */}
@@ -511,10 +520,13 @@ const TravelerPage: React.FC = () => {
                           </div>
                         )}
 
+                        {t.stops?.length > 0 && (
+                          <p className="mb-2 text-xs text-slate-500 break-words">Via {t.stops.map((s: { city: string }) => s.city).join(' → ')} · Check space per section in Find Parcel</p>
+                        )}
                         {/* Clean Spec Metrics Strip */}
                         <div className="grid grid-cols-2 gap-2 mb-4 bg-slate-50/75 p-2.5 rounded-xl border border-slate-100">
                           <div>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase">Available Space</p>
+                            <p className="text-[10px] text-slate-400 font-bold uppercase">{t.stops?.length ? 'Full route space' : 'Available Space'}</p>
                             <p className="text-xs font-black text-flyora-navy mt-0.5">{t.available_weight} KG</p>
                           </div>
                           <div className="text-right">
@@ -524,7 +536,14 @@ const TravelerPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                      {detailsButton(t.id)}
+                      <div className="relative pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        {t.status === 'Active' && (Number(t.available_weight) > 0 || t.stops?.length > 0) && !statusMeta.isCancelled && (
+                          <button onClick={() => validateAction(() => setMatchingTrip(t))}
+                            className="flex-1 bg-white border border-slate-200/90 hover:border-flyora-teal text-flyora-navy hover:text-flyora-teal text-xs font-bold py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1.5">
+                            <Search size={13} /> Find Parcel
+                          </button>
+                        )}
                         <button
                           onClick={() => navigate(`/trip/${t.id}`)}
                           className="flex-1 bg-flyora-navy hover:bg-flyora-teal text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5"
@@ -556,6 +575,8 @@ const TravelerPage: React.FC = () => {
         </div>
       </main>
 
+      {selected && <TripItinerary trip={selected.trip} status={selected.statusMeta.label} onClose={() => setDetailsId(null)} />}
+      {matchingTrip && <MarketplaceDialog source={matchingTrip} onClose={() => setMatchingTrip(null)} />}
       <KycValidationModal isOpen={isKycModalOpen} onClose={closeKycModal} kycStatus={kycStatus} />
     </div>
   );

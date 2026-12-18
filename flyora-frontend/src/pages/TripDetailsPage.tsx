@@ -1,3 +1,4 @@
+import { SenderPhotos } from '../components/CreationFields';
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -85,7 +86,7 @@ const TripDetailsPage: React.FC = () => {
           terminalFrom: 'T-2',
           terminalTo: 'T-1',
           totalWeight: t.capacity_weight || 15,
-          availableWeight: t.available_weight || 10,
+          availableWeight: t.stops?.length ? String(t.available_weight) : t.available_weight || 10,
           price: `₹${t.price_per_kg || 15}`,
           status: statusMeta.label,
           statusMeta,
@@ -466,6 +467,7 @@ const TripDetailsPage: React.FC = () => {
                             </div>
                           </div>
 
+                          <SenderPhotos id={b.sender_trip} count={b.parcel_photo_count} />
                           {/* Package & Verified Handover Photos */}
                           {mainPhoto && (
                             <div className="space-y-2">
@@ -556,6 +558,11 @@ const TripDetailsPage: React.FC = () => {
                             </div>
                           )}
 
+                          {b.route?.journey && (
+                            <p className="text-sm font-semibold text-teal-700 break-words">
+                              Pickup · {b.route.from} {b.route.pickup_at?.slice(0, 16).replace('T', ' ')} → Drop-off · {b.route.to} {b.route.delivery_at?.slice(0, 16).replace('T', ' ')} (IST)
+                            </p>
+                          )}
                           {/* Specs & Actions */}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
                             <div className="grid grid-cols-3 gap-3 flex-1 text-xs">

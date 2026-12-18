@@ -1,10 +1,12 @@
+import { StopEditor, stopPayload, stopTimes, locationHint, type JourneyStop } from '../components/StopEditor';
+import { categories, Dimensions, getDimensions, inputClass, labelClass, rupees, todayIST, validateRoute } from '../components/CreationFields';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Plane, MapPin, Calendar, PlaneTakeoff, PlaneLanding,
   Weight, DollarSign, Clock
 } from 'lucide-react';
-import { apiFetch } from '../utils/api';
+import { publishCreation } from '../utils/api';
 import { Sidebar } from '../components/Sidebar';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
@@ -26,20 +28,35 @@ const CreateTravelerTripPage: React.FC = () => {
     arrivalDate: '',
     arrivalTime: '12:30',
     travelMode: 'Flight',
-    carrierName: '',
+    carrierName: '', reference: '',
     availableWeight: '',
     pricePerKg: ''
   });
+  const [stops, setStops] = useState<JourneyStop[]>([]);
+  const [accepted, setAccepted] = useState<string[]>([]);
+  const [sizes, setSizes] = useState(['', '', '']);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const times = stopTimes(stops, formData.travelMode,
+    formData.travelDate + 'T' + formData.departureTime, formData.arrivalDate + 'T' + formData.arrivalTime);
+  const originHint = stops.length ? locationHint(formData.departureCity, formData.travelMode) : '';
+  const destinationHint = stops.length ? locationHint(formData.arrivalCity, formData.travelMode) : '';
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    if (['travelMode', 'travelDate', 'departureTime', 'arrivalDate', 'arrivalTime'].includes(name)) {
+      setStops(prev => prev.map(stop => ({ ...stop, confirmed: false, airport_access: false })));
+    }
+    setFormData(prev => ({
+      ...prev, [name]: value,
+      ...(name === 'travelMode' ? { carrierName: '', reference: '' } : {}),
+      ...(name === 'travelDate' && (!prev.arrivalDate || prev.arrivalDate === prev.travelDate) ? { arrivalDate: value } : {}),
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateAction()) return;
+    if (isSubmitting || !validateAction()) return;
     setErrorMsg('');
     setIsSubmitting(true);
 
@@ -47,49 +64,21 @@ const CreateTravelerTripPage: React.FC = () => {
       const userId = localStorage.getItem('flyora_user_id');
       if (!userId) throw new Error("User session expired. Please log in again.");
 
-      const weightNum = parseFloat(formData.availableWeight) || 20;
-      const priceNum = parseFloat(formData.pricePerKg) || 15;
-      const randomFlightNum = 'FL-' + Math.floor(100 + Math.random() * 900);
-
-      let formattedDepDate = formData.travelDate || '';
-      if (formattedDepDate.includes('/')) {
-        const parts = formattedDepDate.split('/');
-        if (parts.length === 3 && parts[2].length === 4) {
-          formattedDepDate = `${parts[2]}-${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;
-        }
-      }
-      let formattedArrDate = formData.arrivalDate || formData.travelDate || '';
-      if (formattedArrDate.includes('/')) {
-        const parts = formattedArrDate.split('/');
-        if (parts.length === 3 && parts[2].length === 4) {
-          formattedArrDate = `${parts[2]}-${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;
-        }
-      }
-
-      const payload = {
-        traveler: userId,
-        from_location: formData.departureCity,
-        to_location: formData.arrivalCity,
-        from_airport: formData.departureCity,
-        to_airport: formData.arrivalCity,
-        departure_date: formattedDepDate,
-        departure_time: formData.departureTime || '10:00:00',
-        arrival_date: formattedArrDate,
-        arrival_time: formData.arrivalTime || '12:30:00',
-        flight_number: formData.carrierName || randomFlightNum,
-        airline: formData.travelMode ? `${formData.travelMode} Express` : 'Domestic Express',
-        capacity_weight: weightNum,
-        available_weight: weightNum,
-        price_per_kg: priceNum,
-        status: 'Active'
-      };
-
-      const res = await apiFetch('/api/trips/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
+      validateRoute(formData.departureCity, formData.arrivalCity);
+      if (originHint) throw new Error('Departure location — ' + originHint);
+      if (destinationHint) throw new Error('Arrival location — ' + destinationHint);
+      const start = Date.parse(`${formData.travelDate}T${formData.departureTime}:00+05:30`);
+      const end = Date.parse(`${formData.arrivalDate}T${formData.arrivalTime}:00+05:30`);
+      if (!(start > Date.now())) throw new Error('Choose a future travel date and departure time (IST).');
+      if (!(end > start)) throw new Error('Expected arrival must be after departure. For an overnight trip, select the next arrival date.');
+      const weightNum = Number(formData.availableWeight);
+      const res = await publishCreation({
+        stops: stopPayload(stops, formData.travelMode, times),
+        kind: 'trip', origin: formData.departureCity, destination: formData.arrivalCity,
+        departure_date: formData.travelDate, departure_time: formData.departureTime,
+        arrival_date: formData.arrivalDate, arrival_time: formData.arrivalTime,
+        mode: formData.travelMode, weight: formData.availableWeight, price_per_kg: formData.pricePerKg,
+        categories: accepted, dimensions: getDimensions(sizes), carrier: formData.carrierName, reference: formData.reference,
       });
 
       if (res.data || res.status === 'success') {
@@ -102,6 +91,7 @@ const CreateTravelerTripPage: React.FC = () => {
       console.error("Trip creation failed:", error);
       setErrorMsg(error.message || "Failed to post trip. Please check required fields.");
       setIsSubmitting(false);
+      window.requestAnimationFrame(() => document.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' }));
     }
   };
 
@@ -152,13 +142,13 @@ const CreateTravelerTripPage: React.FC = () => {
         <div className="px-4 sm:px-8 xl:px-10 space-y-6 relative z-20 pt-2">
 
           {errorMsg && (
-            <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-bold flex items-center gap-2.5 shadow-sm">
+            <div role="alert" className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-bold flex items-center gap-2.5 shadow-sm">
               <div className="w-2 h-2 rounded-full bg-rose-500 shrink-0"></div>
               <div className="flex-1 leading-relaxed">{errorMsg}</div>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} onChange={() => setErrorMsg('')} onInvalid={() => setErrorMsg('')} className="space-y-6">
             {/* Section 1: Travel Route */}
             <section className="bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 border border-slate-100/90 shadow-[0_4px_25px_rgba(10,22,40,0.02)] transition-all">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
@@ -179,11 +169,13 @@ const CreateTravelerTripPage: React.FC = () => {
                   </label>
                   <LocationAutocomplete
                     name="departureCity"
+                    catalogOnly={stops.length > 0}
                     value={formData.departureCity}
-                    onChange={(val) => setFormData(p => ({ ...p, departureCity: val }))}
+                    onChange={val => { setErrorMsg(''); setFormData(p => ({ ...p, departureCity: val })); }}
                     placeholder="e.g. Ahmedabad, Surat, Mumbai, Rajkot, Anand..."
                     required
                   />
+                  {originHint && <p className="text-xs text-amber-800">{originHint}</p>}
                 </div>
 
                 {/* Arrival Location */}
@@ -193,11 +185,13 @@ const CreateTravelerTripPage: React.FC = () => {
                   </label>
                   <LocationAutocomplete
                     name="arrivalCity"
+                    catalogOnly={stops.length > 0}
                     value={formData.arrivalCity}
-                    onChange={(val) => setFormData(p => ({ ...p, arrivalCity: val }))}
+                    onChange={val => { setErrorMsg(''); setFormData(p => ({ ...p, arrivalCity: val })); }}
                     placeholder="e.g. Delhi, Bangalore, Pune, Vadodara, Jaipur..."
                     required
                   />
+                  {destinationHint && <p className="text-xs text-amber-800">{destinationHint}</p>}
                 </div>
 
                 {/* Travel Date */}
@@ -207,7 +201,7 @@ const CreateTravelerTripPage: React.FC = () => {
                   </label>
                   <input
                     type="date"
-                    name="travelDate"
+                    name="travelDate" min={todayIST()}
                     required
                     value={formData.travelDate}
                     onChange={handleInputChange}
@@ -218,17 +212,29 @@ const CreateTravelerTripPage: React.FC = () => {
                 {/* Departure Time */}
                 <div className="space-y-2 lg:col-span-2">
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                    <Clock size={14} className="text-flyora-teal" /> Departure Time
+                    <Clock size={14} className="text-flyora-teal" /> Departure Time (IST) *
                   </label>
                   <input
                     type="time"
-                    name="departureTime"
+                    name="departureTime" required
                     value={formData.departureTime}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 bg-slate-50/80 border border-slate-200/80 rounded-xl text-sm font-medium outline-none focus:bg-white focus:border-flyora-teal focus:ring-2 focus:ring-flyora-teal/15 transition-all"
                   />
                 </div>
+                <label className="lg:col-span-2">
+                  <span className={labelClass}>Expected arrival date *</span>
+                  <input type="date" required name="arrivalDate" className={inputClass} min={formData.travelDate || todayIST()}
+                    value={formData.arrivalDate} onChange={handleInputChange} />
+                </label>
+                <label className="lg:col-span-2">
+                  <span className={labelClass}>Expected arrival time (IST) *</span>
+                  <input type="time" required name="arrivalTime" className={inputClass}
+                    value={formData.arrivalTime} onChange={handleInputChange} />
+                </label>
               </div>
+              <StopEditor mode={formData.travelMode} stops={stops} times={times}
+                change={next => { setErrorMsg(''); setStops(next); }} />
             </section>
 
             {/* Section 2: Space, Mode & Reward */}
@@ -252,7 +258,7 @@ const CreateTravelerTripPage: React.FC = () => {
                   <div className="relative">
                     <input
                       type="number"
-                      name="availableWeight"
+                      name="availableWeight" max="999.99"
                       required
                       value={formData.availableWeight}
                       onChange={handleInputChange}
@@ -273,7 +279,7 @@ const CreateTravelerTripPage: React.FC = () => {
                   <div className="relative">
                     <input
                       type="number"
-                      name="pricePerKg"
+                      name="pricePerKg" max="99999999.99"
                       required
                       value={formData.pricePerKg}
                       onChange={handleInputChange}
@@ -302,6 +308,38 @@ const CreateTravelerTripPage: React.FC = () => {
                     <option value="Bus">Bus / Roadways</option>
                     <option value="Car">Personal Vehicle</option>
                   </select>
+                </div>
+                <label>
+                  <span className={labelClass}>{({ Flight: 'Airline', Train: 'Train name', Bus: 'Bus operator', Car: 'Journey notes (private)' } as Record<string, string>)[formData.travelMode]} (optional)</span>
+                  <input className={inputClass} name="carrierName" maxLength={100} value={formData.carrierName} onChange={handleInputChange}
+                    placeholder={formData.travelMode === 'Car' ? 'No registration or document numbers' : ''} />
+                </label>
+                {['Flight', 'Train'].includes(formData.travelMode) && (
+                  <label>
+                    <span className={labelClass}>{formData.travelMode} number (optional)</span>
+                    <input className={inputClass} name="reference" maxLength={30} value={formData.reference} onChange={handleInputChange} />
+                  </label>
+                )}
+                <Dimensions limit values={sizes} change={setSizes} />
+                <fieldset className="md:col-span-full space-y-3">
+                  <legend className="text-sm font-bold text-slate-800">Accepted parcel categories</legend>
+                  <div className="flex flex-wrap gap-3">
+                    {categories.map(category => <label key={category} className="flex items-center gap-1.5 text-xs text-slate-700 font-semibold">
+                      <input type="checkbox" className="accent-teal-600" checked={accepted.includes(category)}
+                        onChange={e => setAccepted(e.target.checked ? [...accepted, category] : accepted.filter(c => c !== category))} />
+                      {category}
+                    </label>)}
+                  </div>
+                  <p className="text-xs text-slate-500">Leave unchecked to accept all permitted categories. Restricted items are excluded.</p>
+                </fieldset>
+                <div aria-live="polite" className="md:col-span-full rounded-2xl border border-teal-100 bg-teal-50 p-5 text-sm">
+                  <p className="font-bold text-slate-800">Potential gross reward at full capacity</p>
+                  <p className="font-extrabold text-teal-700 my-1">
+                    {Number(formData.availableWeight) > 0 && Number(formData.pricePerKg) > 0
+                      ? `${formData.availableWeight} kg × ${rupees(Number(formData.pricePerKg))} = ${rupees(Number(formData.availableWeight) * Number(formData.pricePerKg))}`
+                      : 'Enter your capacity and price per kg.'}
+                  </p>
+                  <p className="text-xs text-slate-500">This estimate assumes all space is booked. Earnings are not guaranteed.</p>
                 </div>
               </div>
             </section>

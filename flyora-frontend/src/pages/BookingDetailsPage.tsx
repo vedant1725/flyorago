@@ -1,3 +1,4 @@
+import { SenderPhotos } from '../components/CreationFields';
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from '../components/Sidebar';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -114,6 +115,8 @@ const BookingDetailsPage: React.FC = () => {
           updatedAt: linkedBooking?.updated_at || senderTrip.updated_at,
           packageName: senderTrip.aircraft || senderTrip.package_name || 'Parcel Request',
           packageCategory: senderTrip.aircraft || senderTrip.package_category || 'General',
+          privateSource: senderTrip.id, privateCount: senderTrip.parcel_photo_count,
+          awaitingQuote: senderTrip.timezone && !linkedBooking,
           packageImage: senderTrip.package_image,
           acceptedParcelTypes: senderTrip.accepted_parcel_types || [],
           weight: senderTrip.capacity_weight || senderTrip.available_weight || 1,
@@ -158,6 +161,7 @@ const BookingDetailsPage: React.FC = () => {
           updatedAt: b.updated_at,
           packageName: b.package_name || b.package?.name || 'Parcel Request',
           packageCategory: b.package_category || b.package?.category || 'General',
+          privateSource: b.sender_trip, privateCount: b.parcel_photo_count,
           packageImage: b.package_image || b.package?.image,
           verificationImages: b.verification_images || [],
           acceptedParcelTypes: b.accepted_parcel_types || [],
@@ -165,11 +169,11 @@ const BookingDetailsPage: React.FC = () => {
           reward: parseFloat(b.reward || b.agreed_price || 0),
           deliveryOtp: rawOtp,
           route: {
-            from: b.trip?.from_location || b.from_location || 'Origin',
+            from: (b.route?.journey && b.route.from) || b.trip?.from_location || b.from_location || 'Origin',
             fromAirport: b.trip?.from_airport || '',
-            to: b.trip?.to_location || b.to_location || 'Destination',
+            to: (b.route?.journey && b.route.to) || b.trip?.to_location || b.to_location || 'Destination',
             toAirport: b.trip?.to_airport || '',
-            depDate: b.trip?.departure_date || 'Flexible',
+            depDate: b.route?.pickup_at?.slice(0, 10) || b.trip?.departure_date || 'Flexible',
           },
           sender: {
             id: b.sender?.id,
@@ -608,7 +612,8 @@ const BookingDetailsPage: React.FC = () => {
                     Offered Reward & Payment Status
                   </h3>
                   <div className="text-center py-2">
-                    <div className="text-3xl font-black text-emerald-600">₹{booking.reward}</div>
+                    <div className="text-3xl font-black text-emerald-600">{booking.awaitingQuote
+                      ? <span className="text-sm">Price available after matching.</span> : `₹${booking.reward}`}</div>
                     <p className="text-xs text-slate-500 mt-1 font-bold">Reward Offered to Traveler</p>
                     <div className="mt-4 p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5 text-xs">
                       <div className="flex justify-between">
@@ -745,7 +750,7 @@ const BookingDetailsPage: React.FC = () => {
                 <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-extrabold text-slate-800 tracking-tight">
-                      Uploaded Package Photos ({validImgs.length})
+                      Uploaded Package Photos ({validImgs.length + (booking.privateCount || 0)})
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5 font-medium">
                       Photos uploaded by you when creating this parcel request.
@@ -758,6 +763,7 @@ const BookingDetailsPage: React.FC = () => {
                   )}
                 </div>
 
+                <SenderPhotos id={booking.privateSource} count={booking.privateCount} />
                 {activePhoto ? (
                   <div className="space-y-4">
                     <div
@@ -785,7 +791,7 @@ const BookingDetailsPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                ) : (
+                ) : booking.privateCount ? null : (
                   <div className="py-12 text-center text-xs text-slate-400 font-bold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
                     No package photos uploaded for this request.
                   </div>
