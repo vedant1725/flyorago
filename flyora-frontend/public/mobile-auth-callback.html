@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlyoraGo — Completing Sign In</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #F0FDFA;
+      color: #062738;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      text-align: center;
+      padding: 24px;
+    }
+    .card {
+      background: #FFFFFF;
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 10px 30px rgba(6, 39, 56, 0.08);
+      max-width: 340px;
+      width: 100%;
+    }
+    h2 { margin: 0 0 8px; font-size: 18px; }
+    p { margin: 0; font-size: 14px; color: #64748B; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Returning to FlyoraGo...</h2>
+    <p>Completing your Google sign-in securely.</p>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash || '';
+      var search = window.location.search || '';
+      var params = new URLSearchParams(hash.replace(/^#/, '') || search.replace(/^\?/, ''));
+      var state = params.get('state') || 'flyorago://auth';
+      try {
+        var target = decodeURIComponent(state);
+        if (!/^(flyorago|exp|exps):\/\//i.test(target)) {
+          target = 'flyorago://auth';
+        }
+        window.location.replace(target + (hash || search));
+      } catch (e) {
+        window.location.replace('flyorago://auth' + (hash || search));
+      }
+    })();
+  </script>
+</body>
+</html>
