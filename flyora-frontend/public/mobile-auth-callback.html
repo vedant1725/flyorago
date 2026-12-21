@@ -37,6 +37,12 @@
       padding: 12px 22px;
       border-radius: 12px;
     }
+    .hint {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #94A3B8;
+      word-break: break-all;
+    }
   </style>
 </head>
 <body>
@@ -44,6 +50,7 @@
     <h2>Returning to FlyoraGo...</h2>
     <p>Completing your Google sign-in securely.</p>
     <a id="openBtn" class="btn" href="flyorago://auth">Open FlyoraGo App</a>
+    <div id="hintText" class="hint"></div>
   </div>
   <script>
     (function () {
@@ -58,9 +65,26 @@
           target = decoded;
         }
       } catch (e) {}
+
       var finalUrl = target + (hash || search);
+      var isAndroid = /Android/i.test(navigator.userAgent || '');
+      var clickUrl = finalUrl;
+
+      if (isAndroid) {
+        var schemeMatch = target.match(/^([a-z]+):\/\/(.*)$/i);
+        if (schemeMatch) {
+          var scheme = schemeMatch[1].toLowerCase();
+          var rest = schemeMatch[2] + (hash || search);
+          var pkg = (scheme === 'exp' || scheme === 'exps') ? 'host.exp.exponent' : 'flyorago.me';
+          clickUrl = 'intent://' + rest + '#Intent;scheme=' + scheme + ';package=' + pkg + ';end';
+        }
+      }
+
       var btn = document.getElementById('openBtn');
-      if (btn) btn.setAttribute('href', finalUrl);
+      if (btn) btn.setAttribute('href', clickUrl);
+      var hint = document.getElementById('hintText');
+      if (hint) hint.textContent = 'Target: ' + target;
+
       window.location.href = finalUrl;
     })();
   </script>
