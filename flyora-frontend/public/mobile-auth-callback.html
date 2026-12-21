@@ -26,13 +26,24 @@
       width: 100%;
     }
     h2 { margin: 0 0 8px; font-size: 18px; }
-    p { margin: 0; font-size: 14px; color: #64748B; }
+    p { margin: 0 0 18px; font-size: 14px; color: #64748B; }
+    .btn {
+      display: inline-block;
+      background: #089A8D;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 12px 22px;
+      border-radius: 12px;
+    }
   </style>
 </head>
 <body>
   <div class="card">
     <h2>Returning to FlyoraGo...</h2>
     <p>Completing your Google sign-in securely.</p>
+    <a id="openBtn" class="btn" href="flyorago://auth">Open FlyoraGo App</a>
   </div>
   <script>
     (function () {
@@ -40,15 +51,17 @@
       var search = window.location.search || '';
       var params = new URLSearchParams(hash.replace(/^#/, '') || search.replace(/^\?/, ''));
       var state = params.get('state') || 'flyorago://auth';
+      var target = 'flyorago://auth';
       try {
-        var target = decodeURIComponent(state);
-        if (!/^(flyorago|exp|exps):\/\//i.test(target)) {
-          target = 'flyorago://auth';
+        var decoded = decodeURIComponent(state);
+        if (/^(flyorago|exp|exps):\/\//i.test(decoded)) {
+          target = decoded;
         }
-        window.location.replace(target + (hash || search));
-      } catch (e) {
-        window.location.replace('flyorago://auth' + (hash || search));
-      }
+      } catch (e) {}
+      var finalUrl = target + (hash || search);
+      var btn = document.getElementById('openBtn');
+      if (btn) btn.setAttribute('href', finalUrl);
+      window.location.href = finalUrl;
     })();
   </script>
 </body>
