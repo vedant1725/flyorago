@@ -50,6 +50,7 @@ const TransactionDetailsPage = lazy(() => import('./pages/TransactionDetailsPage
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const TrustDashboardPage = lazy(() => import('./pages/TrustDashboardPage'));
 const FlyoraAIPage = lazy(() => import('./pages/FlyoraAIPage'));
+const BuyCarryPage = lazy(() => import('./pages/BuyCarryPage'));
 
 import { ToastProvider } from './context/ToastContext';
 import { SocketProvider } from './context/SocketContext';
@@ -130,6 +131,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/trust" element={<TrustDashboardPage />} />
       <Route path="/ai" element={<FlyoraAIPage />} />
+      <Route path="/buy-carry" element={<BuyCarryPage />} />
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

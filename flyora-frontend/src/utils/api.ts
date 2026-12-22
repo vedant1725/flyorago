@@ -119,9 +119,10 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
       }
 
       if (!response.ok) {
+        const listMsg = Array.isArray(resData) && resData.length > 0 ? String(resData[0]) : '';
         const hasErrors = resData.errors && Object.keys(resData.errors).length > 0;
         const errorDetails = hasErrors ? JSON.stringify(resData.errors) : '';
-        throw new Error(`${resData.error || resData.message || resData.detail || 'Request failed'}${errorDetails ? ' ' + errorDetails : ''}`);
+        throw new Error(`${resData.error || resData.message || resData.detail || listMsg || 'Request failed'}${errorDetails ? ' ' + errorDetails : ''}`);
       }
 
       if (method === 'GET') {
