@@ -80,10 +80,14 @@ export const AuthCanvasBackground: React.FC<AuthCanvasBackgroundProps> = ({
       pointerEvents="none"
     >
       <LinearGradient
-        colors={['#D7F1EB', '#E9F8F4', '#F6FCFB', '#F9FCFB']}
-        locations={[0, 0.28, 0.58, 1]}
+        colors={['#B8E8DD', '#CDEFE7', '#E2F7F2', '#F4FCFA']}
+        locations={[0, 0.25, 0.5, 1]}
         style={StyleSheet.absoluteFill}
       />
+
+      {/* Concentric atmospheric orbital rings */}
+      <View style={sharedStyles.orbitRingOuter} />
+      <View style={sharedStyles.orbitRingInner} />
 
       {/* Soft upper-right ambient teal sky glow */}
       <View
@@ -96,8 +100,112 @@ export const AuthCanvasBackground: React.FC<AuthCanvasBackgroundProps> = ({
       {/* Soft upper-left cloud highlight */}
       <View style={sharedStyles.skyGlowTopLeft} />
 
-      {/* Subtle horizon ring accent */}
-      <View style={sharedStyles.horizonRing} />
+      {/* Floating sparkle dots */}
+      <View style={[sharedStyles.sparkleDot, { top: 48, right: 44, width: 6, height: 6 }]} />
+      <View style={[sharedStyles.sparkleDot, { top: 96, left: 32, width: 4, height: 4, opacity: 0.7 }]} />
+      <View style={[sharedStyles.sparkleDot, { top: 140, right: 26, width: 5, height: 5, opacity: 0.8 }]} />
+      <View style={[sharedStyles.sparkleDot, { top: 68, left: '52%', width: 4, height: 4, opacity: 0.65 }]} />
+    </View>
+  );
+};
+
+interface AuthHeroIllustrationProps {
+  compact?: boolean;
+}
+
+/**
+ * Custom layered 3D teal globe + transparent airplane + soft clouds hero
+ * matching the FlyoraGo reference design without baked-in text or white boxes.
+ */
+export const AuthHeroIllustration: React.FC<AuthHeroIllustrationProps> = ({
+  compact = false,
+}) => {
+  const globeSize = compact ? 156 : 206;
+  const planeWidth = compact ? 175 : 230;
+  const planeHeight = Math.round(planeWidth * (113 / 374));
+
+  return (
+    <View
+      style={[
+        sharedStyles.heroStage,
+        { height: compact ? 155 : 210 },
+      ]}
+      pointerEvents="none"
+    >
+      {/* Left soft background cloud */}
+      <View style={[sharedStyles.cloudCluster, sharedStyles.cloudLeft]}>
+        <View style={[sharedStyles.cloudPuff, { width: 56, height: 34, left: 0, bottom: 0 }]} />
+        <View style={[sharedStyles.cloudPuff, { width: 46, height: 42, left: 24, bottom: 4 }]} />
+        <View style={[sharedStyles.cloudPuff, { width: 42, height: 30, left: 52, bottom: 0 }]} />
+      </View>
+
+      {/* Right soft background cloud */}
+      <View style={[sharedStyles.cloudCluster, sharedStyles.cloudRight]}>
+        <View style={[sharedStyles.cloudPuff, { width: 50, height: 32, right: 0, bottom: 0 }]} />
+        <View style={[sharedStyles.cloudPuff, { width: 44, height: 38, right: 26, bottom: 4 }]} />
+      </View>
+
+      {/* Glowing 3D Teal Globe */}
+      <View
+        style={[
+          sharedStyles.globeOuterShadow,
+          {
+            width: globeSize,
+            height: globeSize,
+            borderRadius: globeSize / 2,
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={['#5EEAD4', '#14B8A6', '#0D9488', '#066B65']}
+          locations={[0, 0.28, 0.68, 1]}
+          start={{ x: 0.22, y: 0.12 }}
+          end={{ x: 0.85, y: 0.92 }}
+          style={[
+            sharedStyles.globeBody,
+            {
+              width: globeSize,
+              height: globeSize,
+              borderRadius: globeSize / 2,
+            },
+          ]}
+        >
+          {/* Subtle latitude / longitude grid lines */}
+          <View style={[sharedStyles.latLine, { top: '26%' }]} />
+          <View style={[sharedStyles.latLine, { top: '50%' }]} />
+          <View style={[sharedStyles.latLine, { top: '74%' }]} />
+          <View style={sharedStyles.lonEllipse} />
+
+          {/* Dotted flight route arc + destination pins */}
+          <View style={sharedStyles.routeArc} />
+          <View style={[sharedStyles.routePin, { left: '24%', bottom: '32%' }]} />
+          <View style={[sharedStyles.routePin, { right: '20%', top: '36%' }]} />
+        </LinearGradient>
+      </View>
+
+      {/* Crisp Flying Airplane */}
+      <Image
+        source={require('../../../assets/images/splash-plane.png')}
+        style={[
+          sharedStyles.heroPlaneImg,
+          {
+            width: planeWidth,
+            height: planeHeight,
+            transform: [{ rotate: '-10deg' }],
+          },
+        ]}
+        resizeMode="contain"
+        fadeDuration={0}
+      />
+
+      {/* Foreground fluffy white clouds at bottom edge blending into white sheet */}
+      <View style={sharedStyles.bottomCloudsRow}>
+        <View style={[sharedStyles.cloudPuffFg, { width: 92, height: 52, left: -14, bottom: -10 }]} />
+        <View style={[sharedStyles.cloudPuffFg, { width: 78, height: 48, left: 48, bottom: -16 }]} />
+        <View style={[sharedStyles.cloudPuffFg, { width: 64, height: 36, left: 112, bottom: -18 }]} />
+        <View style={[sharedStyles.cloudPuffFg, { width: 84, height: 48, right: 38, bottom: -14 }]} />
+        <View style={[sharedStyles.cloudPuffFg, { width: 96, height: 56, right: -16, bottom: -8 }]} />
+      </View>
     </View>
   );
 };
@@ -146,7 +254,7 @@ export const AuthBrandLockup: React.FC<AuthBrandLockupProps> = ({
 };
 
 interface InsetAuthFieldProps extends TextInputProps {
-  label: string;
+  label?: string;
   labelRight?: React.ReactNode;
   iconName?: keyof typeof Ionicons.glyphMap;
   errorText?: string;
@@ -190,10 +298,7 @@ export const InsetAuthField: React.FC<InsetAuthFieldProps> = ({
   ];
 
   const boxContent = (
-    <Pressable
-      style={containerStyle}
-      onPress={() => inputRef.current?.focus()}
-    >
+    <View style={containerStyle}>
       {iconName ? (
         <Ionicons name={iconName} size={18} color={iconColor} />
       ) : null}
@@ -201,7 +306,7 @@ export const InsetAuthField: React.FC<InsetAuthFieldProps> = ({
       <TextInput
         ref={inputRef}
         {...inputProps}
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor="#64748B"
         style={[
           sharedStyles.textInput,
           compact && sharedStyles.textInputCompact,
@@ -222,25 +327,29 @@ export const InsetAuthField: React.FC<InsetAuthFieldProps> = ({
       ) : (
         rightElement
       )}
-    </Pressable>
+    </View>
   );
 
   return (
     <View style={sharedStyles.fieldOuter}>
-      <View style={sharedStyles.fieldLabelRow}>
-        <Text
-          allowFontScaling={false}
-          style={[
-            sharedStyles.fieldLabel,
-            compact && sharedStyles.fieldLabelCompact,
-            isFocused && !hasError && sharedStyles.fieldLabelFocused,
-            hasError && sharedStyles.fieldLabelError,
-          ]}
-        >
-          {label}
-        </Text>
-        {labelRight ? labelRight : null}
-      </View>
+      {(label || labelRight) ? (
+        <View style={sharedStyles.fieldLabelRow}>
+          {label ? (
+            <Text
+              allowFontScaling={false}
+              style={[
+                sharedStyles.fieldLabel,
+                compact && sharedStyles.fieldLabelCompact,
+                isFocused && !hasError && sharedStyles.fieldLabelFocused,
+                hasError && sharedStyles.fieldLabelError,
+              ]}
+            >
+              {label}
+            </Text>
+          ) : <View />}
+          {labelRight ? labelRight : null}
+        </View>
+      ) : null}
 
       {shakeAnim ? (
         <Animated.View style={{ transform: [{ translateX: shakeAnim }] }}>
@@ -343,7 +452,132 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
 
 const sharedStyles = StyleSheet.create({
   canvasRoot: {
+    backgroundColor: '#CDEFE7',
     overflow: 'hidden',
+  },
+  orbitRingOuter: {
+    position: 'absolute',
+    top: -40,
+    alignSelf: 'center',
+    width: 420,
+    height: 420,
+    borderRadius: 210,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  orbitRingInner: {
+    position: 'absolute',
+    top: 20,
+    alignSelf: 'center',
+    width: 310,
+    height: 310,
+    borderRadius: 155,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  sparkleDot: {
+    position: 'absolute',
+    borderRadius: 99,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+  },
+  heroStage: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'visible',
+  },
+  globeOuterShadow: {
+    shadowColor: '#066B65',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 24,
+    elevation: 8,
+    marginTop: 14,
+  },
+  globeBody: {
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  latLine: {
+    position: 'absolute',
+    left: -10,
+    right: -10,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  lonEllipse: {
+    position: 'absolute',
+    top: -10,
+    bottom: -10,
+    width: '52%',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  routeArc: {
+    position: 'absolute',
+    width: '72%',
+    height: '44%',
+    borderRadius: 999,
+    borderTopWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 255, 255, 0.78)',
+    transform: [{ rotate: '-18deg' }],
+  },
+  routePin: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 4,
+  },
+  heroPlaneImg: {
+    position: 'absolute',
+    zIndex: 4,
+    marginTop: -6,
+    marginLeft: -10,
+  },
+  cloudCluster: {
+    position: 'absolute',
+    bottom: 24,
+    width: 96,
+    height: 48,
+    zIndex: 1,
+  },
+  cloudLeft: {
+    left: -8,
+  },
+  cloudRight: {
+    right: -8,
+  },
+  cloudPuff: {
+    position: 'absolute',
+    borderRadius: 99,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+  },
+  bottomCloudsRow: {
+    position: 'absolute',
+    left: -24,
+    right: -24,
+    bottom: 0,
+    height: 46,
+    zIndex: 5,
+  },
+  cloudPuffFg: {
+    position: 'absolute',
+    borderRadius: 99,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0D9488',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
   },
   skyGlowTopRight: {
     position: 'absolute',
@@ -463,11 +697,12 @@ const sharedStyles = StyleSheet.create({
   textInput: {
     flex: 1,
     minWidth: 0,
-    minHeight: 42,
+    height: '100%',
+    minHeight: 44,
     fontSize: 15,
     fontWeight: '500',
     color: '#062738',
-    paddingVertical: 8,
+    paddingVertical: 0,
     margin: 0,
     textAlignVertical: 'center',
     includeFontPadding: false,

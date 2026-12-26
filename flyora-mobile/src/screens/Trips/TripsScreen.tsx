@@ -1,17 +1,12 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   FlatList,
   TouchableOpacity,
   TextInput,
   RefreshControl,
-  ActivityIndicator,
-  Platform,
-  Dimensions,
-  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,11 +19,8 @@ import { CreateTripScreen } from './CreateTripScreen';
 import { AllTravelerTripsScreen } from './AllTravelerTripsScreen';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { KycValidationModal } from '../../components/KycValidationModal';
-import { getSafeHeaderPaddingTop, scale, fontScale } from '../../constants/responsive';
+import { getSafeHeaderPaddingTop, scale, verticalScale, fontScale } from '../../constants/responsive';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
-// Global cache for traveler dashboard so tab switching never shows wrong or flickering values
 let cachedTravelerData: {
   trips: any[];
   totalEarnings: number;
@@ -37,33 +29,76 @@ let cachedTravelerData: {
 } | null = null;
 
 interface TripsScreenProps {
-  onOpenChat?: (target?: { userId?: number; userName?: string }) => void;
+  onOpenChat?: () => void;
   onOpenProfile?: () => void;
   onOpenTripDetails?: (tripId: number | string) => void;
   onNavigateToKyc?: () => void;
-  launchAction?: { mode: 'create' | 'all'; nonce: number } | null;
-  onReturnHome?: () => void;
 }
+
+const ACTIVE_TRIP_STATUSES = new Set(['ACTIVE', 'IN_TRANSIT', 'CONFIRMED', 'REQUEST_CREATED', 'SCHEDULED']);
+
+const getAirportCode = (loc: string, fallback: string): string => {
+  if (!loc) return fallback;
+  const match = loc.match(/\(([A-Z]{3})\)/);
+  if (match) return match[1];
+  return loc.trim().substring(0, 3).toUpperCase();
+};
+
+const getCityName = (loc: string, fallback: string): string => {
+  if (!loc) return fallback;
+  return loc.replace(/\s*\([A-Z]{3}\)/, '').split(',')[0].trim() || fallback;
+};
+
+const formatDateLabel = (rawDate?: string): string => {
+  if (!rawDate) return 'Date TBD';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatWeightLabel = (val: any): string => {
+  const num = parseFloat(val);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  return Number.isInteger(num) ? String(num) : num.toFixed(1);
+};
+
+const formatInrCompact = (val: number): string => {
+  if (!Number.isFinite(val) || val === 0) return '₹0';
+  return Number.isInteger(val) ? `₹${val.toLocaleString('en-IN')}` : `₹${val.toFixed(2)}`;
+};
 
 export const TripsScreen: React.FC<TripsScreenProps> = ({
   onOpenChat,
-  onOpenProfile,
-  onOpenTripDetails,
   onNavigateToKyc,
-  launchAction,
-  onReturnHome,
 }) => {
   const { user, kycStatus } = useAuth();
   const insets = useSafeAreaInsets();
   const [trips, setTrips] = useState<any[]>(cachedTravelerData?.trips || []);
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Completed'>('All');
 
-  // KYC validation modal
   const [isKycModalOpen, setIsKycModalOpen] = useState(false);
   const isKycApproved = (kycStatus || user?.kycStatus || '').toUpperCase() === 'APPROVED';
+
+  const [totalEarnings, setTotalEarnings] = useState<number>(
+    cachedTravelerData?.totalEarnings ?? 0
+  );
+  const [completedCount, setCompletedCount] = useState<number>(
+    cachedTravelerData?.completedCount ?? 0
+  );
+  const [deliveredCount, setDeliveredCount] = useState<number>(
+    cachedTravelerData?.deliveredCount ?? 0
+  );
+
+  const [selectedTripId, setSelectedTripId] = useState<number | string | null>(null);
+  const [selectedTripItem, setSelectedTripItem] = useState<any | null>(null);
+  const [isCreatingTrip, setIsCreatingTrip] = useState(false);
+  const [isViewAllOpen, setIsViewAllOpen] = useState(false);
 
   const handleStartCreateTrip = () => {
     if (!isKycApproved) {
@@ -73,73 +108,11 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
     setIsCreatingTrip(true);
   };
 
-  // Stats from backend / bookings (Uses cached data first to eliminate any flashing)
-  const [totalEarnings, setTotalEarnings] = useState<number>(
-    cachedTravelerData?.totalEarnings !== undefined ? cachedTravelerData.totalEarnings : 0.0
-  );
-  const [completedCount, setCompletedCount] = useState<number>(
-    cachedTravelerData?.completedCount !== undefined ? cachedTravelerData.completedCount : 0
-  );
-  const [deliveredCount, setDeliveredCount] = useState<number>(
-    cachedTravelerData?.deliveredCount !== undefined ? cachedTravelerData.deliveredCount : 0
-  );
-
-  // Pulse animation for header Create button
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.05,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    pulseLoop.start();
-    return () => pulseLoop.stop();
-  }, [pulseAnim]);
-
-  // Subscreens state inside Trips tab
-  const [selectedTripId, setSelectedTripId] = useState<number | string | null>(null);
-  const [selectedTripItem, setSelectedTripItem] = useState<any | null>(null);
-  const [isCreatingTrip, setIsCreatingTrip] = useState(false);
-  const [isViewAllOpen, setIsViewAllOpen] = useState(false);
-  const launchedFromHomeRef = useRef<'create' | 'all' | null>(null);
-  const lastLaunchNonceRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!launchAction || launchAction.nonce === lastLaunchNonceRef.current) return;
-    lastLaunchNonceRef.current = launchAction.nonce;
-
-    if (launchAction.mode === 'create') {
-      if (!isKycApproved) {
-        setIsKycModalOpen(true);
-        return;
-      }
-      launchedFromHomeRef.current = 'create';
-      setSelectedTripId(null);
-      setIsViewAllOpen(false);
-      setIsCreatingTrip(true);
-    } else if (launchAction.mode === 'all') {
-      launchedFromHomeRef.current = 'all';
-      setSelectedTripId(null);
-      setIsCreatingTrip(false);
-      setIsViewAllOpen(true);
-    }
-  }, [launchAction, isKycApproved]);
-
   const fetchTripsAndStats = useCallback(async () => {
     try {
-      // 1. Fetch dashboard overview matching Web Traveler page
       const overviewRes = await apiFetch('/api/traveler/dashboard-overview/');
       let tripList: any[] = [];
-      let earnings = 0.0;
+      let earnings = 0;
       let delivered = 0;
       let completed = 0;
 
@@ -150,6 +123,8 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
 
         if (typeof overviewRes.data.total_earnings === 'number') {
           earnings = overviewRes.data.total_earnings;
+        } else if (overviewRes.data.total_earnings) {
+          earnings = parseFloat(overviewRes.data.total_earnings) || 0;
         }
         if (typeof overviewRes.data.completed_trips === 'number') {
           completed = overviewRes.data.completed_trips;
@@ -158,7 +133,6 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
           delivered = overviewRes.data.delivered_packages;
         }
       } else {
-        // Fallback: direct trips endpoint
         const tripsRes = await apiFetch('/api/trips/?user_only=true&page_size=100');
         if (tripsRes.success && tripsRes.data) {
           const raw = Array.isArray(tripsRes.data.results)
@@ -175,20 +149,22 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
       setCompletedCount(completed);
       setDeliveredCount(delivered);
 
-      // Update cache
       cachedTravelerData = {
         trips: tripList,
         totalEarnings: earnings,
         completedCount: completed,
         deliveredCount: delivered,
       };
-    } catch (e) {
-      console.log('Error fetching traveler trips:', e);
+    } catch {
+      // Offline fallback keeps cached state
     }
   }, []);
 
   useEffect(() => {
-    fetchTripsAndStats();
+    const timer = setTimeout(() => {
+      void fetchTripsAndStats();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchTripsAndStats]);
 
   const onRefresh = async () => {
@@ -222,7 +198,24 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
     );
   };
 
-  // Filtered trips list matching web
+  const { activeRoutesCount, totalAvailableKg } = useMemo(() => {
+    let activeCount = 0;
+    let spareKg = 0;
+
+    trips.forEach((t) => {
+      const status = String(t?.status || 'Active').toUpperCase().trim();
+      if (ACTIVE_TRIP_STATUSES.has(status)) {
+        activeCount += 1;
+        spareKg += parseFloat(t?.available_weight ?? t?.capacity_weight) || 0;
+      }
+    });
+
+    return {
+      activeRoutesCount: activeCount,
+      totalAvailableKg: spareKg,
+    };
+  }, [trips]);
+
   const filteredTrips = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return trips.filter((t) => {
@@ -230,41 +223,33 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
         !q ||
         (t.from_location && t.from_location.toLowerCase().includes(q)) ||
         (t.to_location && t.to_location.toLowerCase().includes(q)) ||
+        (t.airline && t.airline.toLowerCase().includes(q)) ||
         (t.available_weight && String(t.available_weight).includes(q));
 
+      const rawStatus = String(t.status || 'Active').toUpperCase().trim();
       const matchesStatus =
         statusFilter === 'All' ||
-        (t.status || 'Active').toLowerCase() === statusFilter.toLowerCase();
+        (statusFilter === 'Active' && ACTIVE_TRIP_STATUSES.has(rawStatus)) ||
+        (statusFilter === 'Completed' &&
+          (rawStatus === 'COMPLETED' || rawStatus === 'PAYMENT_RELEASED'));
 
       return matchesSearch && matchesStatus;
     });
   }, [trips, searchQuery, statusFilter]);
 
-  // Top 3 Active Trips for Main Screen (as requested by user)
-  const topActiveTrips = useMemo(() => {
-    const activeOnly = filteredTrips.filter((t) => {
-      const s = (t.status || 'Active').toUpperCase();
-      return s === 'ACTIVE' || s === 'IN_TRANSIT';
-    });
-    // If not enough active trips, fallback to first 3 of filtered trips
-    const sourceList = activeOnly.length > 0 ? activeOnly : filteredTrips;
-    return sourceList.slice(0, 3);
-  }, [filteredTrips]);
+  const displayedTrips = useMemo(() => {
+    if (searchQuery.trim().length > 0 || statusFilter !== 'All') {
+      return filteredTrips;
+    }
+    return filteredTrips.slice(0, 5);
+  }, [filteredTrips, searchQuery, statusFilter]);
 
-  // If viewing all trips in dedicated screen
   if (isViewAllOpen) {
     return (
       <AllTravelerTripsScreen
         trips={trips}
-        onBack={() => {
-          setIsViewAllOpen(false);
-          if (launchedFromHomeRef.current === 'all' && onReturnHome) {
-            launchedFromHomeRef.current = null;
-            onReturnHome();
-          }
-        }}
+        onBack={() => setIsViewAllOpen(false)}
         onSelectTrip={(trip) => {
-          launchedFromHomeRef.current = null;
           setIsViewAllOpen(false);
           setSelectedTripItem(trip);
           setSelectedTripId(trip.id || trip.trip_id || null);
@@ -277,7 +262,6 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
     );
   }
 
-  // If viewing details of a specific trip
   if (selectedTripId) {
     return (
       <TripDetailsScreen
@@ -292,19 +276,11 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
     );
   }
 
-  // If creating a new trip
   if (isCreatingTrip) {
     return (
       <CreateTripScreen
-        onBack={() => {
-          setIsCreatingTrip(false);
-          if (launchedFromHomeRef.current === 'create' && onReturnHome) {
-            launchedFromHomeRef.current = null;
-            onReturnHome();
-          }
-        }}
+        onBack={() => setIsCreatingTrip(false)}
         onTripCreated={() => {
-          launchedFromHomeRef.current = null;
           setIsCreatingTrip(false);
           fetchTripsAndStats();
         }}
@@ -314,99 +290,87 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* ── ONLY TOP EMERALD HEADER STAYS FIXED (Exact same as Sender & Profile) ── */}
+      {/* Fixed Header */}
       <View style={styles.header}>
         <LinearGradient
           colors={['#033D37', '#065F56', '#089A8D']}
-          locations={[0, 0.45, 1]}
+          locations={[0, 0.5, 1]}
           style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) }]}
         >
-          {/* Top Bar: Title & Action Buttons */}
+          {/* Top Bar */}
           <View style={styles.topBar}>
-            <View style={{ flex: 1, minWidth: 0, marginRight: scale(8) }}>
-              <Text style={styles.headerSubtitle} numberOfLines={1}>TRAVEL & LOGISTICS</Text>
-              <View style={styles.nameRow}>
-                <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Trip & Earn</Text>
-                <Ionicons name="airplane" size={20} color="#2DD4BF" style={{ marginLeft: 6 }} />
-              </View>
+            <View style={styles.titleBlock}>
+              <Text style={styles.headerTitle}>My Trips</Text>
+              <Text style={styles.headerSub}>Manage routes & spare baggage</Text>
             </View>
 
-            <View style={styles.headerIconsRow}>
-              {/* Prominent Animated Post Trip CTA Button */}
-              <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-                <TouchableOpacity
-                  style={styles.headerPostTripBtn}
-                  onPress={handleStartCreateTrip}
-                  activeOpacity={0.85}
-                >
-                  <LinearGradient
-                    colors={['#2DD4BF', '#089A8D']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.headerPostTripGradient}
-                  >
-                    <Ionicons name="add-circle" size={scale(17)} color="#FFFFFF" />
-                    <Text style={styles.headerPostTripText}>Post Trip</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </Animated.View>
-            </View>
+            <TouchableOpacity
+              style={styles.headerPostTripBtn}
+              onPress={handleStartCreateTrip}
+              activeOpacity={0.86}
+            >
+              <Ionicons name="add" size={17} color="#033D37" />
+              <Text style={styles.headerPostTripText}>Post Trip</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Total Earnings Highlight in Header (Signature Mobile Theme) */}
+          {/* Earnings & Spare Capacity Strip (Clean, no "Live Rates") */}
           <View style={styles.earningsBanner}>
-            <View style={styles.earningsLeft}>
-              <Text style={styles.earningsLabel}>TOTAL TRAVELER EARNINGS</Text>
-              <View style={styles.earningsAmountRow}>
-                <Text style={styles.currencySymbol}>₹</Text>
-                <Text style={styles.earningsMain}>{Math.floor(totalEarnings).toLocaleString()}</Text>
-                <Text style={styles.earningsDecimal}>.{(totalEarnings % 1).toFixed(2).substring(2)}</Text>
-              </View>
+            <View style={styles.earningsCol}>
+              <Text style={styles.earningsLabel}>Total Earnings</Text>
+              <Text style={styles.earningsValue} numberOfLines={1}>
+                {formatInrCompact(totalEarnings)}
+              </Text>
             </View>
 
-            <View style={styles.statusPills}>
-              <View style={styles.activePill}>
-                <Ionicons name="flash" size={12} color="#2DD4BF" />
-                <Text style={styles.activePillText}>Live Rates</Text>
-              </View>
+            <View style={styles.earningsDivider} />
+
+            <View style={styles.earningsColRight}>
+              <Text style={styles.earningsLabel}>Available Space</Text>
+              <Text style={styles.earningsValue} numberOfLines={1}>
+                {formatWeightLabel(totalAvailableKg)} kg
+              </Text>
             </View>
           </View>
 
-          {/* 3 Glassmorphism Stat Cards */}
+          {/* 3 Clean Header KPI Cards (No dots, no zero-padding) */}
           <View style={styles.statsGrid}>
-            {/* Stat 1: Listed Trips */}
             <View style={styles.statCard}>
               <View style={styles.statIconBox}>
-                <Ionicons name="airplane" size={17} color="#FFFFFF" />
+                <Ionicons name="airplane" size={16} color="#5EEAD4" />
               </View>
-                <Text style={styles.statValue} numberOfLines={1}>{String(trips.length).padStart(2, '0')}</Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Active Routes</Text>
+              <Text style={styles.statValue}>{activeRoutesCount}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                Active Routes
+              </Text>
             </View>
 
-            {/* Stat 2: Delivered Packages */}
             <View style={styles.statCard}>
               <View style={styles.statIconBox}>
-                <Ionicons name="cube-outline" size={17} color="#FFFFFF" />
+                <Ionicons name="cube-outline" size={16} color="#FDE68A" />
               </View>
-              <Text style={styles.statValue} numberOfLines={1}>{String(deliveredCount).padStart(2, '0')}</Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Delivered</Text>
+              <Text style={styles.statValue}>{deliveredCount}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                Delivered
+              </Text>
             </View>
 
-            {/* Stat 3: Completed Deliveries */}
             <View style={styles.statCard}>
               <View style={styles.statIconBox}>
-                <Ionicons name="checkmark-done-circle-outline" size={17} color="#FFFFFF" />
+                <Ionicons name="checkmark-done-circle-outline" size={16} color="#6EE7B7" />
               </View>
-              <Text style={styles.statValue} numberOfLines={1}>{String(completedCount).padStart(2, '0')}</Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>• Completed</Text>
+              <Text style={styles.statValue}>{completedCount}</Text>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                Completed
+              </Text>
             </View>
           </View>
         </LinearGradient>
       </View>
 
-      {/* ── SCROLLABLE LIST WITH SEARCH, FILTER & ROUTES ALL SCROLLING TOGETHER ── */}
+      {/* Scrollable Trips List */}
       <FlatList
-        data={topActiveTrips}
+        data={displayedTrips}
         keyExtractor={(item) => `trip-${item.id}`}
         contentContainerStyle={styles.tripsListContent}
         showsVerticalScrollIndicator={false}
@@ -419,13 +383,12 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
         }
         ListHeaderComponent={
           <View>
-            {/* Search & Filter Section (Now scrolls smoothly together with trips) */}
             <View style={styles.searchSection}>
               <View style={styles.searchBar}>
-                <Ionicons name="search" size={18} color="#94A3B8" />
+                <Ionicons name="search" size={17} color="#94A3B8" />
                 <TextInput
                   style={styles.searchInput}
-                  placeholder="Search by city, airport (AMD, Surat, Idar)..."
+                  placeholder="Search city, airport, or airline..."
                   placeholderTextColor="#94A3B8"
                   value={searchQuery}
                   onChangeText={setSearchQuery}
@@ -437,101 +400,133 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                 )}
               </View>
 
-              {/* Filter Pills */}
-              <View style={styles.filterPillsRow}>
-                {(['All', 'Active', 'Completed'] as const).map((f) => (
-                  <TouchableOpacity
-                    key={f}
-                    style={[styles.filterPill, statusFilter === f && styles.filterPillActive]}
-                    onPress={() => setStatusFilter(f)}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.filterPillText,
-                        statusFilter === f && styles.filterPillTextActive,
-                      ]}
+              <View style={styles.segmentedBar}>
+                {(['All', 'Active', 'Completed'] as const).map((f) => {
+                  const isActive = statusFilter === f;
+                  return (
+                    <TouchableOpacity
+                      key={f}
+                      style={[styles.segmentBtn, isActive && styles.segmentBtnActive]}
+                      onPress={() => setStatusFilter(f)}
+                      activeOpacity={0.75}
                     >
-                      {f}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>
+                        {f}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
 
-            {/* Section Heading: My Listed Routes with View All button on the right */}
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionTitleWithBar}>
                 <View style={styles.tealAccentBar} />
-                <Text style={styles.sectionTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-                  My Listed Routes ({topActiveTrips.length}{trips.length > 3 ? ` of ${trips.length}` : ''})
+                <Text style={styles.sectionTitle}>
+                  Listed Routes ({filteredTrips.length})
                 </Text>
               </View>
 
-              {/* View All Button on Right Side */}
-              <TouchableOpacity
-                style={styles.viewAllBtn}
-                onPress={() => setIsViewAllOpen(true)}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.viewAllBtnText}>View All</Text>
-                <Ionicons name="chevron-forward" size={14} color="#089A8D" />
-              </TouchableOpacity>
+              {trips.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setIsViewAllOpen(true)}
+                  hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                >
+                  <Text style={styles.viewAllLink}>View All ({trips.length}) &gt;</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         }
         ListEmptyComponent={
           <View style={styles.emptyTripsCard}>
             <View style={styles.emptyIconCircle}>
-              <Ionicons name="airplane-outline" size={28} color="#94A3B8" />
+              <Ionicons name="airplane-outline" size={26} color="#089A8D" />
             </View>
-            <Text style={styles.emptyTripsTitle}>No trips listed</Text>
-            <Text style={styles.emptyTripsSubtitle}>
-              Monetize your unused luggage space by listing your upcoming flight, train, or road route.
+            <Text style={styles.emptyTripsTitle}>
+              {searchQuery || statusFilter !== 'All' ? 'No matching trips' : 'No trips listed yet'}
             </Text>
-            <TouchableOpacity
-              style={styles.emptyCreateBtn}
-              onPress={handleStartCreateTrip}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="add" size={17} color="#FFFFFF" />
-              <Text style={styles.emptyCreateBtnText}>Post a Trip</Text>
-            </TouchableOpacity>
+            <Text style={styles.emptyTripsSubtitle}>
+              {searchQuery || statusFilter !== 'All'
+                ? 'Try clearing your search or switching the status filter.'
+                : 'List your upcoming flight or route to share spare luggage space and earn.'}
+            </Text>
+            {!searchQuery && statusFilter === 'All' && (
+              <TouchableOpacity
+                style={styles.emptyCreateBtn}
+                onPress={handleStartCreateTrip}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="add" size={17} color="#FFFFFF" />
+                <Text style={styles.emptyCreateBtnText}>Post a Trip</Text>
+              </TouchableOpacity>
+            )}
           </View>
+        }
+        ListFooterComponent={
+          filteredTrips.length > displayedTrips.length ? (
+            <TouchableOpacity
+              style={styles.showAllFooterBtn}
+              onPress={() => setIsViewAllOpen(true)}
+              activeOpacity={0.82}
+            >
+              <Text style={styles.showAllFooterText}>
+                View all {filteredTrips.length} routes
+              </Text>
+              <Ionicons name="arrow-forward" size={15} color="#089A8D" />
+            </TouchableOpacity>
+          ) : undefined
         }
         renderItem={({ item: trip }) => {
           const tripId = trip.id;
-          const fromLoc = trip.from_location || 'Ahmedabad (AMD)';
-          const toLoc = trip.to_location || 'Surat (STV)';
-          const depDate = trip.departure_date || '2026-11-18';
-          const space = trip.available_weight || trip.capacity_weight || '15.00';
-          const rate = trip.price_per_kg || '10.00';
-          const rawStatus = (trip.status || 'Active').trim();
-          const displayStatus = rawStatus.toUpperCase();
+          const fromLoc = trip.from_location || 'Origin';
+          const toLoc = trip.to_location || 'Destination';
+          const fromCode = getAirportCode(fromLoc, 'ORG');
+          const fromCity = getCityName(fromLoc, fromLoc);
+          const toCode = getAirportCode(toLoc, 'DST');
+          const toCity = getCityName(toLoc, toLoc);
 
-          // Dynamic status colors based on actual backend status
+          const depDate = formatDateLabel(trip.departure_date);
+          const space = formatWeightLabel(trip.available_weight ?? trip.capacity_weight ?? 0);
+          const rate = trip.price_per_kg ? formatWeightLabel(trip.price_per_kg) : '0';
+          const airlineName =
+            trip.airline && trip.airline !== 'SENDER_REQUEST' ? String(trip.airline) : '';
+          const flightNo = trip.flight_number ? String(trip.flight_number) : '';
+
+          const rawStatus = String(trip.status || 'Active').trim();
+          const displayStatus = rawStatus.toUpperCase();
           const isCompleted = displayStatus === 'COMPLETED' || displayStatus === 'PAYMENT_RELEASED';
           const isPending = displayStatus === 'PENDING' || displayStatus === 'REQUEST_CREATED';
           const isCancelled = displayStatus === 'CANCELLED' || displayStatus === 'REJECTED';
 
-          const bookingsCount = typeof trip.bookings_count === 'number'
-            ? trip.bookings_count
-            : Array.isArray(trip.bookings)
-              ? trip.bookings.length
-              : 0;
+          const bookingsCount =
+            typeof trip.bookings_count === 'number'
+              ? trip.bookings_count
+              : Array.isArray(trip.bookings)
+                ? trip.bookings.length
+                : 0;
 
           return (
             <TouchableOpacity
               style={styles.tripCard}
-              onPress={() => setSelectedTripId(tripId)}
-              activeOpacity={0.88}
+              onPress={() => {
+                setSelectedTripItem(trip);
+                setSelectedTripId(tripId);
+              }}
+              activeOpacity={0.9}
             >
-              {/* Trip Card Top Row */}
+              {/* Card Top Meta Row */}
               <View style={styles.tripCardHeader}>
-                <View style={styles.tripNumberPill}>
-                  <Ionicons name="navigate-circle" size={14} color="#089A8D" />
-                  <Text style={styles.tripNumberText}>TRIP #{tripId}</Text>
+                <View style={styles.tripMetaLeft}>
+                  <Ionicons name="calendar-outline" size={13} color="#089A8D" />
+                  <Text style={styles.dateText}>{depDate}</Text>
+                  {(airlineName || flightNo) ? (
+                    <Text style={styles.airlineText} numberOfLines={1}>
+                      · {[airlineName, flightNo].filter(Boolean).join(' ')}
+                    </Text>
+                  ) : null}
                 </View>
+
                 <View
                   style={[
                     styles.tripStatusBadge,
@@ -553,78 +548,78 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                 </View>
               </View>
 
-              {/* Date Row */}
-              <View style={styles.dateRow}>
-                <Ionicons name="calendar-outline" size={13} color="#089A8D" />
-                <Text style={styles.dateText}>{depDate}</Text>
-              </View>
-
-              {/* Route: From -> To (Clean Mobile Alignment) */}
-              <View style={styles.routeBox}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.routeHeader}>FROM</Text>
+              {/* Boarding-Pass Style Route Display */}
+              <View style={styles.routeDisplayRow}>
+                <View style={styles.routeEndpoint}>
+                  <Text style={styles.airportCode}>{fromCode}</Text>
                   <Text style={styles.cityName} numberOfLines={1}>
-                    {fromLoc}
+                    {fromCity}
                   </Text>
                 </View>
 
-                <View style={styles.routePlaneIconBox}>
-                  <Ionicons name="airplane" size={16} color="#089A8D" />
+                <View style={styles.flightTrackCenter}>
+                  <View style={styles.trackDot} />
+                  <View style={styles.trackLine} />
+                  <View style={styles.routePlaneIconBox}>
+                    <Ionicons name="airplane" size={14} color="#089A8D" />
+                  </View>
+                  <View style={styles.trackLine} />
+                  <View style={styles.trackDot} />
                 </View>
 
-                <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
-                  <Text style={styles.routeHeader}>TO</Text>
+                <View style={[styles.routeEndpoint, { alignItems: 'flex-end' }]}>
+                  <Text style={styles.airportCode}>{toCode}</Text>
                   <Text style={[styles.cityName, { textAlign: 'right' }]} numberOfLines={1}>
-                    {toLoc}
+                    {toCity}
                   </Text>
                 </View>
               </View>
 
-              {/* Space & Rate Metrics */}
-              <View style={styles.metricsRow}>
-                <View style={styles.metricItem}>
-                  <Text style={styles.metricLabel}>AVAILABLE SPACE</Text>
-                  <Text style={styles.metricValue}>{space} KG</Text>
-                </View>
-                <View style={[styles.metricItem, { alignItems: 'flex-end' }]}>
-                  <Text style={styles.metricLabel}>EARNING RATE</Text>
-                  <Text style={[styles.metricValue, { color: '#089A8D' }]}>₹{rate}/kg</Text>
-                </View>
-              </View>
+              <View style={styles.cardDivider} />
 
-              {/* Bottom Action Buttons */}
-              <View style={styles.cardActionsRow}>
-                <TouchableOpacity
-                  style={styles.viewRequestsBtn}
-                  onPress={() => {
-                    setSelectedTripItem(trip);
-                    setSelectedTripId(tripId);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="eye" size={15} color="#FFFFFF" />
-                  <Text style={styles.viewRequestsBtnText}>View Requests</Text>
-                  {bookingsCount > 0 && (
-                    <View style={styles.reqCountBadge}>
-                      <Text style={styles.reqCountBadgeText}>{bookingsCount}</Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
+              {/* Footer: Clean Stats + Action Controls */}
+              <View style={styles.cardFooterRow}>
+                <View style={styles.footerMetrics}>
+                  <View style={styles.footerMetricItem}>
+                    <Text style={styles.metricLabel}>Available</Text>
+                    <Text style={styles.metricValue}>{space} kg</Text>
+                  </View>
+                  <View style={styles.footerMetricDivider} />
+                  <View style={styles.footerMetricItem}>
+                    <Text style={styles.metricLabel}>Rate</Text>
+                    <Text style={[styles.metricValue, { color: '#089A8D' }]}>₹{rate}/kg</Text>
+                  </View>
+                </View>
 
-                <TouchableOpacity
-                  style={styles.deleteTripBtn}
-                  onPress={() => handleDeleteTrip(tripId)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#F43F5E" />
-                </TouchableOpacity>
+                <View style={styles.footerActions}>
+                  <TouchableOpacity
+                    style={styles.viewRequestsBtn}
+                    onPress={() => {
+                      setSelectedTripItem(trip);
+                      setSelectedTripId(tripId);
+                    }}
+                    activeOpacity={0.82}
+                  >
+                    <Text style={styles.viewRequestsBtnText}>
+                      {bookingsCount > 0 ? `Requests (${bookingsCount})` : 'Manage'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.deleteTripBtn}
+                    onPress={() => handleDeleteTrip(tripId)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#E11D48" />
+                  </TouchableOpacity>
+                </View>
               </View>
             </TouchableOpacity>
           );
         }}
       />
 
-      {/* KYC Validation Modal */}
       <KycValidationModal
         isOpen={isKycModalOpen}
         onClose={() => setIsKycModalOpen(false)}
@@ -642,406 +637,327 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FCFB',
+    backgroundColor: '#F6FBF9',
   },
   tripsListContent: {
-    paddingTop: 4,
-    paddingBottom: 90,
+    paddingTop: verticalScale(4),
+    paddingBottom: verticalScale(100),
   },
   header: {
     backgroundColor: '#033D37',
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    borderBottomLeftRadius: scale(28),
+    borderBottomRightRadius: scale(28),
     overflow: 'hidden',
-    ...Shadows.card,
+    ...Shadows.cardHover,
   },
   headerGradient: {
-    paddingTop: Platform.OS === 'ios' ? 52 : 40,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingHorizontal: scale(18),
+    paddingBottom: verticalScale(18),
   },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: verticalScale(14),
+    gap: scale(12),
   },
-  headerSubtitle: {
-    fontSize: fontScale(10),
-    fontWeight: '800',
-    color: '#99F6E4',
-    letterSpacing: 1.2,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
+  titleBlock: {
+    flex: 1,
   },
   headerTitle: {
-    fontSize: fontScale(22),
+    fontSize: fontScale(24),
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.5,
-    flexShrink: 1,
   },
-  headerIconsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 0,
+  headerSub: {
+    fontSize: fontScale(12),
+    fontWeight: '500',
+    color: '#A7D9D3',
+    marginTop: verticalScale(2),
   },
   headerPostTripBtn: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    shadowColor: '#2DD4BF',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  headerPostTripGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 14,
+    gap: scale(4),
+    backgroundColor: '#CCF5EF',
+    paddingHorizontal: scale(13),
+    paddingVertical: verticalScale(8),
+    borderRadius: BorderRadius.full,
   },
   headerPostTripText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.2,
-  },
-  floatingAddBtn: {
-    position: 'absolute',
-    bottom: 24,
-    right: 18,
-    borderRadius: 28,
-    overflow: 'hidden',
-    shadowColor: '#033D37',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
-    zIndex: 99,
-  },
-  floatingAddGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 28,
-  },
-  floatingAddText: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
-  },
-  headerIconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    color: '#033D37',
+    fontSize: fontScale(12.5),
+    fontWeight: '800',
   },
   earningsBanner: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: scale(16),
+    paddingHorizontal: scale(14),
+    paddingVertical: verticalScale(11),
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    marginBottom: 16,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    marginBottom: verticalScale(12),
   },
-  earningsLeft: {
+  earningsCol: {
     flex: 1,
   },
-  earningsLabel: {
-    fontSize: fontScale(9),
-    fontWeight: '800',
-    color: '#99F6E4',
-    letterSpacing: 0.8,
-  },
-  earningsAmountRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: 2,
-  },
-  currencySymbol: {
-    fontSize: fontScale(18),
-    fontWeight: '800',
-    color: '#2DD4BF',
-    marginRight: 2,
-  },
-  earningsMain: {
-    fontSize: fontScale(28),
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-  },
-  earningsDecimal: {
-    fontSize: fontScale(16),
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.7)',
-  },
-  statusPills: {
+  earningsColRight: {
+    flex: 1,
     alignItems: 'flex-end',
   },
-  activePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(45, 212, 191, 0.18)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+  earningsDivider: {
+    width: 1,
+    height: verticalScale(28),
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    marginHorizontal: scale(12),
   },
-  activePillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#2DD4BF',
+  earningsLabel: {
+    fontSize: fontScale(10.5),
+    fontWeight: '600',
+    color: '#A7D9D3',
+  },
+  earningsValue: {
+    fontSize: fontScale(19),
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    marginTop: verticalScale(2),
   },
   statsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: scale(9),
   },
   statCard: {
     flex: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
+    borderRadius: scale(16),
+    paddingVertical: verticalScale(10),
+    paddingHorizontal: scale(8),
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
   },
   statIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    width: scale(28),
+    height: scale(28),
+    borderRadius: scale(14),
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: verticalScale(4),
   },
   statValue: {
-    fontSize: fontScale(16),
+    fontSize: fontScale(18),
     fontWeight: '900',
     color: '#FFFFFF',
+    letterSpacing: -0.3,
   },
-  statSub: {
-    fontSize: fontScale(10),
-    fontWeight: '600',
-    color: '#CCFBF1',
-    marginTop: 2,
-    textAlign: 'center',
+  statLabel: {
+    fontSize: fontScale(10.5),
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.9)',
+    marginTop: verticalScale(2),
   },
   searchSection: {
-    paddingHorizontal: 16,
-    marginTop: 16,
+    paddingHorizontal: scale(16),
+    marginTop: verticalScale(14),
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    height: 44,
-    ...Shadows.card,
+    borderColor: '#D4F2EC',
+    borderRadius: scale(14),
+    paddingHorizontal: scale(12),
+    height: verticalScale(44),
+    ...Shadows.sm,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: fontScale(13),
     fontWeight: '600',
-    color: '#0F172A',
-    marginLeft: 8,
+    color: '#062738',
+    marginLeft: scale(8),
   },
-  filterPillsRow: {
+  segmentedBar: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
+    backgroundColor: '#E6F2EF',
+    borderRadius: scale(12),
+    padding: scale(3),
+    marginTop: verticalScale(10),
   },
-  filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+  segmentBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: verticalScale(7),
+    borderRadius: scale(9),
+  },
+  segmentBtnActive: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    ...Shadows.sm,
   },
-  filterPillActive: {
-    backgroundColor: '#089A8D',
-    borderColor: '#089A8D',
-  },
-  filterPillText: {
-    fontSize: 12,
+  segmentText: {
+    fontSize: fontScale(12),
     fontWeight: '700',
     color: '#64748B',
   },
-  filterPillTextActive: {
-    color: '#FFFFFF',
+  segmentTextActive: {
+    color: '#062738',
+    fontWeight: '800',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: scale(8),
-    paddingHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 12,
+    paddingHorizontal: scale(16),
+    marginTop: verticalScale(18),
+    marginBottom: verticalScale(10),
   },
   sectionTitleWithBar: {
-    flex: 1,
-    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: scale(8),
   },
   tealAccentBar: {
-    width: 4,
-    height: 18,
+    width: scale(3.5),
+    height: verticalScale(17),
     backgroundColor: '#089A8D',
-    borderRadius: 2,
-    flexShrink: 0,
+    borderRadius: scale(2),
   },
   sectionTitle: {
     fontSize: fontScale(16),
-    fontWeight: '900',
-    color: '#0F172A',
-    flexShrink: 1,
-  },
-  viewAllBtn: {
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: '#E6FAF6',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    gap: 3,
-  },
-  viewAllBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#089A8D',
-  },
-  newTripLink: {
-    fontSize: 13,
     fontWeight: '800',
+    color: '#062738',
+    letterSpacing: -0.3,
+  },
+  viewAllLink: {
+    fontSize: fontScale(12),
+    fontWeight: '700',
     color: '#089A8D',
   },
   emptyTripsCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    marginHorizontal: 16,
-    padding: 30,
+    borderRadius: scale(20),
+    marginHorizontal: scale(16),
+    padding: scale(26),
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 1.2,
+    borderColor: '#D4F2EC',
     ...Shadows.card,
   },
   emptyIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#F0FDFA',
+    width: scale(50),
+    height: scale(50),
+    borderRadius: scale(25),
+    backgroundColor: '#E6FAF6',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: verticalScale(10),
   },
   emptyTripsTitle: {
-    fontSize: 16,
+    fontSize: fontScale(15),
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#062738',
   },
   emptyTripsSubtitle: {
-    fontSize: 12,
+    fontSize: fontScale(12),
     fontWeight: '500',
     color: '#64748B',
     textAlign: 'center',
-    marginTop: 6,
-    marginBottom: 16,
-    lineHeight: 18,
+    marginTop: verticalScale(5),
+    marginBottom: verticalScale(14),
+    lineHeight: fontScale(17),
   },
   emptyCreateBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: scale(5),
     backgroundColor: '#089A8D',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 14,
+    paddingHorizontal: scale(16),
+    paddingVertical: verticalScale(9),
+    borderRadius: scale(12),
   },
   emptyCreateBtnText: {
-    fontSize: 13,
+    fontSize: fontScale(12.5),
     fontWeight: '800',
     color: '#FFFFFF',
   },
+  showAllFooterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: scale(6),
+    marginHorizontal: scale(16),
+    marginTop: verticalScale(4),
+    paddingVertical: verticalScale(12),
+    backgroundColor: '#FFFFFF',
+    borderRadius: scale(14),
+    borderWidth: 1,
+    borderColor: '#D4F2EC',
+  },
+  showAllFooterText: {
+    fontSize: fontScale(13),
+    fontWeight: '800',
+    color: '#089A8D',
+  },
   tripCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: scale(20),
+    marginHorizontal: scale(16),
+    marginBottom: verticalScale(12),
+    padding: scale(16),
+    borderWidth: 1.2,
+    borderColor: '#D8F3ED',
     ...Shadows.card,
   },
   tripCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
+    marginBottom: verticalScale(12),
+    gap: scale(8),
   },
-  tripNumberPill: {
+  tripMetaLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 1,
-    minWidth: 0,
-    gap: 4,
+    gap: scale(5),
+    flex: 1,
   },
-  tripNumberText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#1E293B',
+  dateText: {
+    fontSize: fontScale(11.5),
+    fontWeight: '700',
+    color: '#334155',
+  },
+  airlineText: {
+    fontSize: fontScale(11),
+    fontWeight: '600',
+    color: '#64748B',
+    flexShrink: 1,
   },
   tripStatusBadge: {
     backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: scale(9),
+    paddingVertical: verticalScale(3),
+    borderRadius: BorderRadius.full,
   },
   tripStatusBadgeCompleted: {
     backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
   },
   tripStatusBadgePending: {
     backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
   },
   tripStatusBadgeCancelled: {
     backgroundColor: '#FFF1F2',
-    borderColor: '#FECDD3',
   },
   tripStatusText: {
-    fontSize: 10,
+    fontSize: fontScale(10),
     fontWeight: '800',
     color: '#059669',
-    letterSpacing: 0.5,
+    textTransform: 'capitalize',
   },
   tripStatusTextCompleted: {
     color: '#2563EB',
@@ -1052,117 +968,113 @@ const styles = StyleSheet.create({
   tripStatusTextCancelled: {
     color: '#E11D48',
   },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F8FAFC',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginBottom: 12,
-  },
-  dateText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  routeBox: {
+  routeDisplayRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    marginBottom: 12,
   },
-  routeHeader: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 0.5,
-    marginBottom: 2,
+  routeEndpoint: {
+    minWidth: scale(72),
+    maxWidth: scale(110),
+  },
+  airportCode: {
+    fontSize: fontScale(21),
+    fontWeight: '900',
+    color: '#062738',
+    letterSpacing: -0.5,
   },
   cityName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: fontScale(11.5),
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: verticalScale(1),
   },
-  routePlaneIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#E6FAF6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    transform: [{ rotate: '45deg' }],
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-    marginBottom: 14,
-  },
-  metricItem: {
-    alignItems: 'flex-start',
-  },
-  metricLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 0.5,
-  },
-  metricValue: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#0F172A',
-    marginTop: 2,
-  },
-  cardActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  viewRequestsBtn: {
+  flightTrackCenter: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: scale(8),
+  },
+  trackDot: {
+    width: scale(5),
+    height: scale(5),
+    borderRadius: scale(2.5),
+    backgroundColor: '#99F6E4',
+  },
+  trackLine: {
+    flex: 1,
+    height: 1.5,
+    backgroundColor: '#D4F2EC',
+  },
+  routePlaneIconBox: {
+    width: scale(28),
+    height: scale(28),
+    borderRadius: scale(14),
+    backgroundColor: '#E6FAF6',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#033D37',
-    borderRadius: 12,
-    height: 40,
+    alignItems: 'center',
+    marginHorizontal: scale(4),
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: '#EEF5F3',
+    marginVertical: verticalScale(12),
+  },
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: scale(10),
+  },
+  footerMetrics: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  footerMetricItem: {
+    paddingRight: scale(10),
+  },
+  footerMetricDivider: {
+    width: 1,
+    height: verticalScale(24),
+    backgroundColor: '#E2E8F0',
+    marginRight: scale(10),
+  },
+  metricLabel: {
+    fontSize: fontScale(10),
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  metricValue: {
+    fontSize: fontScale(13.5),
+    fontWeight: '900',
+    color: '#062738',
+    marginTop: verticalScale(1),
+  },
+  footerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(7),
+  },
+  viewRequestsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(4),
+    backgroundColor: '#065F56',
+    paddingHorizontal: scale(12),
+    height: verticalScale(34),
+    borderRadius: scale(10),
   },
   viewRequestsBtnText: {
-    fontSize: 12,
+    fontSize: fontScale(12),
     fontWeight: '800',
     color: '#FFFFFF',
   },
-  reqCountBadge: {
-    backgroundColor: '#2DD4BF',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 8,
-  },
-  reqCountBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#033D37',
-  },
   deleteTripBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: scale(34),
+    height: verticalScale(34),
+    borderRadius: scale(10),
     backgroundColor: '#FFF1F2',
-    borderWidth: 1,
-    borderColor: '#FFE4E6',
     justifyContent: 'center',
     alignItems: 'center',
   },

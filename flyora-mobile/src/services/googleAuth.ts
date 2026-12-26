@@ -1,118 +1,71 @@
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
-import { Platform } from 'react-native';
+import * as Linking from 'expo-linking';
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Google Client ID (same client ID used on web or Android)
-export const GOOGLE_CLIENT_ID = '1086456796372-b5dijct15asf51gsb9tf4rhdfnnnj58c.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
+  '1086456796372-b5dijct15asf51gsb9tf4rhdfnnnj58c.apps.googleusercontent.com';
 
-const discovery = {
-  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  tokenEndpoint: 'https://oauth2.googleapis.com/token',
-  revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
-  userInfoEndpoint: 'https://www.googleapis.com/oauth2/v3/userinfo',
-};
+export const GOOGLE_HTTPS_REDIRECT_URI =
+  process.env.EXPO_PUBLIC_GOOGLE_REDIRECT_URI ||
+  'https://flyorago.me/mobile-auth-callback.html';
 
 /**
- * Initiates Google OAuth authentication flow on mobile (iOS, Android, and Web).
- * Obtains either an ID token or access token from Google, then fetches user profile.
+ * Launches real Google OAuth2 in the system browser via expo-web-browser.
+ * Uses an HTTPS redirect URI (https://flyorago.me/mobile-auth-callback.html)
+ * because Google Web OAuth clients block custom schemes (exp://, flyorago://).
+ * The callback page bounces the fragment (#id_token=...) back to the app's Linking URL.
  */
-export async function promptGoogleAuth(): Promise<{
-  success: boolean;
-  credential?: string;
-  access_token?: string;
-  email?: string;
-  name?: string;
-  picture?: string;
-  message?: string;
+export async function promptGoogleIdToken(): Promise<{
+  idToken?: string;
+  cancelled?: boolean;
+  error?: string;
 }> {
   try {
-    const redirectUri = AuthSession.makeRedirectUri({
-      scheme: 'flyorago',
-      path: 'oauth',
+    const appReturnUrl = Linking.createURL('auth');
+    const nonce = `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+
+    const params = new URLSearchParams({
+      client_id: GOOGLE_WEB_CLIENT_ID,
+      redirect_uri: GOOGLE_HTTPS_REDIRECT_URI,
+      response_type: 'id_token',
+      scope: 'openid email profile',
+      nonce,
+      state: appReturnUrl,
+      prompt: 'select_account',
     });
 
-    const state = Math.random().toString(36).substring(2, 15);
-
-    // Build authorization request for Google OAuth
-    const authUrl =
-      `${discovery.authorizationEndpoint}?` +
-      `client_id=${encodeURIComponent(GOOGLE_CLIENT_ID)}` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&response_type=token%20id_token` +
-      `&scope=${encodeURIComponent('openid email profile')}` +
-      `&nonce=${Math.random().toString(36).substring(2, 15)}` +
-      `&state=${state}` +
-      `&prompt=select_account`;
-
-    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, appReturnUrl);
 
     if (result.type === 'cancel' || result.type === 'dismiss') {
-      return { success: false, message: 'Google sign-in was cancelled.' };
+      return { cancelled: true, error: 'Google sign-in was cancelled.' };
     }
 
-    if (result.type === 'success' && result.url) {
-      // Parse parameters from redirect URL (hash or query)
-      const url = result.url;
-      let paramsString = '';
-
-      if (url.includes('#')) {
-        paramsString = url.split('#')[1];
-      } else if (url.includes('?')) {
-        paramsString = url.split('?')[1];
-      }
-
-      const params = new URLSearchParams(paramsString);
-      const idToken = params.get('id_token');
-      const accessToken = params.get('access_token');
-
-      if (idToken) {
-        return {
-          success: true,
-          credential: idToken,
-          access_token: accessToken || undefined,
-        };
-      }
-
-      if (accessToken) {
-        // Fetch user info from Google
-        try {
-          const userinfoResp = await fetch(discovery.userInfoEndpoint, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-          if (userinfoResp.ok) {
-            const profile = await userinfoResp.json();
-            return {
-              success: true,
-              access_token: accessToken,
-              email: profile.email,
-              name: profile.name,
-              picture: profile.picture,
-            };
-          }
-        } catch (fetchErr: any) {
-          console.warn('Failed fetching Google userinfo:', fetchErr);
-        }
-
-        return {
-          success: true,
-          access_token: accessToken,
-        };
-      }
-
-      return {
-        success: false,
-        message: 'No tokens received from Google authentication.',
-      };
+    if (result.type !== 'success' || !result.url) {
+      return { error: 'Google sign-in did not complete.' };
     }
 
-    return { success: false, message: 'Google sign-in did not complete.' };
-  } catch (error: any) {
-    console.error('promptGoogleAuth error:', error);
-    return {
-      success: false,
-      message: error?.message || 'Google sign-in encounterd an error.',
-    };
+    // Google returns id_token in URL fragment (#id_token=...) or query string
+    const urlParts = result.url.split('#');
+    const fragment = urlParts[1] || '';
+    const query = (urlParts[0].split('?')[1] || '');
+    const hashParams = new URLSearchParams(fragment);
+    const queryParams = new URLSearchParams(query);
+
+    const idToken = hashParams.get('id_token') || queryParams.get('id_token');
+    const err = hashParams.get('error') || queryParams.get('error');
+
+    if (err) {
+      return { error: `Google Auth error: ${err}` };
+    }
+    if (!idToken) {
+      return { error: 'No Google ID token returned. Check OAuth redirect URI configuration.' };
+    }
+
+    return { idToken };
+  } catch (e: any) {
+    return { error: e?.message || 'Failed to launch Google Sign-In.' };
   }
 }

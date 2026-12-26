@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Storage, STORAGE_KEYS } from '../services/storage';
-import { apiFetch, onAuthExpired, resolveMediaUrl, UserProfile } from '../services/api';
+import { apiFetch, UserProfile } from '../services/api';
 
 interface SignupPayload {
   firstName: string;
@@ -17,14 +17,13 @@ interface AuthContextType {
   isLoading: boolean;
   kycStatus: 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
   currentRole: 'sender' | 'traveler';
-  login: (email: string, password: string) => Promise<{ success: boolean; message?: string; errorCode?: string | null; errors?: any; isVerified?: boolean; email?: string }>;
-  loginWithGoogle: (credential?: string, directPayload?: { access_token?: string; email?: string; name?: string; picture?: string }) => Promise<{ success: boolean; message?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; message?: string; errorCode?: string | null; errors?: any }>;
+  loginWithGoogle: (credential?: string) => Promise<{ success: boolean; message?: string }>;
   signup: (payload: SignupPayload) => Promise<{ success: boolean; message?: string }>;
   verifyOtp: (email: string, otp: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
   quickDemoLogin: (role: 'sender' | 'traveler') => Promise<void>;
   updateKycStatus: (status: 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED') => Promise<void>;
-  updateUserAvatar: (avatarUrl: string) => Promise<void>;
   switchRole: () => void;
 }
 
@@ -37,15 +36,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [currentRole, setCurrentRole] = useState<'sender' | 'traveler'>('sender');
   const [kycStatus, setKycStatus] = useState<'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED'>('NOT_SUBMITTED');
 
-  useEffect(() => {
-    const unsubscribe = onAuthExpired(() => {
-      setToken(null);
-      setUser(null);
-      setKycStatus('NOT_SUBMITTED');
-    });
-    return unsubscribe;
-  }, []);
-
   // Load stored credentials on mount
   useEffect(() => {
     async function restoreSession() {
@@ -55,7 +45,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const storedName = await Storage.getItem(STORAGE_KEYS.USER_NAME);
         const storedEmail = await Storage.getItem(STORAGE_KEYS.USER_EMAIL);
         const storedRole = (await Storage.getItem(STORAGE_KEYS.USER_ROLE)) as 'sender' | 'traveler' | null;
-        const storedAvatar = await Storage.getItem(STORAGE_KEYS.USER_AVATAR);
         const storedKyc = (await Storage.getItem(STORAGE_KEYS.KYC_STATUS)) as any;
 
         if (storedToken && storedUserId) {
@@ -66,7 +55,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             email: storedEmail || '',
             role: storedRole || 'sender',
             kycStatus: storedKyc || 'APPROVED',
-            avatarUrl: resolveMediaUrl(storedAvatar) || '',
             trustScore: 4.9,
             completedDeliveries: 12,
             completedTrips: 8,
@@ -88,6 +76,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const login = async (email: string, password: string) => {
+    setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
       const res = await apiFetch('/api/auth/login/', {
@@ -96,6 +85,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
 
       if (!res.success) {
+        setIsLoading(false);
         const errorCode = res?.errors?.error_code || null;
         return {
           success: false,
@@ -105,71 +95,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
       }
 
-      const resData = res.data || {};
-      const isVerified = resData?.is_verified ?? resData?.user?.is_verified ?? true;
-
-      if (isVerified === false) {
-        return {
-          success: false,
-          isVerified: false,
-          email: cleanEmail,
-          message: 'Please verify your email address to activate your account.',
-        };
-      }
-
-      const accessToken =
-        resData?.tokens?.access ||
-        resData?.accessToken ||
-        resData?.access ||
-        resData?.token ||
-        '';
-      if (!accessToken) {
-        return {
-          success: false,
-          message: 'Authentication token missing from server response.',
-        };
-      }
-
-      const refreshToken = resData?.tokens?.refresh || resData?.refreshToken || resData?.refresh || '';
+      const resData = res.data;
+      const accessToken = resData?.tokens?.access || resData?.accessToken || 'demo_token';
+      const refreshToken = resData?.tokens?.refresh || '';
       const userId = String(resData?.userId || resData?.user?.id || 'usr-1');
-      const userEmail = resData?.email || resData?.user?.email || cleanEmail;
-      const fullName =
-        resData?.fullName ||
-        resData?.user?.fullName ||
-        `${resData?.user?.first_name || ''} ${resData?.user?.last_name || ''}`.trim() ||
-        'Flyora User';
+      const fullName = resData?.fullName || resData?.user?.fullName || `${resData?.user?.first_name || ''} ${resData?.user?.last_name || ''}`.trim() || 'Flyora User';
       const userRole = (resData?.role || resData?.user?.role || 'sender') as 'sender' | 'traveler';
-      const userKyc = (
-        resData?.kycStatus ||
-        resData?.user?.profile?.kyc_status ||
-        resData?.profile?.kyc_status ||
-        resData?.user?.kyc_status ||
-        'APPROVED'
-      ).toUpperCase() as any;
-
-      const userAvatar = resolveMediaUrl(resData?.avatar || resData?.user?.avatar || resData?.user?.avatar_url) || '';
+      const userKyc = (resData?.kycStatus || resData?.profile?.kyc_status || 'APPROVED').toUpperCase() as any;
 
       await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
       if (refreshToken) await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
       await Storage.setItem(STORAGE_KEYS.USER_ID, userId);
       await Storage.setItem(STORAGE_KEYS.USER_NAME, fullName);
-      await Storage.setItem(STORAGE_KEYS.USER_EMAIL, userEmail);
+      await Storage.setItem(STORAGE_KEYS.USER_EMAIL, cleanEmail);
       await Storage.setItem(STORAGE_KEYS.USER_ROLE, userRole);
-      if (userAvatar) {
-        await Storage.setItem(STORAGE_KEYS.USER_AVATAR, userAvatar);
-      } else {
-        await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
-      }
       await Storage.setItem(STORAGE_KEYS.KYC_STATUS, userKyc);
 
       setToken(accessToken);
       setUser({
         id: userId,
         fullName,
-        email: userEmail,
+        email: cleanEmail,
         role: userRole,
         kycStatus: userKyc,
-        avatarUrl: userAvatar,
         trustScore: 4.95,
         completedDeliveries: 14,
         completedTrips: 9,
@@ -177,78 +125,49 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setCurrentRole(userRole === 'traveler' ? 'traveler' : 'sender');
       setKycStatus(userKyc);
 
+      setIsLoading(false);
       return { success: true };
     } catch (err: any) {
+      setIsLoading(false);
       return { success: false, message: err.message || 'An unexpected error occurred.' };
     }
   };
 
-  const loginWithGoogle = async (credential?: string, directPayload?: { access_token?: string; email?: string; name?: string; picture?: string }) => {
+  const loginWithGoogle = async (credential?: string) => {
+    if (!credential) {
+      return { success: false, message: 'Google ID token is required. Please sign in with Google.' };
+    }
+    setIsLoading(true);
     try {
-      let resData: any = null;
-      let requestBody: any = null;
+      const res = await apiFetch('/api/auth/google/', {
+        method: 'POST',
+        body: JSON.stringify({ credential }),
+      });
 
-      if (credential) {
-        requestBody = { credential };
-      } else if (directPayload) {
-        requestBody = directPayload;
+      if (!res.success || !res.data) {
+        setIsLoading(false);
+        return { success: false, message: res.message || 'Google authentication failed on server.' };
       }
 
-      if (requestBody) {
-        const res = await apiFetch('/api/auth/google/', {
-          method: 'POST',
-          body: JSON.stringify(requestBody),
-        });
-        if (res.success && res.data) {
-          resData = res.data;
-        } else if (!res.success) {
-          return { success: false, message: res.message || 'Google authentication failed on server.' };
-        }
-      }
-
-      if (!resData) {
-        return { success: false, message: 'Could not obtain user profile from Google.' };
-      }
-
-      const accessToken =
-        resData?.tokens?.access ||
-        resData?.accessToken ||
-        resData?.access ||
-        resData?.token ||
-        '';
+      const resData = res.data;
+      const accessToken = resData?.tokens?.access || resData?.accessToken;
       if (!accessToken) {
-        return { success: false, message: 'Authentication token missing from Google sign-in response.' };
+        setIsLoading(false);
+        return { success: false, message: 'No access token returned by server.' };
       }
 
-      const refreshToken = resData?.tokens?.refresh || resData?.refreshToken || resData?.refresh;
-      const userId = String(resData?.userId || resData?.user?.id || 'usr-google');
-      const fullName = resData?.fullName || resData?.user?.name || resData?.user?.fullName || 'Google Member';
-      const email = resData?.email || resData?.user?.email || 'member@gmail.com';
+      const userId = String(resData?.userId || resData?.user?.id || '');
+      const fullName = resData?.fullName || resData?.user?.fullName || 'FlyoraGo User';
+      const email = resData?.email || resData?.user?.email || '';
       const role: 'sender' | 'traveler' = (resData?.role || resData?.user?.role || 'sender') as any;
-      const kycStatus = (
-        resData?.kycStatus ||
-        resData?.user?.profile?.kyc_status ||
-        resData?.profile?.kyc_status ||
-        resData?.user?.kyc_status ||
-        'APPROVED'
-      ).toUpperCase() as any;
-
-      const googleAvatar = resolveMediaUrl(resData?.avatar || resData?.user?.avatar || resData?.user?.avatar_url) || '';
+      const kycStat = (resData?.kycStatus || resData?.user?.kycStatus || 'NOT_SUBMITTED') as any;
 
       await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
-      if (refreshToken) {
-        await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
-      }
       await Storage.setItem(STORAGE_KEYS.USER_ID, userId);
       await Storage.setItem(STORAGE_KEYS.USER_NAME, fullName);
       await Storage.setItem(STORAGE_KEYS.USER_EMAIL, email);
       await Storage.setItem(STORAGE_KEYS.USER_ROLE, role);
-      if (googleAvatar) {
-        await Storage.setItem(STORAGE_KEYS.USER_AVATAR, googleAvatar);
-      } else {
-        await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
-      }
-      await Storage.setItem(STORAGE_KEYS.KYC_STATUS, kycStatus);
+      await Storage.setItem(STORAGE_KEYS.KYC_STATUS, kycStat);
 
       setToken(accessToken);
       setUser({
@@ -256,16 +175,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         fullName,
         email,
         role,
-        kycStatus,
-        avatarUrl: googleAvatar,
-        trustScore: 4.96,
-        completedDeliveries: 16,
-        completedTrips: 9,
+        kycStatus: kycStat,
+        trustScore: Number(resData?.trustScore || 4.9),
+        completedDeliveries: Number(resData?.completedDeliveries || 0),
+        completedTrips: Number(resData?.completedTrips || 0),
       });
       setCurrentRole(role);
-      setKycStatus(kycStatus);
+      setKycStatus(kycStat);
+      setIsLoading(false);
       return { success: true };
     } catch (err: any) {
+      setIsLoading(false);
       return { success: false, message: err.message || 'Google authentication failed.' };
     }
   };
@@ -291,14 +211,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (!res.success) {
         let msg = res.message || 'Registration failed.';
-        if (res.errors) {
+        if (res.errors && typeof res.errors === 'object') {
           const firstErrKey = Object.keys(res.errors)[0];
           const firstErrVal = res.errors[firstErrKey];
-          if (Array.isArray(firstErrVal) && firstErrVal.length > 0) {
+          if (Array.isArray(firstErrVal) && firstErrVal.length > 0 && typeof firstErrVal[0] === 'string') {
             msg = firstErrVal[0];
-          } else if (typeof firstErrVal === 'string') {
+          } else if (typeof firstErrVal === 'string' && !/<!doctype|<html/i.test(firstErrVal)) {
             msg = firstErrVal;
           }
+        }
+        if (/<!doctype|<html|<body/i.test(msg)) {
+          msg = 'Unable to complete registration right now. Please try again.';
         }
         return { success: false, message: msg };
       }
@@ -389,16 +312,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const updateUserAvatar = async (avatarUrl: string) => {
-    const normalized = resolveMediaUrl(avatarUrl) || '';
-    if (normalized) {
-      await Storage.setItem(STORAGE_KEYS.USER_AVATAR, normalized);
-    } else {
-      await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
-    }
-    setUser((prev) => (prev ? { ...prev, avatarUrl: normalized } : prev));
-  };
-
   const switchRole = () => {
     const nextRole = currentRole === 'sender' ? 'traveler' : 'sender';
     setCurrentRole(nextRole);
@@ -428,7 +341,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         logout,
         quickDemoLogin,
         updateKycStatus,
-        updateUserAvatar,
         switchRole,
       }}
     >

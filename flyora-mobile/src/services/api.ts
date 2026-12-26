@@ -412,28 +412,55 @@ export async function apiFetch<T = any>(
       }
 
       const contentType = response.contentType || '';
+      const rawText = response.text || '';
+      const looksLikeHtml =
+        contentType.includes('text/html') ||
+        /^\s*<!doctype\s+html/i.test(rawText) ||
+        /^\s*<html[\s>]/i.test(rawText);
+
       let parsedData: any = null;
+      let isJsonParsed = false;
 
       if (contentType.includes('application/json')) {
-        parsedData = JSON.parse(response.text || '{}');
-      } else {
         try {
-          parsedData = JSON.parse(response.text);
+          parsedData = JSON.parse(rawText || '{}');
+          isJsonParsed = true;
         } catch {
-          parsedData = { data: response.text };
+          parsedData = {};
+        }
+      } else if (!looksLikeHtml) {
+        try {
+          parsedData = JSON.parse(rawText);
+          isJsonParsed = true;
+        } catch {
+          parsedData = { message: rawText.slice(0, 180) };
         }
       }
 
       if (!response.ok) {
-        const errorMsg =
+        let errorMsg =
           parsedData?.message ||
           parsedData?.detail ||
-          parsedData?.error ||
-          `Server returned status ${response.status}`;
+          parsedData?.error;
+
+        if (!errorMsg || looksLikeHtml) {
+          if (response.status === 400) {
+            errorMsg = 'Invalid request (400). Please check your details or server URL.';
+          } else if (response.status === 403) {
+            errorMsg = 'Access denied (403). Please try again.';
+          } else if (response.status === 404) {
+            errorMsg = 'Service endpoint not found (404).';
+          } else if (response.status >= 500) {
+            errorMsg = 'Server is temporarily unavailable. Please try again in a moment.';
+          } else {
+            errorMsg = `Request failed (status ${response.status}). Please try again.`;
+          }
+        }
+
         return {
           success: false,
           message: errorMsg,
-          errors: parsedData?.errors || parsedData,
+          errors: isJsonParsed ? (parsedData?.errors || parsedData) : undefined,
         };
       }
 
