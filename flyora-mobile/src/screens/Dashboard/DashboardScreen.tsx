@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,11 @@ import {
   TouchableOpacity,
   RefreshControl,
   Platform,
+  Animated,
+  Easing,
+  Pressable,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
@@ -14,122 +19,233 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { SkeletonBox } from '../../components/SkeletonShimmer';
 import { apiFetch, Trip, Shipment } from '../../services/api';
 import { getSafeHeaderPaddingTop, scale, verticalScale, fontScale } from '../../constants/responsive';
 import { KycValidationModal } from '../../components/KycValidationModal';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface DashboardScreenProps {
   onNavigateTab: (tabName: string) => void;
   onOpenChat?: () => void;
   onOpenNotifications?: () => void;
   onOpenTrust?: () => void;
+  onOpenBuyCarry?: () => void;
+  onOpenTripDetails?: (trip: any) => void;
+  onOpenRequestDetails?: (req: any) => void;
   onPostTrip?: () => void;
   onPostShipment?: () => void;
+  onViewAllTrips?: () => void;
+  onViewAllShipments?: () => void;
   unreadNotificationsCount?: number;
+  unreadMessagesCount?: number;
+}
+
+interface RecentTxPreview {
+  id: string;
+  description: string;
+  date: string;
+  type: 'credit' | 'debit';
+  category: string;
+  amount: number;
 }
 
 interface DashboardCache {
   trips: Trip[];
   shipments: Shipment[];
-  deliverySuccessRate: number;
-  walletBalance: number;
-  escrowBalance: number;
-  totalEarnings: number;
+  trustScore: number | null;
   activeTrip: any;
   activeSenderRequest: any;
   pendingCount: number;
   activeTripCount: number;
+  deliveredCount: number;
+  walletBalance: number;
+  escrowBalance: number;
+  totalEarnings: number;
+  recentTxs: RecentTxPreview[];
 }
 
-const PENDING_BOOKING_STATUSES = new Set([
-  'PENDING',
-  'REQUEST_CREATED',
-  'REQUEST_SENT',
-  'REQUEST_RECEIVED',
-  'MATCH_FOUND',
-  'WAITING TRAVELLER',
-  'BOOKING REQUESTED',
-  'PAYMENT PENDING',
-]);
-
-const COMPLETED_BOOKING_STATUSES = new Set([
-  'DELIVERED',
-  'PAYMENT_RELEASED',
-  'RATED',
-  'COMPLETED',
-]);
-
-const IN_TRANSIT_BOOKING_STATUSES = new Set([
-  'ACCEPTED',
-  'PAID',
-  'PARCEL_VERIFIED',
-  'IN_TRANSIT',
-  'IN TRANSIT',
-  'ARRIVED',
-  'OUT_FOR_DELIVERY',
-  'OUT FOR DELIVERY',
-  'OTP_GENERATED',
-  'TRAVELLER ACCEPTED',
-  'PAYMENT COMPLETED',
-  'PICKUP SCHEDULED',
-  'PARCEL VERIFICATION',
-  'RISK ANALYSIS',
-  'READY FOR TRANSIT',
-  'FLIGHT LANDED',
-]);
-
-const CANCELLED_BOOKING_STATUSES = new Set([
-  'REJECTED',
-  'CANCELLED',
-  'DISPUTE_REJECTED',
-]);
-
-const formatCurrencyCompact = (value: number): string => {
-  if (!Number.isFinite(value)) return '₹0';
-  if (Math.abs(value) >= 100000) {
-    return `₹${(value / 1000).toFixed(1)}k`;
-  }
-  return Number.isInteger(value) ? `₹${value.toLocaleString('en-IN')}` : `₹${value.toFixed(2)}`;
-};
-
-const formatWeightKg = (value: number): string => {
-  if (!Number.isFinite(value) || value <= 0) return '0';
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-};
-
 let cachedDashboardData: DashboardCache | null = null;
+
+/**
+ * Tactile MNC-grade Spring Pressable for crisp Google/Meta micro-interactions
+ */
+const SpringButton: React.FC<{
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}> = ({ onPress, style, children }) => {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.96,
+      tension: 260,
+      friction: 16,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      tension: 220,
+      friction: 12,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={style}
+    >
+      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+};
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateTab,
   onOpenChat,
   onOpenNotifications,
+  onOpenTrust,
+  onOpenBuyCarry,
+  onOpenTripDetails,
+  onOpenRequestDetails,
   onPostTrip,
   onPostShipment,
-  unreadNotificationsCount = 0,
+  onViewAllTrips,
+  onViewAllShipments,
+  unreadNotificationsCount = 2,
+  unreadMessagesCount = 0,
 }) => {
   const { user, kycStatus } = useAuth();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(() => !cachedDashboardData);
+  const [hideBalance, setHideBalance] = useState(false);
 
+  // Instantly initialize state from memory cache so there is ZERO delay upon login/tab switch
   const [trips, setTrips] = useState<Trip[]>(() => cachedDashboardData?.trips || []);
   const [shipments, setShipments] = useState<Shipment[]>(() => cachedDashboardData?.shipments || []);
-  const [deliverySuccessRate, setDeliverySuccessRate] = useState<number>(
-    () => cachedDashboardData?.deliverySuccessRate ?? 100
-  );
-  const [walletBalance, setWalletBalance] = useState<number>(() => cachedDashboardData?.walletBalance ?? 0);
-  const [escrowBalance, setEscrowBalance] = useState<number>(() => cachedDashboardData?.escrowBalance ?? 0);
-  const [totalEarnings, setTotalEarnings] = useState<number>(() => cachedDashboardData?.totalEarnings ?? 0);
+  const [trustScore, setTrustScore] = useState<number | null>(() => cachedDashboardData?.trustScore ?? null);
   const [activeTrip, setActiveTrip] = useState<any>(() => cachedDashboardData?.activeTrip || null);
-  const [activeSenderRequest, setActiveSenderRequest] = useState<any>(
-    () => cachedDashboardData?.activeSenderRequest || null
-  );
+  const [activeSenderRequest, setActiveSenderRequest] = useState<any>(() => cachedDashboardData?.activeSenderRequest || null);
   const [pendingCount, setPendingCount] = useState<number>(() => cachedDashboardData?.pendingCount || 0);
   const [activeTripCount, setActiveTripCount] = useState<number>(() => cachedDashboardData?.activeTripCount || 0);
+  const [deliveredCount, setDeliveredCount] = useState<number>(() => cachedDashboardData?.deliveredCount || 0);
 
+  // Live Wallet Metrics (compact strip at bottom of Home)
+  const [walletBalance, setWalletBalance] = useState<number>(() => cachedDashboardData?.walletBalance || 0);
+  const [escrowBalance, setEscrowBalance] = useState<number>(() => cachedDashboardData?.escrowBalance || 0);
+  const [totalEarnings, setTotalEarnings] = useState<number>(() => cachedDashboardData?.totalEarnings || 0);
+  const [recentTxs, setRecentTxs] = useState<RecentTxPreview[]>(() => cachedDashboardData?.recentTxs || []);
+
+  // KYC Guard Modal state
   const [isKycModalOpen, setIsKycModalOpen] = useState(false);
   const [kycActionTitle, setKycActionTitle] = useState('This feature');
 
   const isKycApproved = (kycStatus || user?.kycStatus || '').toUpperCase() === 'APPROVED';
+
+  // â”€â”€ 60FPS Native Driver MNC Animations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const enterAnim1 = useRef(new Animated.Value(0)).current;
+  const enterAnim2 = useRef(new Animated.Value(0)).current;
+  const enterAnim3 = useRef(new Animated.Value(0)).current;
+  const enterAnim4 = useRef(new Animated.Value(0)).current;
+  const shimmerAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const planeGlideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // Staggered spring entrance for Home sections
+    Animated.stagger(75, [
+      Animated.spring(enterAnim1, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.spring(enterAnim2, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.spring(enterAnim3, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.spring(enterAnim4, { toValue: 1, tension: 70, friction: 10, useNativeDriver: true }),
+    ]).start();
+
+    // Continuous subtle shimmer sweep across primary CTA & Wallet bar
+    const shimmerLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmerAnim, {
+          toValue: 1,
+          duration: 2400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.delay(1400),
+      ])
+    );
+
+    // Live radar dot heartbeat pulse
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.55,
+          duration: 950,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 950,
+          easing: Easing.in(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    // Smooth plane flight glide
+    const planeLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(planeGlideAnim, {
+          toValue: 4,
+          duration: 1300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(planeGlideAnim, {
+          toValue: -4,
+          duration: 1300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    shimmerLoop.start();
+    pulseLoop.start();
+    planeLoop.start();
+
+    return () => {
+      shimmerLoop.stop();
+      pulseLoop.stop();
+      planeLoop.stop();
+    };
+  }, [enterAnim1, enterAnim2, enterAnim3, enterAnim4, shimmerAnim, pulseAnim, planeGlideAnim]);
+
+  const shimmerTranslate = shimmerAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-180, 320],
+  });
+
+  const makeSectionStyle = (anim: Animated.Value) => ({
+    opacity: anim,
+    transform: [
+      {
+        translateY: anim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [18, 0],
+        }),
+      },
+    ],
+  });
 
   const handleGuardedAction = (actionType: 'trip' | 'shipment') => {
     if (!isKycApproved) {
@@ -146,19 +262,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Traveler';
+  const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Akash';
 
   const loadData = useCallback(async () => {
     try {
-      const [overviewOutcome, trustOutcome, walletOutcome] = await Promise.allSettled([
+      const [overviewRes, trustRes, walletRes, txRes] = await Promise.all([
         apiFetch('/api/user/dashboard-overview/'),
         apiFetch('/api/trust/profile/'),
         apiFetch('/api/wallet/summary'),
+        apiFetch('/api/wallet/transactions'),
       ]);
-
-      const overviewRes = overviewOutcome.status === 'fulfilled' ? overviewOutcome.value : null;
-      const trustRes = trustOutcome.status === 'fulfilled' ? trustOutcome.value : null;
-      const walletRes = walletOutcome.status === 'fulfilled' ? walletOutcome.value : null;
 
       let parsedTrips: Trip[] = cachedDashboardData?.trips || [];
       let parsedActiveTrip: any = cachedDashboardData?.activeTrip || null;
@@ -166,42 +279,36 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       let parsedActiveTripCount = cachedDashboardData?.activeTripCount || 0;
       let parsedShipments: Shipment[] = cachedDashboardData?.shipments || [];
       let parsedPendingCount = cachedDashboardData?.pendingCount || 0;
-      let parsedDeliverySuccessRate = cachedDashboardData?.deliverySuccessRate ?? 100;
-      let parsedWalletBalance = cachedDashboardData?.walletBalance ?? 0;
-      let parsedEscrowBalance = cachedDashboardData?.escrowBalance ?? 0;
-      let parsedTotalEarnings = cachedDashboardData?.totalEarnings ?? 0;
+      let parsedDeliveredCount = cachedDashboardData?.deliveredCount || 0;
+      let parsedTrustScore: number | null = cachedDashboardData?.trustScore ?? null;
+      let parsedWalletBal = cachedDashboardData?.walletBalance || 0;
+      let parsedEscrowBal = cachedDashboardData?.escrowBalance || 0;
+      let parsedTotalEarnings = cachedDashboardData?.totalEarnings || 0;
+      let parsedRecentTxs: RecentTxPreview[] = cachedDashboardData?.recentTxs || [];
 
-      if (overviewRes?.success && overviewRes.data) {
+      if (overviewRes.success && overviewRes.data) {
         const data = overviewRes.data;
 
         if (Array.isArray(data.trips)) {
           parsedTrips = data.trips;
           setTrips(data.trips);
 
-          parsedActiveTrip =
-            data.trips.find(
-              (t: any) =>
-                t.airline !== 'SENDER_REQUEST' &&
-                ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED', 'REQUEST_CREATED'].includes(
-                  String(t.status || '').toUpperCase().trim()
-                )
-            ) || null;
+          parsedActiveTrip = data.trips.find(
+            (t: any) =>
+              t.airline !== 'SENDER_REQUEST' &&
+              (t.status === 'Active' || t.status === 'IN_TRANSIT' || t.status === 'REQUEST_CREATED')
+          ) || null;
           setActiveTrip(parsedActiveTrip);
 
-          parsedActiveSenderRequest =
-            data.trips.find(
-              (t: any) =>
-                t.airline === 'SENDER_REQUEST' &&
-                ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED', 'REQUEST_CREATED'].includes(
-                  String(t.status || '').toUpperCase().trim()
-                )
-            ) || null;
+          parsedActiveSenderRequest = data.trips.find(
+            (t: any) =>
+              t.airline === 'SENDER_REQUEST' &&
+              (t.status === 'Active' || t.status === 'IN_TRANSIT' || t.status === 'REQUEST_CREATED')
+          ) || null;
           setActiveSenderRequest(parsedActiveSenderRequest);
 
           parsedActiveTripCount = data.trips.filter(
-            (t: any) =>
-              t.airline !== 'SENDER_REQUEST' &&
-              ['ACTIVE', 'IN_TRANSIT', 'CONFIRMED'].includes(String(t.status || '').toUpperCase().trim())
+            (t: any) => t.airline !== 'SENDER_REQUEST' && (t.status === 'Active' || t.status === 'IN_TRANSIT')
           ).length;
           setActiveTripCount(parsedActiveTripCount);
         } else {
@@ -215,76 +322,97 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           setActiveTripCount(0);
         }
 
-        if (typeof data.trustProfile?.delivery_success_rate === 'number') {
-          parsedDeliverySuccessRate = data.trustProfile.delivery_success_rate;
-          setDeliverySuccessRate(parsedDeliverySuccessRate);
+        if (data.trustProfile?.score) {
+          parsedTrustScore = data.trustProfile.score;
+          setTrustScore(data.trustProfile.score);
         }
 
         if (Array.isArray(data.bookings)) {
           parsedShipments = data.bookings;
           setShipments(data.bookings);
-          parsedPendingCount = data.bookings.filter((b: any) =>
-            PENDING_BOOKING_STATUSES.has(String(b.status || '').toUpperCase().trim())
+          parsedPendingCount = data.bookings.filter(
+            (b: any) => b.status === 'Pending' || b.status === 'REQUEST_CREATED' || b.status === 'REQUEST_SENT'
           ).length;
           setPendingCount(parsedPendingCount);
+
+          parsedDeliveredCount = data.bookings.filter(
+            (b: any) => b.status === 'DELIVERED' || b.status === 'PAYMENT_RELEASED'
+          ).length;
+          setDeliveredCount(parsedDeliveredCount);
         } else {
           parsedShipments = [];
           parsedPendingCount = 0;
+          parsedDeliveredCount = 0;
           setShipments([]);
           setPendingCount(0);
+          setDeliveredCount(0);
         }
-      } else if (overviewRes && !overviewRes.success) {
-        setTrips([]);
-        setShipments([]);
-        setActiveTrip(null);
-        setActiveSenderRequest(null);
-        setActiveTripCount(0);
-        setPendingCount(0);
       }
 
       if (trustRes?.success && trustRes.data) {
         const tData = trustRes.data?.data ? trustRes.data.data : trustRes.data;
-        if (typeof tData.delivery_success_rate === 'number') {
-          parsedDeliverySuccessRate = tData.delivery_success_rate;
-          setDeliverySuccessRate(parsedDeliverySuccessRate);
+        if (typeof tData.score === 'number') {
+          parsedTrustScore = tData.score;
+          setTrustScore(tData.score);
         }
       }
 
       if (walletRes?.success && walletRes.data) {
-        const wData = walletRes.data;
-        parsedWalletBalance = parseFloat(wData.balance_available) || 0;
-        parsedEscrowBalance = parseFloat(wData.balance_escrow) || 0;
-        parsedTotalEarnings =
-          typeof wData.total_earnings === 'number'
-            ? wData.total_earnings
-            : parseFloat(wData.total_earnings) || 0;
-        setWalletBalance(parsedWalletBalance);
-        setEscrowBalance(parsedEscrowBalance);
+        parsedWalletBal = parseFloat(walletRes.data.balance_available) || 0;
+        parsedEscrowBal = parseFloat(walletRes.data.balance_escrow) || 0;
+        parsedTotalEarnings = typeof walletRes.data.total_earnings === 'number'
+          ? walletRes.data.total_earnings
+          : (parseFloat(walletRes.data.total_earnings) || 0);
+        setWalletBalance(parsedWalletBal);
+        setEscrowBalance(parsedEscrowBal);
         setTotalEarnings(parsedTotalEarnings);
+      }
+
+      const rawTxs = Array.isArray((txRes as any)?.results)
+        ? (txRes as any).results
+        : (Array.isArray((txRes as any)?.data?.results)
+          ? (txRes as any).data.results
+          : (Array.isArray((txRes as any)?.data) ? (txRes as any).data : []));
+
+      if (Array.isArray(rawTxs)) {
+        parsedRecentTxs = rawTxs.slice(0, 1).map((t: any) => {
+          const typeStr = (t.type || '').trim();
+          const isCredit = ['Deposit', 'Payment Received', 'Refund', 'Escrow Release'].includes(typeStr);
+          return {
+            id: `#TXN${t.id}`,
+            description: t.description || 'Wallet transaction',
+            date: t.createdAt || 'Recent',
+            category: typeStr || 'Transaction',
+            type: isCredit ? 'credit' : 'debit',
+            amount: parseFloat(t.amount) || 0,
+          };
+        });
+        setRecentTxs(parsedRecentTxs);
       }
 
       cachedDashboardData = {
         trips: parsedTrips,
         shipments: parsedShipments,
-        deliverySuccessRate: parsedDeliverySuccessRate,
-        walletBalance: parsedWalletBalance,
-        escrowBalance: parsedEscrowBalance,
-        totalEarnings: parsedTotalEarnings,
+        trustScore: parsedTrustScore,
         activeTrip: parsedActiveTrip,
         activeSenderRequest: parsedActiveSenderRequest,
         pendingCount: parsedPendingCount,
         activeTripCount: parsedActiveTripCount,
+        deliveredCount: parsedDeliveredCount,
+        walletBalance: parsedWalletBal,
+        escrowBalance: parsedEscrowBal,
+        totalEarnings: parsedTotalEarnings,
+        recentTxs: parsedRecentTxs,
       };
     } catch {
-      // Offline fallback
+      // Keep cached state safely when offline
+    } finally {
+      setIsInitialLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadData();
-    }, 0);
-    return () => clearTimeout(timer);
+    loadData();
   }, [loadData]);
 
   const onRefresh = async () => {
@@ -292,73 +420,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     await loadData();
     setRefreshing(false);
   };
-
-  const userStats = useMemo(() => {
-    const travelerTrips = trips.filter((t: any) => t?.airline !== 'SENDER_REQUEST');
-    const senderRequests = trips.filter((t: any) => t?.airline === 'SENDER_REQUEST');
-
-    const completedTrips = travelerTrips.filter(
-      (t: any) => String(t?.status || '').toUpperCase().trim() === 'COMPLETED'
-    ).length;
-
-    const totalLuggageCapacityKg = travelerTrips.reduce(
-      (sum: number, t: any) => sum + (parseFloat(t?.capacity_weight) || 0),
-      0
-    );
-
-    let completedDeliveries = 0;
-    let inTransitBookings = 0;
-    let pendingBookings = 0;
-    let cancelledBookings = 0;
-    let totalParcelWeightKg = 0;
-
-    shipments.forEach((b: any) => {
-      const status = String(b?.status || '').toUpperCase().trim();
-      if (COMPLETED_BOOKING_STATUSES.has(status)) {
-        completedDeliveries += 1;
-      } else if (IN_TRANSIT_BOOKING_STATUSES.has(status)) {
-        inTransitBookings += 1;
-      } else if (CANCELLED_BOOKING_STATUSES.has(status)) {
-        cancelledBookings += 1;
-      } else if (PENDING_BOOKING_STATUSES.has(status)) {
-        pendingBookings += 1;
-      } else {
-        pendingBookings += 1;
-      }
-      totalParcelWeightKg += parseFloat(b?.weight) || 0;
-    });
-
-    const totalParcelsAndRequests = shipments.length + senderRequests.length;
-    const totalWeightHandledKg = totalParcelWeightKg > 0 ? totalParcelWeightKg : totalLuggageCapacityKg;
-    const totalCompleted = completedDeliveries + completedTrips;
-
-    return {
-      totalTrips: travelerTrips.length,
-      completedTrips,
-      totalSenderRequests: senderRequests.length,
-      totalBookings: shipments.length,
-      totalParcelsAndRequests,
-      completedDeliveries,
-      totalCompleted,
-      inTransitBookings,
-      pendingBookings,
-      cancelledBookings,
-      totalWeightHandledKg,
-      totalLuggageCapacityKg,
-    };
-  }, [trips, shipments]);
-
-  const normalizedKycStatus = (kycStatus || user?.kycStatus || '').toUpperCase();
-  const kycBadgeLabel = isKycApproved
-    ? 'KYC Verified'
-    : normalizedKycStatus === 'PENDING' || normalizedKycStatus === 'UNDER_REVIEW'
-      ? 'KYC Pending'
-      : 'Verify KYC';
-  const kycBadgeColor = isKycApproved
-    ? '#2DD4BF'
-    : normalizedKycStatus === 'PENDING' || normalizedKycStatus === 'UNDER_REVIEW'
-      ? '#FBBF24'
-      : '#FDA4AF';
 
   const getAirportCode = (loc: string, fallback: string) => {
     if (!loc) return fallback;
@@ -377,6 +438,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const displayToCode = activeTrip ? getAirportCode(activeTrip.to_location, 'STV') : '';
   const displayToCity = activeTrip ? getCityName(activeTrip.to_location, '') : '';
   const availableCapacity = activeTrip?.available_weight || activeTrip?.capacity_weight || '0';
+  const tripRate = activeTrip?.price_per_kg || '10';
   const journeyDate = activeTrip?.departure_date || '';
 
   const senderFromCode = activeSenderRequest ? getAirportCode(activeSenderRequest.from_location, 'AMD') : '';
@@ -386,133 +448,144 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const senderWeight = activeSenderRequest?.capacity_weight || '1.0';
   const senderDate = activeSenderRequest?.departure_date || 'Flexible';
 
+  const formatMoney = (val: number) =>
+    hideBalance
+      ? '••••••'
+      : `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  const latestTx = recentTxs[0];
+
   return (
     <View style={styles.container}>
-      {/* Fixed Hero Header */}
+      {/* ── Top MNC Command Header (FlyoraGo Emerald/Slate Theme) ── */}
       <View style={styles.header}>
         <LinearGradient
-          colors={['#033D37', '#065F56', '#089A8D']}
-          locations={[0, 0.5, 1]}
-          style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) }]}
+          colors={['#042F2E', '#064E3B']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) + 6, paddingBottom: 16 }]}
         >
-          {/* Background Airplane Art */}
-          <View style={styles.headerPlaneArtWrap} pointerEvents="none">
-            <ExpoImage
-              source={require('../../../assets/images/home-header-plane.png')}
-              style={styles.headerPlaneArt}
-              contentFit="contain"
-              priority="high"
-              cachePolicy="memory-disk"
-            />
-          </View>
-
-          {/* Top Row: Greeting on Left + Notification & Chat Dock on Right */}
-          <View style={styles.topHeaderRow}>
-            <View style={styles.greetingBlock}>
-              <Text style={styles.welcomeGreeting}>Welcome Back,</Text>
-              <View style={styles.nameRow}>
-                <Text style={styles.userName} numberOfLines={1}>
-                  {firstName}!
-                </Text>
-                {isKycApproved && <Ionicons name="checkmark-circle" size={20} color="#2DD4BF" />}
+          {/* Top Bar: Avatar + Name Left | Alerts + Chat Right */}
+          <View style={[styles.topBar, { marginBottom: 14 }]}>
+            <TouchableOpacity
+              onPress={() => onNavigateTab('profile')}
+              activeOpacity={0.85}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1, minWidth: 0 }}
+            >
+              <View style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderColor: 'rgba(94,234,212,0.75)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+                <UserAvatar
+                  uri={user?.avatarUrl || (user as any)?.avatar_url || (user as any)?.avatar || (user as any)?.profile_image}
+                  name={user?.fullName || firstName}
+                  size={40}
+                />
               </View>
-            </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: 'rgba(204,251,241,0.85)', fontSize: 11, fontWeight: '600', letterSpacing: 0.2 }}>
+                  Welcome back
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }} numberOfLines={1}>
+                    {firstName}
+                  </Text>
+                  {isKycApproved && <Ionicons name="checkmark-circle" size={16} color="#2DD4BF" />}
+                </View>
+              </View>
+            </TouchableOpacity>
 
-            <View style={styles.headerActionDock}>
+            <View style={styles.headerIconsRow}>
               <TouchableOpacity
-                style={styles.dockActionBtn}
+                style={styles.headerIconButton}
                 onPress={onOpenNotifications || (() => onNavigateTab('notifications'))}
-                activeOpacity={0.75}
+                activeOpacity={0.8}
               >
                 <Ionicons name="notifications-outline" size={19} color="#FFFFFF" />
                 {unreadNotificationsCount > 0 && (
-                  <View style={styles.dockNotifPill}>
-                    <Text style={styles.dockNotifText}>
+                  <View style={styles.notifBadge}>
+                    <Text style={styles.notifBadgeText}>
                       {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                     </Text>
                   </View>
                 )}
               </TouchableOpacity>
 
-              <View style={styles.dockDivider} />
-
               <TouchableOpacity
-                style={styles.dockActionBtn}
+                style={styles.headerIconButton}
                 onPress={onOpenChat || (() => onNavigateTab('chat'))}
-                activeOpacity={0.75}
+                activeOpacity={0.8}
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={19} color="#FFFFFF" />
+                {unreadMessagesCount > 0 && (
+                  <View style={styles.messengerBadge}>
+                    <Text style={styles.messengerBadgeText}>
+                      {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
+                    </Text>
+                  </View>
+                )}
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* KYC Status Pill (No Trust Score) */}
-          <View style={styles.statusBadgesRow}>
+          {/* Unified 3-Metric Hairline KPI Bar */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8 }}>
             <TouchableOpacity
-              style={[styles.kycVerifiedPill, { borderColor: `${kycBadgeColor}73` }]}
-              onPress={() => onNavigateTab('kyc')}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name={isKycApproved ? 'shield-checkmark' : 'alert-circle'}
-                size={13}
-                color={kycBadgeColor}
-              />
-              <Text style={[styles.kycVerifiedText, { color: kycBadgeColor }]}>{kycBadgeLabel}</Text>
-              {!isKycApproved && (
-                <Ionicons name="chevron-forward" size={11} color={kycBadgeColor} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {/* 3 Clean Header KPI Cards: Active Trips | Pending | Completed */}
-          <View style={styles.statsGrid}>
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => onNavigateTab('trips')}
+              style={{ flex: 1, alignItems: 'center' }}
+              onPress={onViewAllTrips || (() => onNavigateTab('trips'))}
               activeOpacity={0.85}
             >
-              <View style={styles.statIconBox}>
-                <Ionicons name="airplane" size={17} color="#5EEAD4" />
-              </View>
-              <Text style={styles.statValue}>{activeTripCount}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>
+              {isInitialLoading ? (
+                <SkeletonBox width={34} height={18} borderRadius={6} style={{ backgroundColor: 'rgba(255,255,255,0.22)', marginBottom: 3 }} />
+              ) : (
+                <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>
+                  {String(activeTripCount).padStart(2, '0')}
+                </Text>
+              )}
+              <Text style={{ color: 'rgba(204,251,241,0.85)', fontSize: 11, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
                 Active Trips
               </Text>
             </TouchableOpacity>
 
+            <View style={{ width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+
             <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => onNavigateTab('shipments')}
+              style={{ flex: 1, alignItems: 'center' }}
+              onPress={onViewAllShipments || (() => onNavigateTab('shipments'))}
               activeOpacity={0.85}
             >
-              <View style={styles.statIconBox}>
-                <Ionicons name="time-outline" size={17} color="#FDE68A" />
-              </View>
-              <Text style={styles.statValue}>{pendingCount}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>
-                Pending
+              {isInitialLoading ? (
+                <SkeletonBox width={34} height={18} borderRadius={6} style={{ backgroundColor: 'rgba(255,255,255,0.22)', marginBottom: 3 }} />
+              ) : (
+                <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>
+                  {String(pendingCount).padStart(2, '0')}
+                </Text>
+              )}
+              <Text style={{ color: 'rgba(204,251,241,0.85)', fontSize: 11, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
+                Pending Orders
               </Text>
             </TouchableOpacity>
 
+            <View style={{ width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+
             <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => onNavigateTab('shipments')}
+              style={{ flex: 1, alignItems: 'center' }}
+              onPress={onOpenTrust || (() => onNavigateTab('trust'))}
               activeOpacity={0.85}
             >
-              <View style={styles.statIconBox}>
-                <Ionicons name="checkmark-done-circle-outline" size={17} color="#6EE7B7" />
-              </View>
-              <Text style={styles.statValue}>{userStats.totalCompleted}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>
-                Completed
+              {trustScore === null ? (
+                <SkeletonBox width={42} height={18} borderRadius={6} style={{ backgroundColor: 'rgba(94,234,212,0.28)', marginBottom: 3 }} />
+              ) : (
+                <Text style={{ color: '#5EEAD4', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>
+                  {trustScore}
+                </Text>
+              )}
+              <Text style={{ color: 'rgba(204,251,241,0.85)', fontSize: 11, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
+                Trust Score
               </Text>
             </TouchableOpacity>
           </View>
         </LinearGradient>
       </View>
 
-      {/* Scrollable Body */}
+      {/* â”€â”€ Scrollable Body â”€â”€ */}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -524,354 +597,451 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           />
         }
       >
-        {/* Section 1: Quick Actions (Always visible) */}
-        <View style={styles.sectionContainer}>
+        {/* 1. QUICK ACTIONS (DIRECTLY AT TOP — Opens Exact Create Parcel / Create Trip / All Trips / All Parcels Pages) */}
+        <Animated.View style={[styles.sectionContainer, makeSectionStyle(enterAnim1)]}>
           <View style={styles.sectionHeader}>
             <View style={styles.tealAccentBar} />
-            <Text style={styles.sectionTitle}>Quick Actions</Text>
+            <Text style={styles.sectionTitle} numberOfLines={1}>
+              Quick Actions
+            </Text>
           </View>
 
-          <View style={styles.quickActionsRow}>
-            <TouchableOpacity
-              style={[styles.quickActionCard, styles.quickActionPrimary]}
+          {/* Compact Primary Split Action Buttons with Spring & Shimmer */}
+          <View style={styles.compactActionsRow}>
+            {/* Direct -> CreateSenderRequestScreen */}
+            <SpringButton
+              style={styles.compactActionWrap}
               onPress={() => handleGuardedAction('shipment')}
-              activeOpacity={0.88}
             >
-              <LinearGradient
-                colors={['#065F56', '#089A8D']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={styles.quickActionIconCircle}>
-                <Ionicons name="cube" size={20} color="#065F56" />
-              </View>
-              <Text style={styles.quickActionTitleWhite}>Send a Parcel</Text>
-              <Text style={styles.quickActionSubWhite} numberOfLines={1}>
-                Match with flyers
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.quickActionCard, styles.quickActionSecondary]}
-              onPress={() => handleGuardedAction('trip')}
-              activeOpacity={0.88}
-            >
-              <View style={[styles.quickActionIconCircle, { backgroundColor: '#CCF5EF' }]}>
-                <Ionicons name="airplane" size={20} color="#089A8D" />
-              </View>
-              <Text style={styles.quickActionTitleDark}>List Your Flight</Text>
-              <Text style={styles.quickActionSubDark} numberOfLines={1}>
-                Earn from spare kg
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Section 2: Wallet & Activity Overview */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.routesHeaderRow}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>Wallet & Activity</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => onNavigateTab('wallet')}
-              hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
-            >
-              <Text style={styles.viewAllText}>Open Wallet &gt;</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Wallet Spotlight Card (Clean box-free Available & Escrow layout) */}
-          <TouchableOpacity
-            style={styles.walletSpotlightCard}
-            onPress={() => onNavigateTab('wallet')}
-            activeOpacity={0.88}
-          >
-            <LinearGradient
-              colors={['#F3FCFA', '#FFFFFF']}
-              style={StyleSheet.absoluteFill}
-            />
-
-            <View style={styles.walletTopRow}>
-              <View style={styles.walletTitleGroup}>
-                <View style={styles.walletIconWrap}>
-                  <Ionicons name="wallet-outline" size={18} color="#0F766E" />
-                </View>
-                <View>
-                  <Text style={styles.walletTitle}>Total Earnings</Text>
-                  <Text style={styles.walletMainAmount} numberOfLines={1}>
-                    {formatCurrencyCompact(totalEarnings)}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.walletArrowCircle}>
-                <Ionicons name="chevron-forward" size={16} color="#089A8D" />
-              </View>
-            </View>
-
-            <View style={styles.walletHorizontalDivider} />
-
-            <View style={styles.walletSplitRow}>
-              <View style={styles.walletSplitItem}>
-                <View style={styles.walletDotLabelRow}>
-                  <View style={[styles.walletStatusDot, { backgroundColor: '#10B981' }]} />
-                  <Text style={styles.walletSplitLabel}>Available</Text>
-                </View>
-                <Text style={styles.walletSplitValue} numberOfLines={1}>
-                  {formatCurrencyCompact(walletBalance)}
-                </Text>
-              </View>
-
-              <View style={styles.walletVerticalDivider} />
-
-              <View style={styles.walletSplitItem}>
-                <View style={styles.walletDotLabelRow}>
-                  <View style={[styles.walletStatusDot, { backgroundColor: '#F59E0B' }]} />
-                  <Text style={styles.walletSplitLabel}>In Escrow</Text>
-                </View>
-                <Text style={[styles.walletSplitValue, { color: '#B45309' }]} numberOfLines={1}>
-                  {formatCurrencyCompact(escrowBalance)}
-                </Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          {/* Activity Breakdown & Performance Metrics Card (Clean borderless layout) */}
-          <View style={styles.statsSummaryCard}>
-            <View style={styles.metricsStrip}>
-              <View style={styles.metricItem}>
-                <Ionicons name="airplane-outline" size={15} color="#0369A1" />
-                <Text style={styles.metricValue}>{userStats.totalTrips}</Text>
-                <Text style={styles.metricLabel}>Trips</Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Ionicons name="cube-outline" size={15} color="#B45309" />
-                <Text style={styles.metricValue}>{userStats.totalParcelsAndRequests}</Text>
-                <Text style={styles.metricLabel}>Parcels</Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Ionicons name="scale-outline" size={15} color="#0F766E" />
-                <Text style={styles.metricValue}>{formatWeightKg(userStats.totalWeightHandledKg)}kg</Text>
-                <Text style={styles.metricLabel}>Handled</Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Ionicons name="trending-up-outline" size={15} color="#6D28D9" />
-                <Text style={styles.metricValue}>{Math.round(deliverySuccessRate)}%</Text>
-                <Text style={styles.metricLabel}>Success</Text>
-              </View>
-            </View>
-
-            <View style={styles.activityHorizontalDivider} />
-
-            <View style={styles.breakdownRow}>
-              <View style={styles.breakdownItem}>
-                <Text style={[styles.breakdownCount, { color: '#059669' }]}>
-                  {userStats.completedDeliveries}
-                </Text>
-                <Text style={styles.breakdownLabel}>Delivered</Text>
-              </View>
-              <View style={styles.breakdownDivider} />
-              <View style={styles.breakdownItem}>
-                <Text style={[styles.breakdownCount, { color: '#0284C7' }]}>
-                  {userStats.inTransitBookings}
-                </Text>
-                <Text style={styles.breakdownLabel}>In Transit</Text>
-              </View>
-              <View style={styles.breakdownDivider} />
-              <View style={styles.breakdownItem}>
-                <Text style={[styles.breakdownCount, { color: '#D97706' }]}>
-                  {userStats.pendingBookings}
-                </Text>
-                <Text style={styles.breakdownLabel}>Pending</Text>
-              </View>
-              <View style={styles.breakdownDivider} />
-              <View style={styles.breakdownItem}>
-                <Text style={[styles.breakdownCount, { color: '#E11D48' }]}>
-                  {userStats.cancelledBookings}
-                </Text>
-                <Text style={styles.breakdownLabel}>Cancelled</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Section 3: Active Traveler Journey */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.routesHeaderRow}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>Active Traveler Journey</Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => onNavigateTab('trips')}
-              hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
-            >
-              <Text style={styles.viewAllText}>View All ({activeTripCount}) &gt;</Text>
-            </TouchableOpacity>
-          </View>
-
-          {activeTrip ? (
-            <TouchableOpacity
-              style={styles.routeCard}
-              onPress={() => onNavigateTab('trips')}
-              activeOpacity={0.9}
-            >
-              <LinearGradient
-                colors={['rgba(240, 253, 250, 0.95)', 'rgba(255, 255, 255, 1)']}
-                style={StyleSheet.absoluteFill}
-              />
-
-              <View style={styles.journeyTopBadgeRow}>
-                <View style={styles.journeyStatusBadge}>
-                  <View style={styles.greenPulseDot} />
-                  <Text style={styles.journeyBadgeText}>
-                    TRAVELER ROUTE • {journeyDate || 'UPCOMING'}
-                  </Text>
-                </View>
-
-                <View style={styles.availableSpacePill}>
-                  <Text style={styles.spaceLabel}>AVAILABLE</Text>
-                  <Text style={styles.spaceValue}>{availableCapacity} KG</Text>
-                </View>
-              </View>
-
-              <View style={styles.routeContentRow}>
-                <View style={styles.routeStationCol}>
-                  <Text style={styles.airportCodeText}>{displayFromCode}</Text>
-                  <Text style={styles.cityNameText} numberOfLines={1}>
-                    {displayFromCity}
-                  </Text>
-                </View>
-
-                <View style={styles.flightGraphicCenter}>
-                  <Text style={styles.dottedPath}>- - -</Text>
-                  <View style={styles.planeCircleBadge}>
-                    <Ionicons name="airplane" size={16} color="#089A8D" />
+              <View style={styles.primaryActionBtn}>
+                <LinearGradient
+                  colors={['#089A8D', '#056F65']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.primaryActionGrad}
+                >
+                  {/* Animated Specular Shimmer Sweep */}
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.shimmerBeam,
+                      { transform: [{ translateX: shimmerTranslate }, { rotate: '22deg' }] },
+                    ]}
+                  />
+                  <View style={{ width: 46, height: 46, borderRadius: 13, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                    <ExpoImage
+                      source={require('../../../assets/images/icon-3d-parcel.jpg')}
+                      style={{ width: 44, height: 44 }}
+                      contentFit="contain"
+                    />
                   </View>
-                  <Text style={styles.dottedPath}>- - -</Text>
+                  <View style={styles.compactBtnTextCol}>
+                    <Text
+                      style={styles.compactPrimaryTitle}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      Send Parcel
+                    </Text>
+                  </View>
+                  <Ionicons name="arrow-forward" size={15} color="rgba(255,255,255,0.9)" />
+                </LinearGradient>
+              </View>
+            </SpringButton>
+
+            {/* Direct -> CreateTripScreen */}
+            <SpringButton
+              style={styles.compactActionWrap}
+              onPress={() => handleGuardedAction('trip')}
+            >
+              <View style={styles.primaryActionBtn}>
+                <LinearGradient
+                  colors={['#062738', '#0A4F4B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.primaryActionGrad}
+                >
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.shimmerBeam,
+                      { transform: [{ translateX: shimmerTranslate }, { rotate: '22deg' }] },
+                    ]}
+                  />
+                  <View style={{ width: 46, height: 46, borderRadius: 13, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                    <ExpoImage
+                      source={require('../../../assets/images/icon-3d-trip-dark.jpg')}
+                      style={{ width: 44, height: 44 }}
+                      contentFit="contain"
+                    />
+                  </View>
+                  <View style={styles.compactBtnTextCol}>
+                    <Text
+                      style={styles.compactPrimaryTitle}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      Create Trip
+                    </Text>
+                  </View>
+                  <Ionicons name="arrow-forward" size={15} color="#5EEAD4" />
+                </LinearGradient>
+              </View>
+            </SpringButton>
+          </View>
+
+          {/* 4-Pill Direct Shortcut Dock */}
+          <View style={styles.shortcutStrip}>
+            <SpringButton
+              style={styles.shortcutChip}
+              onPress={onViewAllTrips || (() => onNavigateTab('trips'))}
+            >
+              <View style={styles.shortcutInner}>
+                <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 4 }}>
+                  <ExpoImage
+                    source={require('../../../assets/images/icon-3d-routes.jpg')}
+                    style={{ width: 44, height: 44 }}
+                    contentFit="contain"
+                  />
+                </View>
+                <Text style={styles.shortcutLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
+                  My Trips
+                </Text>
+              </View>
+            </SpringButton>
+
+            <SpringButton
+              style={styles.shortcutChip}
+              onPress={onViewAllShipments || (() => onNavigateTab('shipments'))}
+            >
+              <View style={styles.shortcutInner}>
+                <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 4 }}>
+                  <ExpoImage
+                    source={require('../../../assets/images/icon-3d-parcel.jpg')}
+                    style={{ width: 44, height: 44 }}
+                    contentFit="contain"
+                  />
+                </View>
+                <Text style={styles.shortcutLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
+                  My Parcels
+                </Text>
+              </View>
+            </SpringButton>
+
+            <SpringButton
+              style={styles.shortcutChip}
+              onPress={() => onNavigateTab('wallet')}
+            >
+              <View style={styles.shortcutInner}>
+                <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 4 }}>
+                  <ExpoImage
+                    source={require('../../../assets/images/icon-3d-wallet.jpg')}
+                    style={{ width: 44, height: 44 }}
+                    contentFit="contain"
+                  />
+                </View>
+                <Text style={styles.shortcutLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
+                  Wallet
+                </Text>
+              </View>
+            </SpringButton>
+
+            <SpringButton
+              style={styles.shortcutChip}
+              onPress={onOpenBuyCarry || (() => onNavigateTab('buy-carry'))}
+            >
+              <View style={styles.shortcutInner}>
+                <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1.5, borderColor: '#0D9488', marginBottom: 4 }}>
+                  <ExpoImage
+                    source={require('../../../assets/images/icon-3d-buycarry.jpg')}
+                    style={{ width: 44, height: 44 }}
+                    contentFit="contain"
+                  />
+                </View>
+                <Text style={[styles.shortcutLabel, { color: '#0F766E', fontWeight: '800' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
+                  Buy & Carry
+                </Text>
+              </View>
+            </SpringButton>
+          </View>
+        </Animated.View>
+
+        {/* 2. ACTIVE TRIP */}
+        <Animated.View style={[styles.sectionContainer, makeSectionStyle(enterAnim2)]}>
+          <View style={styles.routesHeaderRow}>
+            <View style={styles.routesHeaderLeft}>
+              <View style={styles.tealAccentBar} />
+              <Text
+                style={styles.sectionTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
+                Active Trip
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.viewAllTouchable}
+              onPress={onViewAllTrips || (() => onNavigateTab('trips'))}
+              hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+            >
+              <Text style={styles.viewAllText} numberOfLines={1}>
+                View All ({activeTripCount}) &gt;
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {isInitialLoading && !activeTrip ? (
+            <View style={styles.routeCard}>
+              <View style={styles.journeyTopBadgeRow}>
+                <SkeletonBox width={96} height={22} borderRadius={12} />
+                <SkeletonBox width={68} height={22} borderRadius={10} />
+              </View>
+              <View style={[styles.routeContentRow, { paddingVertical: 8 }]}>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <SkeletonBox width={56} height={22} borderRadius={6} />
+                  <SkeletonBox width={82} height={12} borderRadius={6} />
+                </View>
+                <SkeletonBox width={34} height={34} borderRadius={17} />
+                <View style={{ flex: 1, alignItems: 'flex-end', gap: 6 }}>
+                  <SkeletonBox width={56} height={22} borderRadius={6} />
+                  <SkeletonBox width={82} height={12} borderRadius={6} />
+                </View>
+              </View>
+              <View style={styles.cardFooterStrip}>
+                <SkeletonBox width={115} height={12} borderRadius={6} />
+                <SkeletonBox width={72} height={12} borderRadius={6} />
+              </View>
+            </View>
+          ) : activeTrip ? (
+            <SpringButton onPress={() => (onOpenTripDetails ? onOpenTripDetails(activeTrip) : (onViewAllTrips || (() => onNavigateTab('trips')))())}>
+              <View style={styles.routeCard}>
+                <LinearGradient
+                  colors={['#FFFFFF', '#FFFFFF']}
+                  style={StyleSheet.absoluteFill}
+                />
+
+                <View style={styles.journeyTopBadgeRow}>
+                  <View style={styles.journeyStatusBadge}>
+                    <Animated.View
+                      style={[
+                        styles.greenPulseDot,
+                        { transform: [{ scale: pulseAnim }] },
+                      ]}
+                    />
+                    <Text style={styles.journeyBadgeText} numberOfLines={1} ellipsizeMode="tail">
+                      {journeyDate || 'UPCOMING'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.availableSpacePill}>
+                    <Text style={styles.spaceValue} numberOfLines={1}>
+                      {availableCapacity} KG
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={[styles.routeStationCol, { alignItems: 'flex-end' }]}>
-                  <Text style={styles.airportCodeText}>{displayToCode}</Text>
-                  <Text style={styles.cityNameText} numberOfLines={1}>
-                    {displayToCity}
+                <View style={styles.routeContentRow}>
+                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0 }]}>
+                    <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {displayFromCode}
+                    </Text>
+                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16 }]} numberOfLines={2} ellipsizeMode="tail">
+                      {displayFromCity}
+                    </Text>
+                  </View>
+
+                  <View style={styles.flightGraphicCenter}>
+                    <Text style={styles.dottedPath}>• • •</Text>
+                    <Animated.View
+                      style={[
+                        styles.planeCircleBadge,
+                        { backgroundColor: '#F1F5F9', transform: [{ translateX: planeGlideAnim }] },
+                      ]}
+                    >
+                      <Ionicons name="airplane" size={16} color="#0F172A" />
+                    </Animated.View>
+                    <Text style={styles.dottedPath}>• • •</Text>
+                  </View>
+
+                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0, alignItems: 'flex-end' }]}>
+                    <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {displayToCode}
+                    </Text>
+                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16, textAlign: 'right' }]} numberOfLines={2} ellipsizeMode="tail">
+                      {displayToCity}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.cardFooterStrip}>
+                  <Text style={styles.cardFooterRate} numberOfLines={1}>
+                    Rate: ₹{tripRate}/kg • {deliveredCount} Delivered
+                  </Text>
+                  <Text style={styles.cardFooterAction} numberOfLines={1}>
+                    All Trips &gt;
                   </Text>
                 </View>
               </View>
-            </TouchableOpacity>
+            </SpringButton>
           ) : (
             <View style={styles.emptyJourneyCard}>
               <View style={styles.emptyIconCircle}>
                 <Ionicons name="airplane-outline" size={24} color="#0D9488" />
               </View>
-              <Text style={styles.emptyJourneyTitle}>No Active Traveler Journey</Text>
-              <Text style={styles.emptyJourneySub}>
-                List your upcoming flight to share baggage and earn on your travel.
-              </Text>
+              <Text style={styles.emptyJourneyTitle}>No Active Trip</Text>
               <TouchableOpacity
-                style={styles.emptyActionBtn}
+                style={[styles.emptyActionBtn, { marginTop: 10 }]}
                 onPress={() => handleGuardedAction('trip')}
                 activeOpacity={0.88}
               >
-                <Text style={styles.emptyActionBtnText}>+ Create New Trip</Text>
+                <Text style={styles.emptyActionBtnText}>+ Create Trip</Text>
               </TouchableOpacity>
             </View>
           )}
-        </View>
+        </Animated.View>
 
-        {/* Section 4: Active Sender Parcel Request */}
-        <View style={styles.sectionContainer}>
+        {/* 3. ACTIVE PARCEL */}
+        <Animated.View style={[styles.sectionContainer, makeSectionStyle(enterAnim3)]}>
           <View style={styles.routesHeaderRow}>
-            <View style={styles.sectionHeader}>
-              <View style={[styles.tealAccentBar, { backgroundColor: '#F59E0B' }]} />
-              <Text style={styles.sectionTitle}>Active Sender Parcel Request</Text>
+            <View style={styles.routesHeaderLeft}>
+              <View style={[styles.tealAccentBar, { backgroundColor: '#0F172A' }]} />
+              <Text
+                style={styles.sectionTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
+                Active Parcel
+              </Text>
             </View>
 
             <TouchableOpacity
-              onPress={() => onNavigateTab('shipments')}
+              style={styles.viewAllTouchable}
+              onPress={onViewAllShipments || (() => onNavigateTab('shipments'))}
               hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
             >
-              <Text style={styles.viewAllText}>View All &gt;</Text>
+              <Text style={styles.viewAllText} numberOfLines={1}>
+                View All &gt;
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {activeSenderRequest ? (
-            <TouchableOpacity
-              style={styles.routeCard}
-              onPress={() => onNavigateTab('shipments')}
-              activeOpacity={0.9}
-            >
-              <LinearGradient
-                colors={['rgba(255, 251, 235, 0.95)', 'rgba(255, 255, 255, 1)']}
-                style={StyleSheet.absoluteFill}
-              />
-
+          {isInitialLoading && !activeSenderRequest ? (
+            <View style={styles.routeCard}>
               <View style={styles.journeyTopBadgeRow}>
-                <View style={[styles.journeyStatusBadge, { backgroundColor: '#FEF3C7' }]}>
-                  <View style={[styles.greenPulseDot, { backgroundColor: '#F59E0B' }]} />
-                  <Text style={[styles.journeyBadgeText, { color: '#B45309' }]}>
-                    SENDER PARCEL • {senderDate}
-                  </Text>
+                <SkeletonBox width={96} height={22} borderRadius={12} />
+                <SkeletonBox width={68} height={22} borderRadius={10} />
+              </View>
+              <View style={[styles.routeContentRow, { paddingVertical: 8 }]}>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <SkeletonBox width={56} height={22} borderRadius={6} />
+                  <SkeletonBox width={82} height={12} borderRadius={6} />
                 </View>
-
-                <View style={[styles.availableSpacePill, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
-                  <Text style={styles.spaceLabel}>PARCEL WT</Text>
-                  <Text style={[styles.spaceValue, { color: '#D97706' }]}>{senderWeight} KG</Text>
+                <SkeletonBox width={34} height={34} borderRadius={17} />
+                <View style={{ flex: 1, alignItems: 'flex-end', gap: 6 }}>
+                  <SkeletonBox width={56} height={22} borderRadius={6} />
+                  <SkeletonBox width={82} height={12} borderRadius={6} />
                 </View>
               </View>
+              <View style={styles.cardFooterStrip}>
+                <SkeletonBox width={115} height={12} borderRadius={6} />
+                <SkeletonBox width={72} height={12} borderRadius={6} />
+              </View>
+            </View>
+          ) : activeSenderRequest ? (
+            <SpringButton onPress={() => (onOpenRequestDetails ? onOpenRequestDetails(activeSenderRequest) : (onViewAllShipments || (() => onNavigateTab('shipments')))())}>
+              <View style={styles.routeCard}>
+                <LinearGradient
+                  colors={['#FFFFFF', '#FFFFFF']}
+                  style={StyleSheet.absoluteFill}
+                />
 
-              <View style={styles.routeContentRow}>
-                <View style={styles.routeStationCol}>
-                  <Text style={styles.airportCodeText}>{senderFromCode}</Text>
-                  <Text style={styles.cityNameText} numberOfLines={1}>
-                    {senderFromCity}
-                  </Text>
-                </View>
-
-                <View style={styles.flightGraphicCenter}>
-                  <Text style={styles.dottedPath}>- - -</Text>
-                  <View style={[styles.planeCircleBadge, { backgroundColor: '#FEF3C7' }]}>
-                    <Ionicons name="cube" size={16} color="#D97706" />
+                <View style={styles.journeyTopBadgeRow}>
+                  <View style={[styles.journeyStatusBadge, { backgroundColor: '#F1F5F9' }]}>
+                    <Animated.View
+                      style={[
+                        styles.greenPulseDot,
+                        { backgroundColor: '#0D9488', transform: [{ scale: pulseAnim }] },
+                      ]}
+                    />
+                    <Text
+                      style={[styles.journeyBadgeText, { color: '#0F172A' }]}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                    >
+                      {senderDate}
+                    </Text>
                   </View>
-                  <Text style={styles.dottedPath}>- - -</Text>
+
+                  <View style={[styles.availableSpacePill, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
+                    <Text style={[styles.spaceValue, { color: '#0F172A' }]} numberOfLines={1}>
+                      {senderWeight} KG
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={[styles.routeStationCol, { alignItems: 'flex-end' }]}>
-                  <Text style={styles.airportCodeText}>{senderToCode}</Text>
-                  <Text style={styles.cityNameText} numberOfLines={1}>
-                    {senderToCity}
+                <View style={styles.routeContentRow}>
+                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0 }]}>
+                    <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {senderFromCode}
+                    </Text>
+                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16 }]} numberOfLines={2} ellipsizeMode="tail">
+                      {senderFromCity}
+                    </Text>
+                  </View>
+
+                  <View style={styles.flightGraphicCenter}>
+                    <Text style={styles.dottedPath}>• • •</Text>
+                    <View style={[styles.planeCircleBadge, { backgroundColor: '#F1F5F9' }]}>
+                      <Ionicons name="cube" size={16} color="#0F172A" />
+                    </View>
+                    <Text style={styles.dottedPath}>• • •</Text>
+                  </View>
+
+                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0, alignItems: 'flex-end' }]}>
+                    <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      {senderToCode}
+                    </Text>
+                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16, textAlign: 'right' }]} numberOfLines={2} ellipsizeMode="tail">
+                      {senderToCity}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.cardFooterStrip}>
+                  <Text style={[styles.cardFooterRate, { color: '#B45309' }]} numberOfLines={1}>
+                    Escrow Protected Match
+                  </Text>
+                  <Text style={[styles.cardFooterAction, { color: '#D97706' }]} numberOfLines={1}>
+                    Find Traveler &gt;
                   </Text>
                 </View>
               </View>
-            </TouchableOpacity>
+            </SpringButton>
           ) : (
             <View style={styles.emptyJourneyCard}>
               <View style={[styles.emptyIconCircle, { backgroundColor: '#FEF3C7' }]}>
                 <Ionicons name="cube-outline" size={24} color="#D97706" />
               </View>
-              <Text style={styles.emptyJourneyTitle}>No Active Parcel Request</Text>
-              <Text style={styles.emptyJourneySub}>
-                Have a package to deliver? Post a parcel request to match with verified travelers.
-              </Text>
+              <Text style={styles.emptyJourneyTitle}>No Active Parcel</Text>
               <TouchableOpacity
-                style={[styles.emptyActionBtn, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
+                style={[styles.emptyActionBtn, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', marginTop: 10 }]}
                 onPress={() => handleGuardedAction('shipment')}
                 activeOpacity={0.88}
               >
-                <Text style={[styles.emptyActionBtnText, { color: '#D97706' }]}>+ Post New Parcel</Text>
+                <Text style={[styles.emptyActionBtnText, { color: '#D97706' }]}>+ Post Parcel</Text>
               </TouchableOpacity>
             </View>
           )}
-        </View>
+        </Animated.View>
+
       </ScrollView>
 
+      {/* KYC Validation Modal */}
       <KycValidationModal
         isOpen={isKycModalOpen}
         onClose={() => setIsKycModalOpen(false)}
@@ -889,113 +1059,132 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F6FBF9',
+    backgroundColor: '#F4F8F7',
   },
   scrollContent: {
-    paddingBottom: verticalScale(110),
+    paddingBottom: verticalScale(108),
   },
   header: {
     borderBottomLeftRadius: scale(28),
     borderBottomRightRadius: scale(28),
     overflow: 'hidden',
-    backgroundColor: '#033D37',
+    backgroundColor: '#022C28',
     ...Shadows.cardHover,
   },
   headerGradient: {
-    paddingHorizontal: scale(18),
-    paddingBottom: verticalScale(18),
+    paddingHorizontal: scale(16),
+    paddingBottom: verticalScale(16),
     position: 'relative',
   },
   headerPlaneArtWrap: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? verticalScale(46) : verticalScale(38),
-    right: scale(-28),
-    width: scale(210),
-    height: verticalScale(155),
-    opacity: 0.13,
+    top: Platform.OS === 'ios' ? verticalScale(16) : verticalScale(8),
+    right: scale(-24),
+    width: scale(220),
+    height: verticalScale(160),
+    opacity: 0.18,
     zIndex: 1,
   },
   headerPlaneArt: {
     width: '100%',
     height: '100%',
   },
-  topHeaderRow: {
+  topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: scale(12),
+    alignItems: 'center',
+    gap: scale(8),
     marginBottom: verticalScale(10),
-    zIndex: 3,
+    zIndex: 2,
   },
-  greetingBlock: {
+  topGreetingCol: {
     flex: 1,
+    minWidth: 0,
   },
   welcomeGreeting: {
-    fontSize: fontScale(12.5),
+    fontSize: fontScale(12),
     color: '#A7D9D3',
-    fontWeight: '500',
+    fontWeight: '600',
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: scale(6),
-    marginTop: verticalScale(2),
+    marginTop: verticalScale(1),
   },
   userName: {
-    fontSize: fontScale(24),
+    fontSize: fontScale(22),
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.5,
-    flexShrink: 1,
   },
-  headerActionDock: {
+  headerIconsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.24)',
+    gap: scale(8),
+    flexShrink: 0,
+  },
+  headerIconButton: {
+    width: scale(38),
+    height: scale(38),
+    borderRadius: scale(19),
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: scale(6),
-    paddingVertical: verticalScale(4),
-    marginTop: verticalScale(2),
-  },
-  dockActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     justifyContent: 'center',
-    paddingHorizontal: scale(9),
-    paddingVertical: verticalScale(5),
-    gap: scale(5),
+    alignItems: 'center',
+    position: 'relative',
   },
-  dockDivider: {
-    width: 1,
-    height: verticalScale(16),
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  dockNotifPill: {
+  notifBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
     backgroundColor: '#EF4444',
     minWidth: scale(16),
     height: scale(16),
     borderRadius: scale(8),
-    paddingHorizontal: scale(4),
+    paddingHorizontal: 3,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#022C28',
   },
-  dockNotifText: {
-    fontSize: fontScale(9.5),
+  notifBadgeText: {
+    fontSize: fontScale(8.5),
     fontWeight: '900',
     color: '#FFFFFF',
   },
+  messengerBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#2DD4BF',
+    width: scale(16),
+    height: scale(16),
+    borderRadius: scale(8),
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#022C28',
+  },
+  messengerBadgeText: {
+    fontSize: fontScale(8.5),
+    fontWeight: '900',
+    color: '#022C28',
+  },
   statusBadgesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginBottom: verticalScale(14),
+    gap: scale(8),
+    marginBottom: verticalScale(12),
     zIndex: 2,
   },
   kycVerifiedPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    flexShrink: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.24)',
     borderWidth: 1,
     borderColor: 'rgba(45, 212, 191, 0.45)',
     paddingVertical: verticalScale(4),
@@ -1004,301 +1193,245 @@ const styles = StyleSheet.create({
     gap: scale(5),
   },
   kycVerifiedText: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(10.5),
     fontWeight: '700',
     color: '#2DD4BF',
+    flexShrink: 1,
+  },
+  ratingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.45)',
+    paddingVertical: verticalScale(4),
+    paddingHorizontal: scale(10),
+    borderRadius: BorderRadius.full,
+    gap: scale(5),
+  },
+  ratingText: {
+    fontSize: fontScale(10.5),
+    fontWeight: '700',
+    color: '#FFFFFF',
+    flexShrink: 1,
   },
   statsGrid: {
     flexDirection: 'row',
-    gap: scale(9),
+    gap: scale(8),
     zIndex: 2,
   },
   statCard: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: scale(16),
+    backgroundColor: 'rgba(255, 255, 255, 0.11)',
+    borderRadius: scale(14),
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    paddingVertical: verticalScale(10),
-    paddingHorizontal: scale(8),
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    paddingVertical: verticalScale(8),
+    paddingHorizontal: scale(6),
     alignItems: 'center',
   },
-  statIconBox: {
-    width: scale(30),
-    height: scale(30),
-    borderRadius: scale(15),
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
-    justifyContent: 'center',
+  statTopRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: verticalScale(4),
+    gap: scale(5),
   },
   statValue: {
-    fontSize: fontScale(19),
+    fontSize: fontScale(16),
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: -0.3,
   },
-  statLabel: {
-    fontSize: fontScale(10.5),
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontWeight: '700',
+  statSub: {
+    fontSize: fontScale(9.5),
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontWeight: '600',
     marginTop: verticalScale(2),
+    textAlign: 'center',
   },
+
   sectionContainer: {
-    marginTop: verticalScale(16),
+    marginTop: verticalScale(14),
     paddingHorizontal: scale(16),
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: scale(8),
-    marginBottom: verticalScale(10),
+    marginBottom: verticalScale(9),
   },
   tealAccentBar: {
     width: scale(3.5),
-    height: verticalScale(17),
+    height: verticalScale(16),
     backgroundColor: '#089A8D',
     borderRadius: scale(2),
+    flexShrink: 0,
   },
   sectionTitle: {
-    fontSize: fontScale(16),
+    fontSize: fontScale(15.5),
     fontWeight: '800',
     color: '#062738',
     letterSpacing: -0.3,
+    flexShrink: 1,
   },
+
+  // Compact MNC Quick Action Buttons + Shimmer
+  compactActionsRow: {
+    flexDirection: 'row',
+    gap: scale(10),
+  },
+  compactActionWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  primaryActionBtn: {
+    borderRadius: scale(16),
+    overflow: 'hidden',
+    ...Shadows.card,
+  },
+  primaryActionGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: verticalScale(12),
+    paddingHorizontal: scale(11),
+    gap: scale(8),
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  shimmerBeam: {
+    position: 'absolute',
+    top: -30,
+    bottom: -30,
+    width: scale(46),
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  compactIconBubbleDark: {
+    width: scale(34),
+    height: scale(34),
+    borderRadius: scale(11),
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  compactBtnTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  compactPrimaryTitle: {
+    fontSize: fontScale(13),
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  compactPrimarySub: {
+    fontSize: fontScale(9.5),
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  secondaryActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: scale(16),
+    borderWidth: 1.3,
+    borderColor: '#99F6E4',
+    paddingVertical: verticalScale(12),
+    paddingHorizontal: scale(11),
+    gap: scale(8),
+    ...Shadows.card,
+  },
+  compactIconBubbleMint: {
+    width: scale(34),
+    height: scale(34),
+    borderRadius: scale(11),
+    backgroundColor: '#E6FAF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  compactSecondaryTitle: {
+    fontSize: fontScale(13),
+    fontWeight: '800',
+    color: '#062738',
+  },
+  compactSecondarySub: {
+    fontSize: fontScale(9.5),
+    color: '#0F766E',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+
+  // 4-Pill Utility Shortcut Dock
+  shortcutStrip: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: scale(16),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: verticalScale(10),
+    paddingHorizontal: scale(6),
+    marginTop: verticalScale(10),
+    ...Shadows.sm,
+  },
+  shortcutChip: {
+    flex: 1,
+    minWidth: 0,
+  },
+  shortcutInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: verticalScale(4),
+  },
+  shortcutCircle: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(18),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shortcutLabel: {
+    fontSize: fontScale(10.5),
+    fontWeight: '700',
+    color: '#334155',
+    textAlign: 'center',
+  },
+
+  // Route & Parcel Overview Cards
   routesHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: scale(8),
+    marginBottom: verticalScale(9),
+  },
+  routesHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(8),
+  },
+  viewAllTouchable: {
+    flexShrink: 0,
   },
   viewAllText: {
     fontSize: fontScale(12),
     fontWeight: '700',
     color: '#089A8D',
-    marginBottom: verticalScale(10),
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    gap: scale(10),
-  },
-  quickActionCard: {
-    flex: 1,
-    borderRadius: scale(18),
-    paddingVertical: verticalScale(14),
-    paddingHorizontal: scale(14),
-    overflow: 'hidden',
-    ...Shadows.card,
-  },
-  quickActionPrimary: {
-    backgroundColor: '#089A8D',
-  },
-  quickActionSecondary: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#D4F2EC',
-  },
-  quickActionIconCircle: {
-    width: scale(36),
-    height: scale(36),
-    borderRadius: scale(12),
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: verticalScale(8),
-  },
-  quickActionTitleWhite: {
-    fontSize: fontScale(14),
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  quickActionSubWhite: {
-    fontSize: fontScale(11),
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.85)',
-    marginTop: verticalScale(2),
-  },
-  quickActionTitleDark: {
-    fontSize: fontScale(14),
-    fontWeight: '800',
-    color: '#062738',
-  },
-  quickActionSubDark: {
-    fontSize: fontScale(11),
-    fontWeight: '600',
-    color: '#64748B',
-    marginTop: verticalScale(2),
-  },
-  walletSpotlightCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: scale(18),
-    borderWidth: 1.2,
-    borderColor: '#D4F2EC',
-    paddingHorizontal: scale(16),
-    paddingVertical: verticalScale(14),
-    overflow: 'hidden',
-    ...Shadows.card,
-  },
-  walletTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  walletTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: scale(11),
-    flex: 1,
-  },
-  walletIconWrap: {
-    width: scale(40),
-    height: scale(40),
-    borderRadius: scale(13),
-    backgroundColor: '#CCFBF1',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  walletTitle: {
-    fontSize: fontScale(11.5),
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  walletMainAmount: {
-    fontSize: fontScale(22),
-    fontWeight: '900',
-    color: '#062738',
-    letterSpacing: -0.5,
-    marginTop: verticalScale(1),
-  },
-  walletArrowCircle: {
-    width: scale(30),
-    height: scale(30),
-    borderRadius: scale(15),
-    backgroundColor: '#E6FAF6',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  walletHorizontalDivider: {
-    height: 1,
-    backgroundColor: '#E6F2EF',
-    marginVertical: verticalScale(12),
-  },
-  walletSplitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  walletSplitItem: {
-    flex: 1,
-    paddingHorizontal: scale(4),
-  },
-  walletDotLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: scale(6),
-    marginBottom: verticalScale(3),
-  },
-  walletStatusDot: {
-    width: scale(7),
-    height: scale(7),
-    borderRadius: scale(3.5),
-  },
-  walletSplitLabel: {
-    fontSize: fontScale(11),
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  walletSplitValue: {
-    fontSize: fontScale(16),
-    fontWeight: '900',
-    color: '#0F766E',
-    letterSpacing: -0.2,
-  },
-  walletVerticalDivider: {
-    width: 1,
-    height: verticalScale(32),
-    backgroundColor: '#E2E8F0',
-    marginHorizontal: scale(12),
-  },
-  statsSummaryCard: {
-    marginTop: verticalScale(10),
-    backgroundColor: '#FFFFFF',
-    borderRadius: scale(18),
-    borderWidth: 1.2,
-    borderColor: '#D4F2EC',
-    paddingVertical: verticalScale(12),
-    paddingHorizontal: scale(10),
-    ...Shadows.card,
-  },
-  metricsStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: verticalScale(2),
-  },
-  metricDivider: {
-    width: 1,
-    height: verticalScale(26),
-    backgroundColor: '#EEF2F6',
-  },
-  metricValue: {
-    fontSize: fontScale(14.5),
-    fontWeight: '900',
-    color: '#062738',
-    marginTop: verticalScale(4),
-  },
-  metricLabel: {
-    fontSize: fontScale(9.5),
-    fontWeight: '600',
-    color: '#64748B',
-    marginTop: verticalScale(1),
-  },
-  activityHorizontalDivider: {
-    height: 1,
-    backgroundColor: '#EEF2F6',
-    marginVertical: verticalScale(10),
-    marginHorizontal: scale(6),
-  },
-  breakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: verticalScale(2),
-  },
-  breakdownItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  breakdownCount: {
-    fontSize: fontScale(16),
-    fontWeight: '900',
-  },
-  breakdownLabel: {
-    fontSize: fontScale(10),
-    fontWeight: '600',
-    color: '#64748B',
-    marginTop: verticalScale(1),
-  },
-  breakdownDivider: {
-    width: 1,
-    height: verticalScale(24),
-    backgroundColor: '#EEF2F6',
   },
   routeCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: scale(20),
+    borderRadius: scale(18),
     borderWidth: 1.2,
     borderColor: '#D8F3ED',
-    padding: scale(16),
+    padding: scale(14),
     position: 'relative',
     overflow: 'hidden',
     ...Shadows.card,
   },
   emptyJourneyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: scale(20),
+    borderRadius: scale(18),
     padding: scale(18),
     borderWidth: 1.2,
     borderColor: '#D8F3ED',
@@ -1322,19 +1455,19 @@ const styles = StyleSheet.create({
     marginBottom: verticalScale(3),
   },
   emptyJourneySub: {
-    fontSize: fontScale(11.5),
+    fontSize: fontScale(11),
     color: '#64748B',
     textAlign: 'center',
-    lineHeight: fontScale(16),
+    lineHeight: fontScale(15.5),
     maxWidth: scale(280),
-    marginBottom: verticalScale(12),
+    marginBottom: verticalScale(10),
   },
   emptyActionBtn: {
     backgroundColor: '#F0FDFA',
     borderWidth: 1.2,
     borderColor: '#99F6E4',
     paddingHorizontal: scale(14),
-    paddingVertical: verticalScale(8),
+    paddingVertical: verticalScale(7),
     borderRadius: scale(12),
   },
   emptyActionBtnText: {
@@ -1346,7 +1479,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: verticalScale(12),
+    gap: scale(8),
+    marginBottom: verticalScale(10),
     paddingBottom: verticalScale(8),
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
@@ -1354,6 +1488,8 @@ const styles = StyleSheet.create({
   journeyStatusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    minWidth: 0,
     backgroundColor: '#ECFDF5',
     paddingHorizontal: scale(8),
     paddingVertical: verticalScale(3),
@@ -1365,14 +1501,17 @@ const styles = StyleSheet.create({
     height: scale(6),
     borderRadius: scale(3),
     backgroundColor: '#10B981',
+    flexShrink: 0,
   },
   journeyBadgeText: {
     fontSize: fontScale(9.5),
     fontWeight: '800',
     color: '#065F56',
     letterSpacing: 0.3,
+    flexShrink: 1,
   },
   availableSpacePill: {
+    flexShrink: 0,
     backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#CCF5EF',
@@ -1382,7 +1521,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   spaceLabel: {
-    fontSize: fontScale(8),
+    fontSize: fontScale(7.5),
     fontWeight: '800',
     color: '#64748B',
   },
@@ -1395,13 +1534,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: scale(6),
   },
   routeStationCol: {
-    minWidth: scale(75),
-    maxWidth: scale(100),
+    flex: 1,
+    minWidth: 0,
   },
   airportCodeText: {
-    fontSize: fontScale(20),
+    fontSize: fontScale(19),
     fontWeight: '900',
     color: '#062738',
     letterSpacing: -0.5,
@@ -1410,27 +1550,152 @@ const styles = StyleSheet.create({
     fontSize: fontScale(11),
     color: '#64748B',
     fontWeight: '600',
-    marginTop: verticalScale(2),
+    marginTop: verticalScale(1),
   },
   flightGraphicCenter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: scale(6),
+    gap: scale(5),
     flex: 1,
     justifyContent: 'center',
   },
   dottedPath: {
     color: '#CBD5E1',
     letterSpacing: 1.5,
-    fontSize: fontScale(10),
-    fontWeight: '700',
+    fontSize: fontScale(9),
   },
   planeCircleBadge: {
-    width: scale(32),
-    height: scale(32),
-    borderRadius: scale(16),
+    width: scale(30),
+    height: scale(30),
+    borderRadius: scale(15),
     backgroundColor: '#CCF5EF',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  cardFooterStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: scale(8),
+    marginTop: verticalScale(10),
+    paddingTop: verticalScale(8),
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(15, 23, 42, 0.06)',
+  },
+  cardFooterRate: {
+    fontSize: fontScale(11),
+    fontWeight: '700',
+    color: '#0F766E',
+    flexShrink: 1,
+  },
+  cardFooterAction: {
+    fontSize: fontScale(11),
+    fontWeight: '800',
+    color: '#089A8D',
+    flexShrink: 0,
+  },
+
+  // Compact Last-Section Wallet Pill Bar
+  compactWalletCard: {
+    borderRadius: scale(18),
+    overflow: 'hidden',
+    ...Shadows.cardHover,
+  },
+  compactWalletGradient: {
+    paddingHorizontal: scale(13),
+    paddingVertical: verticalScale(11),
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  compactWalletRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(10),
+  },
+  compactWalletIcon: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(11),
+    backgroundColor: 'rgba(45, 212, 191, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(45, 212, 191, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  compactWalletInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  compactWalletLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(6),
+  },
+  compactWalletTitle: {
+    fontSize: fontScale(10),
+    fontWeight: '700',
+    color: '#99F6E4',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  compactWalletBalance: {
+    fontSize: fontScale(19),
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+    marginTop: 1,
+  },
+  compactWalletRight: {
+    alignItems: 'flex-end',
+    gap: verticalScale(4),
+    flexShrink: 0,
+  },
+  compactEscrowBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: scale(8),
+    paddingHorizontal: scale(7),
+    paddingVertical: verticalScale(2),
+  },
+  compactEscrowText: {
+    fontSize: fontScale(9.5),
+    fontWeight: '700',
+    color: '#CCFBF1',
+  },
+  compactOpenPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(3),
+    backgroundColor: '#2DD4BF',
+    paddingHorizontal: scale(9),
+    paddingVertical: verticalScale(4),
+    borderRadius: BorderRadius.full,
+  },
+  compactOpenText: {
+    fontSize: fontScale(10.5),
+    fontWeight: '800',
+    color: '#062738',
+  },
+  compactWalletTicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(6),
+    marginTop: verticalScale(8),
+    paddingTop: verticalScale(7),
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  compactTickerText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: fontScale(10),
+    color: '#CBD5E1',
+    fontWeight: '600',
+  },
+  compactEarnedInline: {
+    fontSize: fontScale(10),
+    fontWeight: '800',
+    color: '#FCD34D',
+    flexShrink: 0,
   },
 });

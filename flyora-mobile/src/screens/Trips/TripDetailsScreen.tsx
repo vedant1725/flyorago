@@ -17,16 +17,20 @@ import {
   RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SkeletonDetailView } from '../../components/SkeletonShimmer';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, fontScale, scale } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
-import { apiFetch, extractParcelImages } from '../../services/api';
+import { apiFetch, extractParcelImages, fetchAllPaginatedBookings } from '../../services/api';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { DeliverySuccessModal } from '../../components/DeliverySuccessModal';
+import { RateReviewModal, getReviewedBookingsMap } from '../../components/RateReviewModal';
+import { UserProfileModal, ProfileModalUser } from '../../components/UserProfileModal';
 import { UserAvatar } from '../../components/UserAvatar';
 
 const { width } = Dimensions.get('window');
@@ -98,6 +102,16 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
   // Delivery Success Celebration Modal State
   const [deliverySuccessModalVisible, setDeliverySuccessModalVisible] = useState(false);
   const [lastDeliveredBooking, setLastDeliveredBooking] = useState<any>(null);
+
+  // Rate & Review Modal State
+  const [rateModalVisible, setRateModalVisible] = useState(false);
+  const [bookingToRate, setBookingToRate] = useState<any>(null);
+  const [reviewedMap, setReviewedMap] = useState<Record<string, number>>({});
+  const [profileModalUser, setProfileModalUser] = useState<ProfileModalUser | null>(null);
+
+  useEffect(() => {
+    getReviewedBookingsMap().then(setReviewedMap);
+  }, []);
 
   // Verification Photos Modal State
   const [verifyModalVisible, setVerifyModalVisible] = useState(false);
@@ -183,10 +197,10 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
         setLoading(true);
       }
       try {
-        // Parallel fetch trip details and associated bookings for maximum speed
-        const [tripRes, bookingsRes] = await Promise.all([
+        // Parallel fetch trip details and ALL paginated bookings so older completed trips always show bookings
+        const [tripRes, allBookings] = await Promise.all([
           apiFetch(`/api/trips/${tripId}/`).catch(() => null),
-          apiFetch(`/api/bookings/?user_only=true&page_size=100`).catch(() => null),
+          fetchAllPaginatedBookings(10).catch(() => []),
         ]);
 
         let latestTrip = trip;
@@ -196,21 +210,17 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
         }
 
         let latestBookings = bookings;
-        if (bookingsRes?.success && bookingsRes?.data) {
-          const allBookings = Array.isArray(bookingsRes.data.results)
-            ? bookingsRes.data.results
-            : Array.isArray(bookingsRes.data)
-            ? bookingsRes.data
-            : [];
-
+        if (Array.isArray(allBookings)) {
           // Match bookings for this specific trip
           const matched = allBookings.filter(
             (b: any) =>
-              String(b.trip) === String(tripId) ||
-              String(b.trip?.id) === String(tripId) ||
-              (latestTrip &&
-                b.from_location === latestTrip.from_location &&
-                b.to_location === latestTrip.to_location)
+              !['REJECTED', 'CANCELLED'].includes((b?.status || '').toUpperCase()) &&
+              (String(b.trip) === String(tripId) ||
+                String(b.trip?.id) === String(tripId) ||
+                String(b.trip_details?.id) === String(tripId) ||
+                (latestTrip &&
+                  b.from_location === latestTrip.from_location &&
+                  b.to_location === latestTrip.to_location))
           );
           latestBookings = matched;
           setBookings(matched);
@@ -264,7 +274,7 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
           return;
         }
 
-        Alert.alert('Status Updated', successMsg);
+        showAppToast('success', 'Status Updated', successMsg);
         await fetchTripDetails(false, true);
       } else {
         Alert.alert('Action Failed', res.message || 'Server error occurred.');
@@ -520,8 +530,9 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
     return (
       <View style={styles.loadingContainer}>
         <StatusBar style="light" />
-        <ActivityIndicator size="large" color={FlyoraColors.primary} />
-        <Text style={styles.loadingText}>Loading Trip Logistics Details...</Text>
+        <View style={{ width: '100%', paddingHorizontal: 16 }}>
+          <SkeletonDetailView />
+        </View>
       </View>
     );
   }
@@ -531,7 +542,17 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
   const travelDate = trip?.departure_date || 'Upcoming';
   const availableKg = trip?.available_weight ?? '10';
   const ratePerKg = trip?.price_per_kg ?? '15';
-  const tripStatus = (trip?.status || 'Active').toUpperCase();
+  const rawTripStatus = (trip?.status || 'Active').toUpperCase();
+  const detailBookings = Array.isArray(bookings) ? bookings : [];
+  const hasDelivered = detailBookings.some((b: any) =>
+    ['DELIVERED', 'PAYMENT_RELEASED', 'COMPLETED'].includes((b?.status || '').toUpperCase())
+  );
+  const allDone =
+    detailBookings.length > 0 &&
+    detailBookings.every((b: any) =>
+      ['DELIVERED', 'PAYMENT_RELEASED', 'COMPLETED', 'CANCELLED', 'REJECTED'].includes((b?.status || '').toUpperCase())
+    );
+  const tripStatus = hasDelivered && allDone ? 'COMPLETED' : rawTripStatus;
 
   return (
     <View style={styles.container}>
@@ -561,15 +582,8 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
             </TouchableOpacity>
 
             <View style={styles.headerTitleWrap}>
-              <View style={styles.headerPillTag}>
-                <Ionicons name="airplane-outline" size={11} color="#2DD4BF" />
-                <Text style={styles.headerPillTagText}>TRAVEL LOGISTICS</Text>
-              </View>
               <Text style={styles.headerTitle} numberOfLines={1}>
-                Trip #{tripId}
-              </Text>
-              <Text style={styles.headerSub} numberOfLines={1}>
-                {travelDate} • {availableKg} KG Capacity
+                Trip Overview
               </Text>
             </View>
 
@@ -591,25 +605,6 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
               <View style={[styles.headerStatusBadge, tripStatus === 'COMPLETED' ? styles.headerStatusBadgeGreen : null]}>
                 <Text style={styles.headerStatusBadgeText}>{tripStatus}</Text>
               </View>
-            </View>
-          </View>
-
-          {/* Quick Route Strip inside Header */}
-          <View style={styles.headerRouteStrip}>
-            <View style={styles.headerRouteCol}>
-              <Text style={styles.headerRouteLabel}>ORIGIN</Text>
-              <Text style={styles.headerRouteVal} numberOfLines={1}>
-                {fromLocation}
-              </Text>
-            </View>
-            <View style={styles.headerRouteIconWrap}>
-              <Ionicons name="airplane" size={16} color="#2DD4BF" />
-            </View>
-            <View style={[styles.headerRouteCol, { alignItems: 'flex-end' }]}>
-              <Text style={styles.headerRouteLabel}>DESTINATION</Text>
-              <Text style={styles.headerRouteVal} numberOfLines={1}>
-                {toLocation}
-              </Text>
             </View>
           </View>
         </LinearGradient>
@@ -634,32 +629,34 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
               <Ionicons name="paper-plane" size={scale(18)} color="#089A8D" />
               <Text style={[styles.cardTitle, { fontSize: fontScale(13) }]}>Flight Route & Capacity</Text>
             </View>
-            <View style={styles.activeNowBadge}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Animated.View style={[styles.liveGreenDot, { transform: [{ scale: pulseAnim }] }]} />
-              <Text style={[styles.activeNowBadgeText, { fontSize: fontScale(10) }]}>LIVE ROUTE</Text>
+              <Text style={{ fontSize: fontScale(11), fontWeight: '800', color: '#059669', letterSpacing: 0.6 }}>
+                LIVE
+              </Text>
             </View>
           </View>
 
           <View style={styles.specGrid}>
-            <View style={styles.specCol}>
-              <Text style={styles.specSmallLabel}>DEPARTURE DATE</Text>
-              <Text style={styles.specBigValue}>{travelDate}</Text>
+            <View style={[styles.specCol, { minWidth: 0 }]}>
+              <Text style={styles.specSmallLabel} numberOfLines={1}>DEPARTURE DATE</Text>
+              <Text style={styles.specBigValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{travelDate}</Text>
             </View>
-            <View style={styles.specCol}>
-              <Text style={styles.specSmallLabel}>AVAILABLE SPACE</Text>
-              <Text style={[styles.specBigValue, { color: '#089A8D' }]}>{availableKg} KG</Text>
+            <View style={[styles.specCol, { minWidth: 0 }]}>
+              <Text style={styles.specSmallLabel} numberOfLines={1}>AVAILABLE SPACE</Text>
+              <Text style={[styles.specBigValue, { color: '#089A8D' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{availableKg} KG</Text>
             </View>
-            <View style={styles.specCol}>
-              <Text style={styles.specSmallLabel}>RATE / KG</Text>
-              <Text style={styles.specBigValue}>₹{ratePerKg}</Text>
+            <View style={[styles.specCol, { minWidth: 0 }]}>
+              <Text style={styles.specSmallLabel} numberOfLines={1}>RATE / KG</Text>
+              <Text style={styles.specBigValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>₹{ratePerKg}</Text>
             </View>
           </View>
 
           <View style={styles.routeDivider} />
 
           <View style={styles.routeRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.specSmallLabel}>DEPARTURE AIRPORT / CITY</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.specSmallLabel} numberOfLines={1}>DEPARTURE CITY</Text>
               <Text style={styles.routeLocName} numberOfLines={1}>
                 {fromLocation}
               </Text>
@@ -669,9 +666,9 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
                 <Ionicons name="airplane" size={18} color="#089A8D" />
               </View>
             </Animated.View>
-            <View style={{ flex: 1, alignItems: 'flex-end' }}>
-              <Text style={styles.specSmallLabel}>ARRIVAL AIRPORT / CITY</Text>
-              <Text style={styles.routeLocName} numberOfLines={1}>
+            <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
+              <Text style={styles.specSmallLabel} numberOfLines={1}>ARRIVAL CITY</Text>
+              <Text style={[styles.routeLocName, { textAlign: 'right' }]} numberOfLines={1}>
                 {toLocation}
               </Text>
             </View>
@@ -817,18 +814,41 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
 
             return (
               <View key={`b-${booking.id || bIndex}`} style={styles.card}>
-                {/* 1. Sender Top Line & KYC Badge */}
+                {/* 1. Sender Top Line & KYC Badge (Tap Avatar/Name to view Sender Profile) */}
                 <View style={styles.bookingSenderRow}>
-                  <UserAvatar
-                    uri={booking.sender?.avatar}
-                    name={senderName}
-                    size={scale(40)}
-                    fontSize={fontScale(15)}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.senderName}>{senderName}</Text>
-                    <Text style={styles.senderEmail}>{senderEmail}</Text>
-                  </View>
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, gap: scale(10) }}
+                    activeOpacity={0.78}
+                    onPress={() =>
+                      setProfileModalUser({
+                        id: booking.sender?.id,
+                        name: senderName,
+                        email: senderEmail,
+                        phone: booking.sender?.phone,
+                        avatar: booking.sender?.avatar,
+                        role: 'sender',
+                        isKycVerified: booking.sender?.is_kyc_verified !== false,
+                        rating: booking.sender?.rating !== undefined ? Number(booking.sender.rating) : undefined,
+                        completedTrips: booking.sender?.completed_trips !== undefined ? Number(booking.sender.completed_trips) : undefined,
+                        trustScore: booking.sender?.trust_score !== undefined ? Number(booking.sender.trust_score) : undefined,
+                        bio: booking.sender?.bio,
+                        languages: booking.sender?.languages,
+                        memberSince: booking.sender?.member_since,
+                        routeLabel: `${fromLocation} → ${toLocation}`,
+                      })
+                    }
+                  >
+                    <UserAvatar
+                      uri={booking.sender?.avatar}
+                      name={senderName}
+                      size={scale(40)}
+                      fontSize={fontScale(15)}
+                    />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.senderName} numberOfLines={1}>{senderName}</Text>
+                      <Text style={styles.senderEmail} numberOfLines={1}>{senderEmail}</Text>
+                    </View>
+                  </TouchableOpacity>
                   <View style={styles.badgesRow}>
                     <View style={styles.kycPill}>
                       <Ionicons name="shield-checkmark" size={11} color="#089A8D" />
@@ -1246,19 +1266,61 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
 
                       {/* Step 7: Completed Success Banner */}
                       {isCompleted && (
-                        <TouchableOpacity
-                          style={styles.successBanner}
-                          onPress={() => {
-                            setLastDeliveredBooking(booking);
-                            setDeliverySuccessModalVisible(true);
-                          }}
-                          activeOpacity={0.85}
-                        >
-                          <Ionicons name="checkmark-done-circle" size={18} color="#059669" />
-                          <Text style={styles.successBannerText}>
-                            Delivery Completed & Reward Released 🎉 (View Certificate)
-                          </Text>
-                        </TouchableOpacity>
+                        <View style={{ gap: 8 }}>
+                          <TouchableOpacity
+                            style={styles.successBanner}
+                            onPress={() => {
+                              setLastDeliveredBooking(booking);
+                              setDeliverySuccessModalVisible(true);
+                            }}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="checkmark-done-circle" size={18} color="#059669" />
+                            <Text style={styles.successBannerText}>
+                              Delivery Completed & Reward Released 🎉 (View Certificate)
+                            </Text>
+                          </TouchableOpacity>
+
+                          {(() => {
+                            const existingRating = reviewedMap[String(booking.id)];
+                            return (
+                              <TouchableOpacity
+                                style={{
+                                  backgroundColor: existingRating ? '#ECFDF5' : '#FFFBEB',
+                                  borderWidth: 1.5,
+                                  borderColor: existingRating ? '#10B981' : '#F59E0B',
+                                  borderRadius: 14,
+                                  paddingVertical: 10,
+                                  paddingHorizontal: 14,
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                }}
+                                activeOpacity={0.85}
+                                onPress={() => {
+                                  if (!existingRating) {
+                                    setBookingToRate(booking);
+                                    setRateModalVisible(true);
+                                  }
+                                }}
+                              >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <Ionicons
+                                    name={existingRating ? 'checkmark-done' : 'star'}
+                                    size={17}
+                                    color={existingRating ? '#059669' : '#D97706'}
+                                  />
+                                  <Text style={{ fontSize: 13, fontWeight: '800', color: existingRating ? '#065F46' : '#92400E' }}>
+                                    {existingRating
+                                      ? `Reviewed Sender • ${existingRating}.0 ★`
+                                      : 'Rate & Review Sender'}
+                                  </Text>
+                                </View>
+                                {!existingRating && <Ionicons name="chevron-forward" size={16} color="#D97706" />}
+                              </TouchableOpacity>
+                            );
+                          })()}
+                        </View>
                       )}
                     </>
                   )}
@@ -1518,6 +1580,39 @@ export const TripDetailsScreen: React.FC<TripDetailsScreenProps> = ({
         payoutAmount={lastDeliveredBooking?.reward || lastDeliveredBooking?.agreed_price || '130.00'}
         deliveryDate="Today"
         trackingId={`FL-${lastDeliveredBooking?.id || tripId}`}
+        onRatePress={
+          lastDeliveredBooking?.id && !reviewedMap[String(lastDeliveredBooking.id)]
+            ? () => {
+                setBookingToRate(lastDeliveredBooking);
+                setRateModalVisible(true);
+              }
+            : undefined
+        }
+        rateLabel="Rate & Review Sender"
+      />
+
+      {/* ─── 4B. ANIMATED MNC RATE & REVIEW MODAL ─── */}
+      <RateReviewModal
+        visible={rateModalVisible}
+        bookingId={bookingToRate?.id || null}
+        partnerName={bookingToRate?.sender_name || bookingToRate?.sender?.name || 'Sender'}
+        partnerRole="sender"
+        routeLabel={
+          trip?.from_location && trip?.to_location
+            ? `${trip.from_location} → ${trip.to_location}`
+            : undefined
+        }
+        onClose={() => setRateModalVisible(false)}
+        onSuccess={(bId, ratingVal) => {
+          setReviewedMap((prev) => ({ ...prev, [String(bId)]: ratingVal }));
+        }}
+      />
+
+      {/* ─── 4C. META-STYLE SENDER PROFILE DETAILS MODAL ─── */}
+      <UserProfileModal
+        visible={profileModalUser !== null}
+        user={profileModalUser}
+        onClose={() => setProfileModalUser(null)}
       />
 
       {/* ─── 5. FULLSCREEN PHOTO ZOOM LIGHTBOX MODAL ─── */}

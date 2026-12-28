@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { Shadows, BorderRadius } from '../constants/theme';
 import { AppAlert as Alert } from './AppAlertModal';
 import { NativeQRCode } from './NativeQRCode';
@@ -42,6 +44,7 @@ export const QrViewModal: React.FC<QrViewModalProps> = ({
 }) => {
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const qrShotRef = useRef<View>(null);
 
   const rawBookingId = String(requestId || '').replace(/\D/g, '') || '1';
   const qrValue = `FLYORA-DELIVERY:${rawBookingId}:${otpCode}`;
@@ -67,15 +70,26 @@ export const QrViewModal: React.FC<QrViewModalProps> = ({
     }
   }, [visible]);
 
-  // Share QR code and delivery verification credentials
+  // Share actual PNG QR Card image (Google Pay / PhonePe / Paytm style)
   const handleShare = async () => {
     try {
-      const shareMessage = `📦 FlyoraGo Handover Verification QR\n\nParcel: ${packageName}\nRequest ID: #${requestId || 'N/A'}\nReceiver: ${receiverName || 'Recipient'}\n\n🔑 6-Digit Delivery OTP: ${otpCode}\n\nScan QR Code directly or verify online:\n${resolvedQrImage}\n\n⚠️ Share this ONLY upon physical receipt of the parcel.`;
-
+      if (qrShotRef.current && (await Sharing.isAvailableAsync())) {
+        const uri = await captureRef(qrShotRef, {
+          format: 'png',
+          quality: 1,
+          result: 'tmpfile',
+        });
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: `FlyoraGo Delivery QR • OTP ${otpCode}`,
+          UTI: 'public.png',
+        });
+        return;
+      }
+      const shareMessage = `FlyoraGo Handover Verification\nParcel: ${packageName}\nRequest ID: #${requestId || 'N/A'}\nDelivery OTP: ${otpCode}`;
       await Share.share({
         message: shareMessage,
         title: `Flyora Handover OTP & QR: ${otpCode}`,
-        url: resolvedQrImage, // Supported on iOS
       });
     } catch (error: any) {
       Alert.alert('Share Failed', error?.message || 'Could not open share sheet.');
@@ -128,8 +142,17 @@ export const QrViewModal: React.FC<QrViewModalProps> = ({
 
           {/* Body Content */}
           <View style={styles.modalBody}>
-            {/* High-Resolution QR Card */}
-            <View style={styles.qrCard}>
+            {/* High-Resolution Shareable QR Card (Google Pay / PhonePe style) */}
+            <View ref={qrShotRef} collapsable={false} style={[styles.qrCard, { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                <View>
+                  <Text style={{ fontSize: 15, fontWeight: '900', color: '#042F2E', letterSpacing: 0.4 }}>FLYORAGO</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }} numberOfLines={1}>{packageName} • #{requestId || 'N/A'}</Text>
+                </View>
+                <View style={{ backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#059669' }}>OTP: {otpCode}</Text>
+                </View>
+              </View>
               <View style={styles.qrFrame}>
                 {qrCodeUrl ? (
                   <Image

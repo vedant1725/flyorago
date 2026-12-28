@@ -15,6 +15,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
+import { ActionIntroOverlay } from '../../components/ActionIntroOverlay';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, scale, fontScale } from '../../constants/responsive';
@@ -36,8 +38,8 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
   const insets = useSafeAreaInsets();
   const [formPickup, setFormPickup] = useState('');
   const [formDropoff, setFormDropoff] = useState('');
-  const [formDeliveryDate, setFormDeliveryDate] = useState('2026-11-25');
-  const [formWeight, setFormWeight] = useState('5');
+  const [formDeliveryDate, setFormDeliveryDate] = useState('');
+  const [formWeight, setFormWeight] = useState('');
   const [formCategory, setFormCategory] = useState<'General' | 'Electronics' | 'Documents' | 'Apparel' | 'Medicine'>('General');
   const [formDescription, setFormDescription] = useState('');
   const [formReceiverName, setFormReceiverName] = useState('');
@@ -45,6 +47,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
   const [formReceiverAddress, setFormReceiverAddress] = useState('');
   const [packageImages, setPackageImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [showParcelAnim, setShowParcelAnim] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showPhotoPickerModal, setShowPhotoPickerModal] = useState(false);
 
@@ -178,11 +181,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
           } catch {}
         }
 
-        Alert.alert(
-          'Request Created',
-          'Your parcel request has been posted across India. Travelers traveling this route will reach out to you!',
-          [{ text: 'OK', onPress: onRequestCreated }]
-        );
+        setShowParcelAnim(true);
       } else {
         throw new Error(res.message || 'Could not create sender request');
       }
@@ -221,23 +220,19 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
             />
           </View>
 
-          {/* Top Bar: Back button & Escrow protection badge */}
-          <View style={styles.topRow}>
+          {/* Top Bar: Back button + Title side-by-side (zero extra top space) */}
+          <View style={[styles.topRow, { justifyContent: 'flex-start', marginBottom: scale(14) }]}>
             <TouchableOpacity style={styles.backButtonGlass} onPress={onBack} activeOpacity={0.8}>
               <Ionicons name="arrow-back" size={scale(20)} color="#FFFFFF" />
             </TouchableOpacity>
 
-            <View style={styles.headerPillBadge}>
-              <Ionicons name="shield-checkmark" size={scale(13)} color="#2DD4BF" />
-              <Text style={styles.headerPillText}>100% Escrow Safe</Text>
-            </View>
-          </View>
-
-          {/* Title Area */}
-          <View style={styles.titleArea}>
-            <Text style={styles.screenHeading}>Send a Package</Text>
-            <Text style={styles.screenTagline}>
-              Connect with verified travelers flying or traveling your destination route
+            <Text
+              style={[styles.screenHeading, { flex: 1, minWidth: 0, marginLeft: scale(12), fontSize: fontScale(20) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+            >
+              Send a Package
             </Text>
           </View>
 
@@ -270,7 +265,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
 
       {/* 2. Form Body (Floating Glass-like Surface) */}
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -278,10 +273,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
         <View style={styles.metaCard}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.accentBar} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeading}>Route & Required Delivery</Text>
-              <Text style={styles.sectionSub}>Pick cities and expected delivery target date</Text>
-            </View>
+            <Text style={styles.sectionHeading} numberOfLines={1}>Route & Delivery</Text>
           </View>
 
           {/* Pickup Input */}
@@ -321,10 +313,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
         <View style={styles.metaCard}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.accentBar} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeading}>Package Details</Text>
-              <Text style={styles.sectionSub}>Specify category, weight, and contents</Text>
-            </View>
+            <Text style={styles.sectionHeading} numberOfLines={1}>Package Details</Text>
           </View>
 
           {/* Category Selector Pills */}
@@ -429,10 +418,7 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
         <View style={styles.metaCard}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.accentBar} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeading}>Receiver Information</Text>
-              <Text style={styles.sectionSub}>Person who verifies and receives at destination</Text>
-            </View>
+            <Text style={styles.sectionHeading} numberOfLines={1}>Receiver Information</Text>
           </View>
 
           <Text style={styles.fieldLabel}>RECEIVER NAME</Text>
@@ -477,41 +463,27 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
           </View>
         </View>
 
-        {/* Section 4: Safety & Publish Action */}
-        <View style={styles.metaCard}>
-          <View style={styles.trustBanner}>
-            <View style={styles.trustShieldBox}>
-              <Ionicons name="shield-checkmark" size={scale(20)} color="#089A8D" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.trustTitle}>Flyora 100% Escrow Protection</Text>
-              <Text style={styles.trustSubtitle}>
-                Payment stays protected in Escrow until the receiver verifies OTP & QR code.
-              </Text>
-            </View>
-          </View>
+        {/* Section 4: Publish Action */}
+        <View style={[styles.actionRow, { marginTop: scale(4), marginBottom: scale(16) }]}>
+          <TouchableOpacity style={styles.cancelButton} onPress={onBack} activeOpacity={0.7}>
+            <Text style={styles.cancelButtonText}>Cancel</Text>
+          </TouchableOpacity>
 
-          <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.cancelButton} onPress={onBack} activeOpacity={0.7}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.publishButton}
-              onPress={handleSubmit}
-              disabled={submitting}
-              activeOpacity={0.88}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <>
-                  <Ionicons name="paper-plane" size={scale(17)} color="#FFFFFF" />
-                  <Text style={styles.publishButtonText}>Publish Request</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={styles.publishButton}
+            onPress={handleSubmit}
+            disabled={submitting}
+            activeOpacity={0.88}
+          >
+            {submitting ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <Ionicons name="paper-plane" size={scale(17)} color="#FFFFFF" />
+                <Text style={styles.publishButtonText}>Publish Request</Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
       </ScrollView>
 
@@ -579,6 +551,15 @@ export const CreateSenderRequestScreen: React.FC<CreateSenderRequestScreenProps>
           </View>
         </TouchableOpacity>
       </Modal>
+      <ActionIntroOverlay
+        visible={showParcelAnim}
+        type="parcel"
+        onComplete={() => {
+          setShowParcelAnim(false);
+          showAppToast('success', 'Request Created', 'Your parcel request is now live across India!');
+          onRequestCreated();
+        }}
+      />
     </KeyboardAvoidingView>
   );
 };
@@ -672,6 +653,7 @@ const styles = StyleSheet.create({
   },
   routePoint: {
     flex: 1,
+    minWidth: 0,
   },
   routeIconDot: {
     width: scale(8),
@@ -707,6 +689,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: scale(16),
     paddingTop: scale(18),
     paddingBottom: scale(40),
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   metaCard: {
     backgroundColor: '#FFFFFF',

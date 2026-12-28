@@ -11,11 +11,13 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { SkeletonList } from '../../components/SkeletonShimmer';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getSafeHeaderPaddingTop,
+  getSafeBottomPadding,
   fontScale,
   scale,
 } from '../../constants/responsive';
@@ -63,6 +65,7 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
   const insets = useSafeAreaInsets();
   const [selectedFilter, setSelectedFilter] = useState<FilterTab>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
 
   // Counts for filter chips
   const counts = useMemo(() => {
@@ -218,80 +221,108 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
             )}
           </View>
 
-          {/* Search Bar Embedded in Header */}
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={scale(17)} color="#2DD4BF" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search parcels, pickup/dropoff city..."
-              placeholderTextColor="rgba(255, 255, 255, 0.65)"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              autoCorrect={false}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearchQuery('')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={scale(16)}
-                  color="rgba(255, 255, 255, 0.8)"
-                />
-              </TouchableOpacity>
-            )}
+          {/* Search Bar + Filter Icon Embedded in Header */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: scale(10), marginBottom: showFilters ? scale(12) : 0 }}>
+            <View style={[styles.searchBar, { flex: 1, marginBottom: 0 }]}>
+              <Ionicons name="search" size={scale(17)} color="#2DD4BF" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search parcels, pickup/dropoff city..."
+                placeholderTextColor="rgba(255, 255, 255, 0.65)"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchQuery('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={scale(16)}
+                    color="rgba(255, 255, 255, 0.8)"
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setShowFilters((p) => !p)}
+              activeOpacity={0.8}
+              style={{
+                width: scale(44),
+                height: scale(44),
+                borderRadius: scale(14),
+                backgroundColor: showFilters || selectedFilter !== 'ALL' ? '#2DD4BF' : 'rgba(255, 255, 255, 0.16)',
+                borderWidth: 1,
+                borderColor: showFilters || selectedFilter !== 'ALL' ? '#2DD4BF' : 'rgba(255, 255, 255, 0.24)',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name="options-outline"
+                size={scale(20)}
+                color={showFilters || selectedFilter !== 'ALL' ? '#033D37' : '#FFFFFF'}
+              />
+            </TouchableOpacity>
           </View>
 
-          {/* Filter Pills in Header */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterPillsScroll}
-          >
-            {filterTabs.map((tab) => {
-              const active = selectedFilter === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                  onPress={() => setSelectedFilter(tab.key)}
-                  activeOpacity={0.85}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      active && styles.filterPillTextActive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                  <View
-                    style={[
-                      styles.pillCountBadge,
-                      active && styles.pillCountBadgeActive,
-                    ]}
+          {/* Filter Pills in Header (Hidden until Filter icon is tapped) */}
+          {showFilters && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterPillsScroll}
+            >
+              {filterTabs.map((tab) => {
+                const active = selectedFilter === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setSelectedFilter(tab.key)}
+                    activeOpacity={0.85}
                   >
                     <Text
                       style={[
-                        styles.pillCountText,
-                        active && styles.pillCountTextActive,
+                        styles.filterPillText,
+                        active && styles.filterPillTextActive,
                       ]}
                     >
-                      {tab.count}
+                      {tab.label}
                     </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <View
+                      style={[
+                        styles.pillCountBadge,
+                        active && styles.pillCountBadgeActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.pillCountText,
+                          active && styles.pillCountTextActive,
+                        ]}
+                      >
+                        {tab.count}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
         </LinearGradient>
       </View>
 
       {/* ── Scrollable List of All Requests ── */}
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: getSafeBottomPadding(insets.bottom, 36) },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -301,7 +332,11 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
           />
         }
       >
-        {filteredRequests.length === 0 ? (
+        {refreshing ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <SkeletonList count={4} />
+          </View>
+        ) : filteredRequests.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
               <Ionicons
@@ -352,11 +387,20 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
               linkedBk?.payment_status === 'Escrow Hold' ||
               linkedBk?.payment_status === 'PAID';
 
+            const bkStatus = (linkedBk?.status || '').toUpperCase();
+            const isRejected = bkStatus === 'REJECTED';
+            const isCancelled = bkStatus === 'CANCELLED';
+            const hasTravelerCheck = Boolean(linkedBk && !isRejected && !isCancelled && (linkedBk.traveler || linkedBk.traveler_name));
+
             let statusLabel = 'ACTIVE';
             let badgeBg = '#E0F2FE';
             let badgeColor = '#0369A1';
 
-            if (isDelivered) {
+            if (isRejected) {
+              statusLabel = 'REJECTED';
+              badgeBg = '#FEE2E2';
+              badgeColor = '#DC2626';
+            } else if (isDelivered) {
               statusLabel = 'DELIVERED';
               badgeBg = '#DCFCE7';
               badgeColor = '#15803D';
@@ -378,10 +422,15 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
             }
 
             return (
-              <View key={req.id} style={styles.requestCard}>
-                {/* Top Row: Parcel Number & Status Badge */}
+              <TouchableOpacity
+                key={req.id}
+                style={styles.requestCard}
+                activeOpacity={0.88}
+                onPress={() => onSelectRequest(req)}
+              >
+                {/* Top Row: PARCEL # + Vertical Green Line + Plain Status | Top-Right Delete */}
                 <View style={styles.cardHeader}>
-                  <View style={styles.cardHeaderLeft}>
+                  <View style={[styles.cardHeaderLeft, { flex: 1, minWidth: 0 }]}>
                     <View style={styles.parcelIconWrap}>
                       <Ionicons
                         name="cube"
@@ -389,23 +438,48 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
                         color="#089A8D"
                       />
                     </View>
-                    <View>
-                      <Text style={styles.cardParcelId}>PARCEL #{req.id}</Text>
-                      <Text style={styles.cardCategory}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                        <Text style={styles.cardParcelId} numberOfLines={1}>PARCEL #{req.id}</Text>
+                        <View
+                          style={{
+                            width: 1.5,
+                            height: 12,
+                            borderRadius: 1,
+                            backgroundColor: isRejected ? '#DC2626' : '#10B981',
+                          }}
+                        />
+                        <Text
+                          style={{
+                            fontSize: fontScale(11),
+                            fontWeight: '800',
+                            color: isRejected ? '#DC2626' : '#059669',
+                          }}
+                          numberOfLines={1}
+                        >
+                          {statusLabel}
+                        </Text>
+                      </View>
+                      <Text style={styles.cardCategory} numberOfLines={1}>
                         {req.aircraft || 'General Parcel'}
                       </Text>
                     </View>
                   </View>
 
-                  <View
-                    style={[styles.statusBadge, { backgroundColor: badgeBg }]}
-                  >
-                    <Text
-                      style={[styles.statusBadgeText, { color: badgeColor }]}
+                  {!isDelivered && (
+                    <TouchableOpacity
+                      style={styles.deleteBtn}
+                      onPress={() => onDeleteRequest(Number(req.id))}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      activeOpacity={0.7}
                     >
-                      {statusLabel}
-                    </Text>
-                  </View>
+                      <Ionicons
+                        name="trash-outline"
+                        size={scale(17)}
+                        color="#EF4444"
+                      />
+                    </TouchableOpacity>
+                  )}
                 </View>
 
                 {/* Route & Date Visual */}
@@ -468,25 +542,11 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
                   </View>
                 </View>
 
-                {/* Actions Row */}
-                <View style={styles.cardActionsRow}>
-                  <TouchableOpacity
-                    style={styles.detailsBtn}
-                    onPress={() => onSelectRequest(req)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name="eye-outline"
-                      size={scale(15)}
-                      color="#089A8D"
-                    />
-                    <Text style={styles.detailsBtnText}>Details</Text>
-                  </TouchableOpacity>
-
-                  {/* Find Traveler Button */}
-                  {!isDelivered && (
+                {/* Actions Row (Full-width Find Traveler; whole card opens Details) */}
+                {!isDelivered && (
+                  <View style={styles.cardActionsRow}>
                     <TouchableOpacity
-                      style={styles.findTravelerBtn}
+                      style={[styles.findTravelerBtn, { flex: 1, width: '100%' }]}
                       onPress={() => onFindTraveler(req)}
                       activeOpacity={0.85}
                     >
@@ -499,25 +559,9 @@ export const AllSenderShipmentsScreen: React.FC<AllSenderShipmentsScreenProps> =
                         Find Traveler
                       </Text>
                     </TouchableOpacity>
-                  )}
-
-                  {/* Delete Request Button */}
-                  {!isDelivered && (
-                    <TouchableOpacity
-                      style={styles.deleteBtn}
-                      onPress={() => onDeleteRequest(Number(req.id))}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={scale(17)}
-                        color="#EF4444"
-                      />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
+                  </View>
+                )}
+              </TouchableOpacity>
             );
           })
         )}
@@ -570,6 +614,7 @@ const styles = StyleSheet.create({
   },
   headerTitleWrap: {
     flex: 1,
+    minWidth: 0,
   },
   titleWithIconRow: {
     flexDirection: 'row',
@@ -680,6 +725,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: scale(16),
     paddingTop: scale(16),
     paddingBottom: scale(40),
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   emptyContainer: {
     backgroundColor: '#FFFFFF',

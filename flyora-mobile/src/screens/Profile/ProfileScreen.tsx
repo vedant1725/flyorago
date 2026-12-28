@@ -14,7 +14,9 @@ import {
   Linking,
   Share,
   Dimensions,
+  KeyboardAvoidingView,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getSafeHeaderPaddingTop,
@@ -28,22 +30,25 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
 import * as ImagePicker from 'expo-image-picker';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
-import { getApiBaseUrl, setApiBaseUrl, apiFetch } from '../../services/api';
+import { apiFetch, resolveMediaUrl } from '../../services/api';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
+import { ProfileShareModal } from '../../components/ProfileShareModal';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface ProfileScreenProps {
   onNavigateTab: (tabName: string) => void;
 }
 
 // Sub-screen navigation states: null = Main Menu list (Home page style), or specific sub-screen (Login watercolor style)
-type SubScreenType = 'edit_profile' | 'notifications' | 'invite' | 'guidelines' | 'support' | null;
+type SubScreenType = 'view_profile' | 'edit_profile' | 'notifications' | 'invite' | 'guidelines' | 'support' | null;
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) => {
   const insets = useSafeAreaInsets();
-  const { user, currentRole, switchRole, kycStatus, logout } = useAuth();
+  const { user, currentRole, kycStatus, updateUserAvatar, logout } = useAuth();
 
   // Active Sub-Screen: null means Main Profile Screen (Home-page look with Menu list)
   const [activeSubScreen, setActiveSubScreen] = useState<SubScreenType>(null);
@@ -54,11 +59,24 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   const [lastName, setLastName] = useState(defaultNames.slice(1).join(' ') || 'Patel');
   const [email, setEmail] = useState(user?.email || 'akashbppatel001@gmail.com');
   const [phone, setPhone] = useState('+91 94277 00297');
-  const [avatarUri, setAvatarUri] = useState<string>('');
+  const [avatarUri, setAvatarUri] = useState<string>(user?.avatarUrl || '');
+  const [pendingAvatarPayload, setPendingAvatarPayload] = useState<string>('');
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [bio, setBio] = useState('Passionate international traveler and tech enthusiast. Happy to carry safe documents and verified items.');
   const [languages, setLanguages] = useState('English, Hindi, Gujarati');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
+
+  // Live Profile Stats
+  const [completedTrips, setCompletedTrips] = useState<number>(user?.completedTrips ?? 0);
+  const [rating, setRating] = useState<number>(5.0);
+  const [trustScore, setTrustScore] = useState<number>(850);
+
+  // Meta-style Sticky Compact Header Scroll Driver
+  const mainScrollY = useRef(new Animated.Value(0)).current;
+  const [heroHeight, setHeroHeight] = useState(130);
+  const compactStart = Math.max(heroHeight - 36, 20);
+  const compactEnd = Math.max(heroHeight - 4, 30);
 
   // Notification Preferences (Web Settings Image 2)
   const [pushNotify, setPushNotify] = useState(true);
@@ -68,69 +86,51 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   // Invite & Referral (Web Settings Image 3)
   const [copiedLink, setCopiedLink] = useState(false);
   const referralLink = `https://flyorago.me/signup?ref=${firstName.toLowerCase() || 'akash'}`;
+  const inviteFloatAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (activeSubScreen !== 'invite' && activeSubScreen !== 'notifications' && activeSubScreen !== 'support') return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(inviteFloatAnim, {
+          toValue: -5,
+          duration: 1500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(inviteFloatAnim, {
+          toValue: 4,
+          duration: 1500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [activeSubScreen, inviteFloatAnim]);
 
   // Delete Account Request States
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [isSubmittingDelete, setIsSubmittingDelete] = useState(false);
   const [deletionRequested, setDeletionRequested] = useState(false);
+  const [isShareProfileOpen, setIsShareProfileOpen] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-  // Server API Configuration Modal
-  const [isServerModalOpen, setIsServerModalOpen] = useState(false);
-  const [serverUrl, setServerUrl] = useState('http://192.168.0.117:8000');
-
-  // Animated Transitions for Screen Navigation (Slide & Fade)
-  const screenFadeAnim = useRef(new Animated.Value(1)).current;
-  const screenSlideAnim = useRef(new Animated.Value(0)).current;
-
-  // Navigate to Sub-Screen with smooth spring animation
+  // Clean, glitch-free sub-screen open/close (no side-flicker unmount)
   const openSubScreen = (screen: SubScreenType) => {
-    Animated.timing(screenFadeAnim, {
-      toValue: 0,
-      duration: 120,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveSubScreen(screen);
-      screenSlideAnim.setValue(24);
-      Animated.parallel([
-        Animated.timing(screenFadeAnim, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.spring(screenSlideAnim, {
-          toValue: 0,
-          friction: 8,
-          tension: 45,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
+    if (activeSubScreen === screen) return;
+    setActiveSubScreen(screen);
   };
 
-  // Back to Main Profile Menu
   const goBackToMenu = () => {
-    Animated.timing(screenFadeAnim, {
-      toValue: 0,
-      duration: 120,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveSubScreen(null);
-      screenSlideAnim.setValue(-20);
-      Animated.parallel([
-        Animated.timing(screenFadeAnim, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.spring(screenSlideAnim, {
-          toValue: 0,
-          friction: 8,
-          tension: 45,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
+    if (activeSubScreen === null) return;
+    if (activeSubScreen === 'edit_profile') {
+      setActiveSubScreen('view_profile');
+      return;
+    }
+    setActiveSubScreen(null);
   };
 
   useEffect(() => {
@@ -139,21 +139,44 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
 
   const fetchProfileData = async () => {
     try {
-      const res = await apiFetch('/api/profiles/me');
+      const [res, overviewRes, trustRes] = await Promise.all([
+        apiFetch('/api/profiles/me'),
+        apiFetch('/api/users/dashboard-overview').catch(() => ({ success: false, data: null } as any)),
+        apiFetch('/api/trust/profile/').catch(() => ({ success: false, data: null } as any)),
+      ]);
+      if (trustRes?.success && trustRes?.data?.score !== undefined && trustRes?.data?.score !== null) {
+        const parsedScore = Number(trustRes.data.score);
+        if (!Number.isNaN(parsedScore)) setTrustScore(parsedScore);
+      }
+      let profileTripsCount = 0;
       if (res.success && res.data) {
         const d = res.data;
         if (d.first_name) setFirstName(d.first_name);
         if (d.last_name) setLastName(d.last_name);
         if (d.email) setEmail(d.email);
         if (d.phone_number) setPhone(d.phone_number);
-        if (d.avatar || d.avatar_url) setAvatarUri(d.avatar || d.avatar_url);
+        const remoteAvatar = resolveMediaUrl(d.avatar || d.avatar_url) || '';
+        setAvatarUri(remoteAvatar);
+        setAvatarLoadError(false);
+        updateUserAvatar(remoteAvatar);
         if (d.bio) setBio(d.bio);
         if (d.languages) setLanguages(d.languages);
         if (typeof d.pref_fragile === 'boolean') setPushNotify(d.pref_fragile);
         if (typeof d.pref_electronics === 'boolean') setEmailTripNotify(d.pref_electronics);
         if (typeof d.pref_documents === 'boolean') setEscrowNotify(d.pref_documents);
         if (typeof d.deletion_requested === 'boolean') setDeletionRequested(d.deletion_requested);
+        if (d.rating !== undefined && d.rating !== null && !Number.isNaN(Number(d.rating))) {
+          setRating(Number(d.rating));
+        }
+        if (d.completed_trips !== undefined && d.completed_trips !== null && !Number.isNaN(Number(d.completed_trips))) {
+          profileTripsCount = Number(d.completed_trips);
+        }
       }
+      const liveOverviewTrips =
+        overviewRes?.success && overviewRes?.data?.completed_trips !== undefined && overviewRes?.data?.completed_trips !== null
+          ? Number(overviewRes.data.completed_trips)
+          : 0;
+      setCompletedTrips(Math.max(profileTripsCount, Number.isNaN(liveOverviewTrips) ? 0 : liveOverviewTrips));
     } catch {
       // Fallback
     }
@@ -172,12 +195,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.65,
+        base64: true,
       });
 
-      if (!result.canceled && result.assets && result.assets[0].uri) {
-        setAvatarUri(result.assets[0].uri);
-        Alert.alert('Photo Selected', 'Photo attached. Tap "Save Profile Changes" below to sync.');
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const previewUri = asset.uri;
+        const mime = asset.mimeType || 'image/jpeg';
+        const uploadPayload = asset.base64
+          ? `data:${mime};base64,${asset.base64}`
+          : '';
+
+        if (previewUri) {
+          setAvatarUri(previewUri);
+          setAvatarLoadError(false);
+        }
+
+        if (uploadPayload) {
+          setPendingAvatarPayload(uploadPayload);
+          try {
+            const res = await apiFetch('/api/profiles/me', {
+              method: 'PATCH',
+              body: JSON.stringify({ avatar: uploadPayload, avatar_url: uploadPayload }),
+            });
+            if (res.success && res.data) {
+              const savedAvatar = resolveMediaUrl(res.data.avatar || res.data.avatar_url) || '';
+              if (savedAvatar) {
+                setAvatarUri(savedAvatar);
+                setPendingAvatarPayload('');
+                await updateUserAvatar(savedAvatar);
+              }
+              setSaveSuccessMsg('Profile photo saved successfully!');
+              setTimeout(() => setSaveSuccessMsg(''), 3500);
+              showAppToast('success', 'Photo Updated', 'Your profile photo has been saved to your account.');
+              return;
+            }
+          } catch {
+            // Keep pendingAvatarPayload so "Save Profile Changes" can retry
+          }
+          Alert.alert('Photo Selected', 'Photo ready. Tap "Save Profile Changes" below to sync.');
+        } else {
+          Alert.alert('Upload Issue', 'Could not read image data. Please pick a JPG or PNG image.');
+        }
       }
     } catch {
       Alert.alert('Error', 'Could not open image library.');
@@ -185,27 +245,124 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   };
 
   // Save Profile Changes
-  const handleSaveProfile = async () => {
-    setIsSavingProfile(true);
-    setSaveSuccessMsg('');
+  const handleToggleNotificationPref = async (
+    key: 'push' | 'email' | 'escrow',
+    nextVal: boolean
+  ) => {
+    const updatedPush = key === 'push' ? nextVal : pushNotify;
+    const updatedEmail = key === 'email' ? nextVal : emailTripNotify;
+    const updatedEscrow = key === 'escrow' ? nextVal : escrowNotify;
+
+    if (key === 'push') setPushNotify(nextVal);
+    if (key === 'email') setEmailTripNotify(nextVal);
+    if (key === 'escrow') setEscrowNotify(nextVal);
+
+    const label =
+      key === 'push'
+        ? 'Push Notifications'
+        : key === 'email'
+        ? 'Email Flight Summaries'
+        : 'Escrow & Payout Alerts';
+
     try {
+      await AsyncStorage.setItem(
+        '@flyora_notification_prefs',
+        JSON.stringify({
+          push: updatedPush,
+          email: updatedEmail,
+          escrow: updatedEscrow,
+        })
+      );
+      await apiFetch('/api/profiles/me', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          pref_fragile: updatedPush,
+          pref_electronics: updatedEmail,
+          pref_documents: updatedEscrow,
+        }),
+      });
+      showAppToast(
+        nextVal ? 'success' : 'info',
+        label,
+        `${label} ${nextVal ? 'enabled' : 'turned off'}.`
+      );
+    } catch {
+      showAppToast(
+        'info',
+        label,
+        `${label} ${nextVal ? 'enabled' : 'turned off'} locally.`
+      );
+    }
+  };
+
+  const handleSaveNotificationPrefs = async () => {
+    setIsSavingProfile(true);
+    try {
+      await AsyncStorage.setItem(
+        '@flyora_notification_prefs',
+        JSON.stringify({
+          push: pushNotify,
+          email: emailTripNotify,
+          escrow: escrowNotify,
+        })
+      );
       const res = await apiFetch('/api/profiles/me', {
         method: 'PATCH',
         body: JSON.stringify({
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone_number: phone.trim(),
-          bio: bio.trim(),
-          languages: languages.trim(),
           pref_fragile: pushNotify,
           pref_electronics: emailTripNotify,
           pref_documents: escrowNotify,
         }),
       });
+      if (res.success) {
+        showAppToast('success', 'Preferences Saved', 'Notification settings updated.');
+      } else {
+        showAppToast('error', 'Save Failed', res.message || 'Could not save preferences.');
+      }
+    } catch {
+      showAppToast('success', 'Preferences Saved', 'Saved locally on this device.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    setIsSavingProfile(true);
+    setSaveSuccessMsg('');
+    try {
+      const payload: Record<string, any> = {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        phone_number: phone.trim(),
+        bio: bio.trim(),
+        languages: languages.trim(),
+        pref_fragile: pushNotify,
+        pref_electronics: emailTripNotify,
+        pref_documents: escrowNotify,
+      };
+      const avatarToSync =
+        pendingAvatarPayload ||
+        (avatarUri && !avatarUri.startsWith('file://') ? avatarUri : '');
+      if (avatarToSync) {
+        payload.avatar = avatarToSync;
+        payload.avatar_url = avatarToSync;
+      }
+
+      const res = await apiFetch('/api/profiles/me', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
 
       if (res.success) {
+        const savedAvatar = resolveMediaUrl(res.data?.avatar || res.data?.avatar_url) || '';
+        if (savedAvatar) {
+          setAvatarUri(savedAvatar);
+          setAvatarLoadError(false);
+          setPendingAvatarPayload('');
+          await updateUserAvatar(savedAvatar);
+        }
         setSaveSuccessMsg('Profile updated successfully!');
-        Alert.alert('Success', 'Profile changes saved successfully.');
+        showAppToast('success', 'Profile Saved', 'Profile changes saved successfully.');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
       } else {
         Alert.alert('Save Failed', res.message || 'Could not update profile info.');
@@ -221,7 +378,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   const handleCopyInvite = () => {
     setCopiedLink(true);
     Share.share({
-      message: `Join FlyoraGo and earn ₹250 wallet credits! Use my referral link: ${referralLink}`,
+      message: `Join me on FlyoraGo — trusted peer-to-peer travel & parcel delivery! Sign up using my invite link: ${referralLink}`,
       title: 'Join FlyoraGo',
       url: referralLink,
     }).catch(() => {});
@@ -231,7 +388,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   // Share via WhatsApp
   const handleShareWhatsApp = () => {
     const text = encodeURIComponent(
-      `Hey! Sign up on FlyoraGo using my invite link and get ₹250 bonus wallet credit: ${referralLink}`
+      `Hey! Join FlyoraGo using my invite link to connect with verified travelers & senders and grow your Trust Score: ${referralLink}`
     );
     Linking.openURL(`whatsapp://send?text=${text}`).catch(() => {
       Alert.alert('WhatsApp Not Installed', 'Could not open WhatsApp on this device.');
@@ -241,7 +398,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   // Share via Telegram
   const handleShareTelegram = () => {
     const text = encodeURIComponent(
-      `Hey! Sign up on FlyoraGo using my invite link and get ₹250 bonus wallet credit: ${referralLink}`
+      `Hey! Join FlyoraGo using my invite link to connect with verified travelers & senders and grow your Trust Score: ${referralLink}`
     );
     Linking.openURL(`tg://msg?text=${text}`).catch(() => {
       Alert.alert('Telegram Not Installed', 'Could not open Telegram on this device.');
@@ -250,9 +407,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
 
   // Share via Email
   const handleShareEmail = () => {
-    const subject = encodeURIComponent('Join me on FlyoraGo - Smart Travel Logistics');
+    const subject = encodeURIComponent('Join me on FlyoraGo - Trusted Travel Logistics');
     const body = encodeURIComponent(
-      `Hi,\n\nI invite you to try FlyoraGo to monetize spare luggage space or send verified packages worldwide.\n\nSign up with my link and get ₹250 wallet credits:\n${referralLink}\n\nBest regards,\n${firstName}`
+      `Hi,\n\nI invite you to join FlyoraGo to monetize spare luggage space or send verified packages securely.\n\nSign up using my invite link:\n${referralLink}\n\nBest regards,\n${firstName}`
     );
     Linking.openURL(`mailto:?subject=${subject}&body=${body}`).catch(() => {
       Alert.alert('Email Client Error', 'Could not open email application.');
@@ -303,7 +460,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
               await apiFetch('/api/profiles/delete-request/', { method: 'DELETE' });
               setDeletionRequested(false);
               setDeleteReason('');
-              Alert.alert('Success', 'Account deletion request has been cancelled.');
+              showAppToast('success', 'Cancelled', 'Account deletion request has been cancelled.');
             } catch {
               setDeletionRequested(false);
             }
@@ -313,36 +470,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
     );
   };
 
-  const openServerConfig = async () => {
-    const current = await getApiBaseUrl();
-    setServerUrl(current);
-    setIsServerModalOpen(true);
-  };
-
-  const saveServerConfig = async () => {
-    if (!serverUrl.trim()) return;
-    await setApiBaseUrl(serverUrl.trim());
-    setIsServerModalOpen(false);
-    Alert.alert('Server Endpoint Updated', `App connected to: ${serverUrl.trim()}`);
-  };
-
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of FlyoraGo?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-        },
-      },
-    ]);
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    setShowLogoutModal(false);
+    await logout();
   };
 
   const initials = `${firstName[0] || 'A'}${lastName[0] || 'P'}`.toUpperCase();
 
   // Responsive Sub-Screen Header with Liquid Theme
-  const renderSubScreenHeader = (title: string, subtitle: string) => (
+  const renderSubScreenHeader = (title: string, subtitle?: string) => (
     <View style={styles.subScreenHeader}>
       <TouchableOpacity
         style={styles.backButtonCircle}
@@ -351,160 +491,216 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
       >
         <Ionicons name="arrow-back" size={scale(22)} color="#0D9488" />
       </TouchableOpacity>
-      <View style={{ flex: 1, marginLeft: scale(14) }}>
+      <View style={{ flex: 1, minWidth: 0, marginLeft: scale(14) }}>
         <Text style={[styles.subScreenHeaderTitle, { fontSize: fontScale(20) }]}>{title}</Text>
-        <Text style={[styles.subScreenHeaderSub, { fontSize: fontScale(12) }]} numberOfLines={1}>{subtitle}</Text>
+        {!!subtitle && (
+          <Text style={[styles.subScreenHeaderSub, { fontSize: fontScale(12) }]} numberOfLines={1}>{subtitle}</Text>
+        )}
       </View>
     </View>
   );
 
   return (
     <View style={styles.container}>
-      <Animated.View
-        style={{
-          flex: 1,
-          opacity: screenFadeAnim,
-          transform: [{ translateY: screenSlideAnim }],
-        }}
-      >
-        {activeSubScreen === null ? (
-          /* ═════════════════════════════════════════════════════════════ */
-          /* 1. MAIN PROFILE PAGE (HEADER FIXED OUTSIDE SCROLLVIEW)      */
-          /* ═════════════════════════════════════════════════════════════ */
-          <View style={{ flex: 1 }}>
-            {/* Top Header Card matching WalletScreen: Fixed Outside ScrollView */}
-            <View style={styles.homeHeaderWrap}>
-              <LinearGradient
-                colors={['#033D37', '#065F56', '#089A8D']}
-                locations={[0, 0.45, 1]}
+      <View style={{ flex: 1 }}>
+        {/* ═════════════════════════════════════════════════════════════ */}
+        {/* 1. MAIN PROFILE PAGE (iOS WHATSAPP COLLAPSING NAVBAR)          */}
+        {/* ═════════════════════════════════════════════════════════════ */}
+        <View style={{ flex: 1 }}>
+          {/* Fixed Top Navbar (Never overlapped by scroll content!) */}
+          <View
+            style={[
+              styles.whatsappTopBar,
+              { paddingTop: getSafeHeaderPaddingTop(insets.top) },
+            ]}
+          >
+            <View style={styles.whatsappTopInner}>
+              {/* At y=0: Clean "Profile" title (zero extra blank space above) */}
+              <Animated.View
+                pointerEvents="none"
                 style={[
-                  styles.homeHeaderGradient,
-                  { paddingTop: getSafeHeaderPaddingTop(insets.top) },
+                  styles.whatsappEyebrowWrap,
+                  {
+                    opacity: mainScrollY.interpolate({
+                      inputRange: [0, Math.min(40, compactStart)],
+                      outputRange: [1, 0],
+                      extrapolate: 'clamp',
+                    }),
+                  },
                 ]}
               >
-                {/* Airplane Watermark Background Art */}
-                <View style={styles.homeHeaderPlaneArtWrap} pointerEvents="none">
-                  <ExpoImage
-                    source={require('../../../assets/images/home-header-plane.png')}
-                    style={styles.homeHeaderPlaneArt}
-                    contentFit="contain"
-                    priority="high"
-                  />
+                <Text style={[styles.homeUserNameText, { fontSize: fontScale(24) }]} numberOfLines={1}>
+                  Profile
+                </Text>
+              </Animated.View>
+
+              {/* Appears ONLY once big hero card has scrolled away (zero duplication, zero gap) */}
+              <Animated.View
+                style={[
+                  styles.whatsappCompactCenter,
+                  {
+                    opacity: mainScrollY.interpolate({
+                      inputRange: [compactStart, compactEnd],
+                      outputRange: [0, 1],
+                      extrapolate: 'clamp',
+                    }),
+                    transform: [
+                      {
+                        translateY: mainScrollY.interpolate({
+                          inputRange: [compactStart, compactEnd],
+                          outputRange: [6, 0],
+                          extrapolate: 'clamp',
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.compactAvatarCircle}>
+                  {avatarUri && !avatarLoadError ? (
+                    <ExpoImage
+                      source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
+                      style={styles.compactAvatarImg}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : (
+                    <Text style={[styles.compactAvatarInitials, { fontSize: fontScale(12) }]}>
+                      {initials}
+                    </Text>
+                  )}
                 </View>
 
-                {/* Top Bar with Title on Left & Server Settings on Right */}
-                <View style={styles.homeTopBar}>
-                  <View>
-                    <Text style={[styles.homeGreetingText, { fontSize: fontScale(13) }]}>Account Settings</Text>
-                    <View style={styles.homeNameRow}>
-                      <Text style={[styles.homeUserNameText, { fontSize: fontScale(22) }]}>Profile & Preferences</Text>
-                    </View>
+                <View style={{ flex: 1, minWidth: 0, marginLeft: scale(10) }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={[styles.compactNameText, { fontSize: fontScale(15) }]} numberOfLines={1}>
+                      {firstName} {lastName}
+                    </Text>
+                    <Ionicons name="checkmark-circle" size={scale(14)} color="#2DD4BF" />
+                  </View>
+                  <Text style={[styles.compactSubText, { fontSize: fontScale(11) }]} numberOfLines={1}>
+                    {completedTrips} {completedTrips === 1 ? 'Trip' : 'Trips'} • ★ {rating.toFixed(1)} • {currentRole === 'sender' ? 'Sender' : 'Traveler'}
+                  </Text>
+                </View>
+              </Animated.View>
+            </View>
+          </View>
+
+          {/* Clipped Scroll Area Below Top Navbar (0% overlap, 0% white gap) */}
+          <View style={{ flex: 1, overflow: 'hidden' }}>
+            <Animated.ScrollView
+              contentContainerStyle={styles.mainScrollContent}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              snapToOffsets={[0, heroHeight]}
+              snapToEnd={false}
+              decelerationRate="fast"
+              onScroll={Animated.event(
+                [{ nativeEvent: { contentOffset: { y: mainScrollY } } }],
+                { useNativeDriver: true }
+              )}
+            >
+              {/* Seamless #033D37 Overscroll Shield (Prevents any white line flash on bounce) */}
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: -260,
+                  left: 0,
+                  right: 0,
+                  height: 264,
+                  backgroundColor: '#033D37',
+                }}
+              />
+              {/* Seamless Emerald Hero Card */}
+              <View
+                style={styles.homeHeaderWrap}
+                onLayout={(e) => {
+                  const h = Math.round(e.nativeEvent.layout.height);
+                  if (h > 40 && Math.abs(h - heroHeight) > 2) setHeroHeight(h);
+                }}
+              >
+                <LinearGradient
+                  colors={['#033D37', '#065F56', '#089A8D']}
+                  locations={[0, 0.45, 1]}
+                  style={[styles.homeHeaderGradient, { paddingTop: scale(4), paddingBottom: scale(18) }]}
+                >
+                  {/* Airplane Watermark Background Art */}
+                  <View style={styles.homeHeaderPlaneArtWrap} pointerEvents="none">
+                    <ExpoImage
+                      source={require('../../../assets/images/home-header-plane.png')}
+                      style={styles.homeHeaderPlaneArt}
+                      contentFit="contain"
+                      priority="high"
+                    />
                   </View>
 
-                  <TouchableOpacity
-                    style={styles.homeHeaderIconBtn}
-                    onPress={openServerConfig}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="settings-outline" size={scale(20)} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-
-                {/* Profile Identity Card embedded inside Emerald Header */}
-                <View style={styles.embeddedProfileCard}>
-                  <View style={styles.embeddedAvatarZone}>
-                    <TouchableOpacity
-                      style={styles.homeAvatarCircle}
-                      onPress={handlePickAvatar}
-                      activeOpacity={0.85}
+                {/* Medium Horizontal Meta-Style Profile Row */}
+                <TouchableOpacity
+                  style={styles.metaProfileRowCard}
+                  onPress={() => openSubScreen('view_profile')}
+                  activeOpacity={0.9}
+                >
+                  {/* Left: Gradient Ring Avatar */}
+                  <View style={styles.metaRowAvatarOuter}>
+                    <LinearGradient
+                      colors={['#5EEAD4', '#2DD4BF', '#0D9488']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.metaRowAvatarRing}
                     >
-                      {avatarUri ? (
-                        <ExpoImage
-                          source={{ uri: avatarUri }}
-                          style={styles.homeAvatarImage}
-                          contentFit="cover"
-                        />
-                      ) : (
-                        <Text style={[styles.homeAvatarInitials, { fontSize: fontScale(22) }]}>{initials}</Text>
-                      )}
-                      <View style={styles.homeAvatarCameraBadge}>
-                        <Ionicons name="camera" size={scale(11)} color="#FFFFFF" />
+                      <View style={styles.metaAvatarInner}>
+                        {avatarUri && !avatarLoadError ? (
+                          <ExpoImage
+                            source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
+                            style={styles.metaAvatarImage}
+                            contentFit="cover"
+                            cachePolicy="memory-disk"
+                            onError={() => setAvatarLoadError(true)}
+                          />
+                        ) : (
+                          <Text style={[styles.homeAvatarInitials, { fontSize: fontScale(20) }]}>{initials}</Text>
+                        )}
                       </View>
-                    </TouchableOpacity>
-
-                    <View style={styles.embeddedInfoCol}>
-                      <View style={styles.embeddedNameRow}>
-                        <Text style={[styles.embeddedNameText, { fontSize: fontScale(18) }]} numberOfLines={1}>
-                          {firstName} {lastName}
-                        </Text>
-                        <Ionicons name="checkmark-circle" size={scale(17)} color="#2DD4BF" />
-                      </View>
-                      <Text style={[styles.embeddedEmailText, { fontSize: fontScale(12) }]} numberOfLines={1}>
-                        {email}
-                      </Text>
-                      <Text style={[styles.embeddedPhoneText, { fontSize: fontScale(12) }]} numberOfLines={1}>
-                        {phone}
-                      </Text>
-                    </View>
+                    </LinearGradient>
                   </View>
 
-                  {/* Trust Score & Completed Trips Mini Row */}
-                  <View style={styles.embeddedStatsRow}>
-                    <View style={styles.embeddedStatItem}>
-                      <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]}>COMPLETED</Text>
-                      <Text style={[styles.embeddedStatVal, { fontSize: fontScale(13) }]}>6 Trips</Text>
-                    </View>
-                    <View style={styles.embeddedStatDivider} />
-                    <View style={styles.embeddedStatItem}>
-                      <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]}>RATING</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Ionicons name="star" size={scale(13)} color="#F59E0B" style={{ marginRight: 3 }} />
-                        <Text style={[styles.embeddedStatVal, { fontSize: fontScale(13) }]}>5.0</Text>
-                      </View>
-                    </View>
-                    <View style={styles.embeddedStatDivider} />
-                    <View style={styles.embeddedStatItem}>
-                      <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]}>ACTIVE AS</Text>
-                      <Text style={[styles.embeddedStatVal, { fontSize: fontScale(13), color: '#2DD4BF' }]}>
-                        {currentRole === 'sender' ? 'Sender' : 'Traveler'}
+                  {/* Middle: Name + Verified + Email + Short Meta Pill */}
+                  <View style={styles.metaRowInfoCol}>
+                    <View style={styles.metaRowNameLine}>
+                      <Text style={[styles.metaNameText, { fontSize: fontScale(18) }]} numberOfLines={1}>
+                        {firstName} {lastName}
                       </Text>
+                      <Ionicons name="checkmark-circle" size={scale(17)} color="#2DD4BF" />
                     </View>
+                    <Text style={[styles.metaRowEmail, { fontSize: fontScale(12) }]} numberOfLines={1}>
+                      {email}
+                    </Text>
+                    <Text style={[styles.metaRowSubMeta, { fontSize: fontScale(11) }]} numberOfLines={1}>
+                      ★ {rating.toFixed(1)} • Trust {trustScore}
+                    </Text>
                   </View>
-                </View>
+
+                  {/* Right: Meta Chevron */}
+                  <View style={styles.metaRowChevronWrap}>
+                    <Ionicons name="chevron-forward" size={scale(18)} color="#CCFBF1" />
+                  </View>
+                </TouchableOpacity>
               </LinearGradient>
             </View>
 
-            {/* Scrollable Body Content Below Fixed Header */}
-            <ScrollView
-              contentContainerStyle={styles.mainScrollContent}
-              showsVerticalScrollIndicator={false}
+            {/* Main Content Area under Header */}
+            <View
+              style={[
+                styles.homeBodyContent,
+                {
+                  paddingBottom: getSafeBottomPadding(insets.bottom, 96),
+                  width: '100%',
+                  maxWidth: 640,
+                  alignSelf: 'center',
+                },
+              ]}
             >
-              {/* Main Content Area under Header */}
-              <View style={[styles.homeBodyContent, { paddingBottom: insets.bottom + 100 }]}>
-              {/* Persona Switcher Quick Card (Home Page Style) */}
-              <TouchableOpacity
-                style={styles.personaBannerCard}
-                onPress={switchRole}
-                activeOpacity={0.85}
-              >
-                <View style={styles.personaLeftRow}>
-                  <View style={styles.personaIconBox}>
-                    <Ionicons name="swap-horizontal" size={scale(20)} color="#089A8D" />
-                  </View>
-                  <View>
-                    <Text style={[styles.personaTitle, { fontSize: fontScale(14) }]}>Switch User Persona</Text>
-                    <Text style={[styles.personaSub, { fontSize: fontScale(12) }]}>
-                      Active browsing as <Text style={{ fontWeight: '800', color: '#089A8D' }}>{currentRole.toUpperCase()}</Text>
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.personaPill}>
-                  <Text style={[styles.personaPillText, { fontSize: fontScale(11) }]}>
-                    Toggle to {currentRole === 'sender' ? 'Traveler' : 'Sender'}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
               {/* KYC Status Strip */}
               <TouchableOpacity
                 style={[
@@ -527,14 +723,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       color={kycStatus === 'APPROVED' ? '#089A8D' : '#D97706'}
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.kycTitle, { fontSize: fontScale(13) }]}>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: scale(8) }}>
+                    <Text style={[styles.kycTitle, { fontSize: fontScale(13.5) }]} numberOfLines={1}>
                       {kycStatus === 'APPROVED' ? 'Identity KYC Verified' : 'Identity Verification Required'}
                     </Text>
-                    <Text style={[styles.kycSub, { fontSize: fontScale(11) }]}>
+                    <Text style={[styles.kycSub, { fontSize: fontScale(11.5) }]} numberOfLines={1}>
                       {kycStatus === 'APPROVED'
-                        ? 'Passport and National ID verified. Full permissions active.'
-                        : 'Submit identity proof to list luggage and carry orders.'}
+                        ? 'Passport & National ID verified'
+                        : 'Verify ID to unlock all features'}
                     </Text>
                   </View>
                 </View>
@@ -549,17 +745,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 {/* Menu Item 1: My Profile */}
                 <TouchableOpacity
                   style={styles.menuActionItem}
-                  onPress={() => openSubScreen('edit_profile')}
+                  onPress={() => openSubScreen('view_profile')}
                   activeOpacity={0.7}
                 >
                   <View style={[styles.menuIconContainer, { backgroundColor: '#E6FAF6' }]}>
                     <Ionicons name="person-outline" size={scale(19)} color="#089A8D" />
                   </View>
                   <View style={styles.menuContentCol}>
-                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14) }]}>My Profile</Text>
-                    <Text style={[styles.menuSubText, { fontSize: fontScale(11) }]}>
-                      Personal information, contact details, bio & avatar
-                    </Text>
+                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14.5) }]} numberOfLines={1}>My Profile</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                 </TouchableOpacity>
@@ -576,10 +769,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                     <Ionicons name="notifications-outline" size={scale(19)} color="#2563EB" />
                   </View>
                   <View style={styles.menuContentCol}>
-                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14) }]}>Notifications</Text>
-                    <Text style={[styles.menuSubText, { fontSize: fontScale(11) }]}>
-                      Push alerts, email flight summaries & escrow updates
-                    </Text>
+                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14.5) }]} numberOfLines={1}>Notifications</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                 </TouchableOpacity>
@@ -597,14 +787,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                   </View>
                   <View style={styles.menuContentCol}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Text style={[styles.menuTitleText, { fontSize: fontScale(14) }]}>Invite Friends</Text>
+                      <Text style={[styles.menuTitleText, { fontSize: fontScale(14.5) }]} numberOfLines={1}>Invite Friends</Text>
                       <View style={styles.earnBadge}>
-                        <Text style={[styles.earnBadgeText, { fontSize: fontScale(9) }]}>EARN ₹250</Text>
+                        <Text style={[styles.earnBadgeText, { fontSize: fontScale(9) }]}>BOOST TRUST</Text>
                       </View>
                     </View>
-                    <Text style={[styles.menuSubText, { fontSize: fontScale(11) }]}>
-                      Earn ₹250 wallet bonus on friend's first delivery
-                    </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                 </TouchableOpacity>
@@ -621,10 +808,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                     <Ionicons name="shield-checkmark-outline" size={scale(19)} color="#16A34A" />
                   </View>
                   <View style={styles.menuContentCol}>
-                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14) }]}>Community Guidelines</Text>
-                    <Text style={[styles.menuSubText, { fontSize: fontScale(11) }]}>
-                      Inspection rules, prohibited goods & safe escrow
-                    </Text>
+                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14.5) }]} numberOfLines={1}>Community Guidelines</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                 </TouchableOpacity>
@@ -641,10 +825,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                     <Ionicons name="headset-outline" size={scale(19)} color="#D97706" />
                   </View>
                   <View style={styles.menuContentCol}>
-                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14) }]}>Help & Support</Text>
-                    <Text style={[styles.menuSubText, { fontSize: fontScale(11) }]}>
-                      24/7 Support Desk, email, toll-free & WhatsApp chat
-                    </Text>
+                    <Text style={[styles.menuTitleText, { fontSize: fontScale(14.5) }]} numberOfLines={1}>Help & Support</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                 </TouchableOpacity>
@@ -657,64 +838,262 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 activeOpacity={0.8}
               >
                 <Ionicons name="log-out-outline" size={scale(18)} color="#EF4444" style={{ marginRight: 8 }} />
-                <Text style={[styles.homeLogoutText, { fontSize: fontScale(14) }]}>Log Out of FlyoraGo</Text>
+                <Text style={[styles.homeLogoutText, { fontSize: fontScale(14) }]}>Log Out</Text>
               </TouchableOpacity>
 
               <Text style={[styles.homeVersionFooter, { fontSize: fontScale(11) }]}>FlyoraGo Mobile v2.4.0 • Build 8081</Text>
             </View>
-          </ScrollView>
+          </Animated.ScrollView>
+          </View>
         </View>
-        ) : (
-          /* ═════════════════════════════════════════════════════════════ */
-          /* 2. INNER SUB-PAGES (EXACTLY MATCHING LOGIN WATERCOLOR THEME) */
-          /* ═════════════════════════════════════════════════════════════ */
-          <View style={{ flex: 1 }}>
-            {/* Liquid Watercolor Gradient Background: Soft Mint to Crystal White */}
-            <LinearGradient
-              colors={['#A7F3D0', '#CCFBF1', '#E6FAF6', '#F4FBF9', '#FFFFFF', '#FFFFFF']}
-              locations={[0, 0.18, 0.38, 0.6, 0.85, 1]}
-              style={StyleSheet.absoluteFill}
+      </View>
+
+      {/* ═════════════════════════════════════════════════════════════ */}
+      {/* 2. SILKY SLIDE-UP SUB-SCREEN MODAL (ORIGINAL WATERCOLOR UI)   */}
+      {/* ═════════════════════════════════════════════════════════════ */}
+      <Modal
+        visible={activeSubScreen !== null}
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (isShareProfileOpen) {
+            setIsShareProfileOpen(false);
+            return;
+          }
+          goBackToMenu();
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: '#A7F3D0' }}>
+          <StatusBar style="dark" />
+          {/* Liquid Watercolor Gradient Background: Soft Mint to Crystal White */}
+          <LinearGradient
+            colors={['#A7F3D0', '#CCFBF1', '#E6FAF6', '#F4FBF9', '#FFFFFF', '#FFFFFF']}
+            locations={[0, 0.18, 0.38, 0.6, 0.85, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+
+          {/* Glowing Water Wave & Plane Watermark (Login Screen Signature) */}
+          <View style={styles.waterGlowCircle} pointerEvents="none" />
+          <View style={styles.planeArtWrap} pointerEvents="none">
+            <ExpoImage
+              source={require('../../../assets/images/home-header-plane.png')}
+              style={styles.planeArt}
+              contentFit="contain"
+              priority="high"
             />
+          </View>
 
-            {/* Glowing Water Wave & Plane Watermark (Login Screen Signature) */}
-            <View style={styles.waterGlowCircle} pointerEvents="none" />
-            <View style={styles.planeArtWrap} pointerEvents="none">
-              <ExpoImage
-                source={require('../../../assets/images/home-header-plane.png')}
-                style={styles.planeArt}
-                contentFit="contain"
-                priority="high"
-              />
-            </View>
-
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
             <ScrollView
               contentContainerStyle={[
                 styles.subScrollContent,
                 {
                   paddingTop: getSafeHeaderPaddingTop(insets.top) + 6,
-                  paddingBottom: insets.bottom + 80,
+                  paddingBottom: getSafeBottomPadding(insets.bottom, 36),
+                  width: '100%',
+                  maxWidth: 640,
+                  alignSelf: 'center',
                 },
               ]}
+              keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {/* SUB-SCREEN 1: EDIT PROFILE */}
-              {activeSubScreen === 'edit_profile' && (
-                <View>
-                  {renderSubScreenHeader('My Profile', 'Manage your personal information & contact details')}
+            {/* SUB-SCREEN 0: ADVANCED META-STYLE PROFILE DETAILS VIEW */}
+            {activeSubScreen === 'view_profile' && (
+              <View>
+                {renderSubScreenHeader('My Profile')}
+
+                {/* Meta Hero Identity Card */}
+                <View style={styles.metaDetailHeroCard}>
+                  <LinearGradient
+                    colors={['#033D37', '#065F56', '#089A8D']}
+                    locations={[0, 0.5, 1]}
+                    style={styles.metaDetailHeroGrad}
+                  >
+                    <LinearGradient
+                      colors={['#5EEAD4', '#2DD4BF', '#0D9488']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.metaAvatarRing}
+                    >
+                      <View style={styles.metaAvatarInner}>
+                        {avatarUri && !avatarLoadError ? (
+                          <ExpoImage
+                            source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
+                            style={styles.metaAvatarImage}
+                            contentFit="cover"
+                            cachePolicy="memory-disk"
+                          />
+                        ) : (
+                          <Text style={[styles.homeAvatarInitials, { fontSize: fontScale(24) }]}>{initials}</Text>
+                        )}
+                      </View>
+                    </LinearGradient>
+
+                    <View style={[styles.metaNameRow, { marginTop: scale(10) }]}>
+                      <Text style={[styles.metaNameText, { fontSize: fontScale(21) }]} numberOfLines={1}>
+                        {firstName} {lastName}
+                      </Text>
+                      <Ionicons name="checkmark-circle" size={scale(19)} color="#5EEAD4" />
+                    </View>
+
+                    <Text style={[styles.metaDetailRoleText, { fontSize: fontScale(12) }]} numberOfLines={1}>
+                      Verified FlyoraGo Member • {currentRole === 'sender' ? 'Sender' : 'Traveler'}
+                    </Text>
+
+                    {/* 3-Column Meta Stats Bar */}
+                    <View style={styles.embeddedStatsRow}>
+                      <View style={styles.embeddedStatItem}>
+                        <Text style={[styles.embeddedStatVal, { fontSize: fontScale(16) }]} numberOfLines={1}>
+                          {completedTrips}
+                        </Text>
+                        <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]} numberOfLines={1}>
+                          {completedTrips === 1 ? 'TRIP' : 'TRIPS'}
+                        </Text>
+                      </View>
+                      <View style={styles.embeddedStatDivider} />
+                      <View style={styles.embeddedStatItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Ionicons name="star" size={scale(14)} color="#FBBF24" style={{ marginRight: 3 }} />
+                          <Text style={[styles.embeddedStatVal, { fontSize: fontScale(16) }]} numberOfLines={1}>
+                            {rating.toFixed(1)}
+                          </Text>
+                        </View>
+                        <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]} numberOfLines={1}>RATING</Text>
+                      </View>
+                      <View style={styles.embeddedStatDivider} />
+                      <View style={styles.embeddedStatItem}>
+                        <Text style={[styles.embeddedStatVal, { fontSize: fontScale(16), color: '#5EEAD4' }]} numberOfLines={1}>
+                          {trustScore}
+                        </Text>
+                        <Text style={[styles.embeddedStatLabel, { fontSize: fontScale(10) }]} numberOfLines={1}>TRUST SCORE</Text>
+                      </View>
+                    </View>
+
+                    {/* Action Pills: Edit Profile + Share Profile */}
+                    <View style={styles.metaActionRow}>
+                      <TouchableOpacity
+                        style={styles.metaPrimaryPill}
+                        onPress={() => openSubScreen('edit_profile')}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="create-outline" size={scale(15)} color="#033D37" style={{ marginRight: 6 }} />
+                        <Text style={[styles.metaPrimaryPillText, { fontSize: fontScale(12.5) }]} numberOfLines={1}>
+                          Edit Profile
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.metaSecondaryPill}
+                        onPress={() => setIsShareProfileOpen(true)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="share-social-outline" size={scale(15)} color="#FFFFFF" style={{ marginRight: 6 }} />
+                        <Text style={[styles.metaSecondaryPillText, { fontSize: fontScale(12.5) }]} numberOfLines={1}>
+                          Share Profile
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </LinearGradient>
+                </View>
+
+                {/* About Card */}
+                <View style={styles.waterFormCard}>
+                  <Text style={[styles.waterCardHeaderTag, { fontSize: fontScale(10.5) }]}>ABOUT</Text>
+                  <Text style={[styles.metaAboutText, { fontSize: fontScale(13) }]}>
+                    {bio || 'Verified FlyoraGo community member.'}
+                  </Text>
+                </View>
+
+                {/* Profile Details Card */}
+                <View style={styles.waterFormCard}>
+                  <Text style={[styles.waterCardHeaderTag, { fontSize: fontScale(10.5), marginBottom: scale(10) }]}>
+                    PROFILE DETAILS
+                  </Text>
+
+                  <View style={styles.metaDetailRow}>
+                    <View style={[styles.metaDetailIconBox, { backgroundColor: '#E6FAF6' }]}>
+                      <Ionicons name="mail-outline" size={scale(18)} color="#089A8D" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.metaDetailLabel, { fontSize: fontScale(10.5) }]}>Email Address</Text>
+                      <Text style={[styles.metaDetailVal, { fontSize: fontScale(13) }]} numberOfLines={1}>
+                        {email}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.metaDetailDivider} />
+
+                  <View style={styles.metaDetailRow}>
+                    <View style={[styles.metaDetailIconBox, { backgroundColor: '#EFF6FF' }]}>
+                      <Ionicons name="call-outline" size={scale(18)} color="#2563EB" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.metaDetailLabel, { fontSize: fontScale(10.5) }]}>Phone Number</Text>
+                      <Text style={[styles.metaDetailVal, { fontSize: fontScale(13) }]} numberOfLines={1}>
+                        {phone}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.metaDetailDivider} />
+
+                  <View style={styles.metaDetailRow}>
+                    <View style={[styles.metaDetailIconBox, { backgroundColor: kycStatus === 'APPROVED' ? '#ECFDF5' : '#FEF3C7' }]}>
+                      <Ionicons
+                        name={kycStatus === 'APPROVED' ? 'shield-checkmark-outline' : 'alert-circle-outline'}
+                        size={scale(18)}
+                        color={kycStatus === 'APPROVED' ? '#10B981' : '#D97706'}
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.metaDetailLabel, { fontSize: fontScale(10.5) }]}>Identity & KYC</Text>
+                      <Text style={[styles.metaDetailVal, { fontSize: fontScale(13) }]} numberOfLines={1}>
+                        {kycStatus === 'APPROVED' ? 'Government ID & Selfie Verified' : 'Verification Pending'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.metaDetailDivider} />
+
+                  <View style={styles.metaDetailRow}>
+                    <View style={[styles.metaDetailIconBox, { backgroundColor: '#FFFBEB' }]}>
+                      <Ionicons name="language-outline" size={scale(18)} color="#D97706" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.metaDetailLabel, { fontSize: fontScale(10.5) }]}>Languages</Text>
+                      <Text style={[styles.metaDetailVal, { fontSize: fontScale(13) }]} numberOfLines={1}>
+                        {languages || 'English'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* SUB-SCREEN 1: EDIT PROFILE */}
+            {activeSubScreen === 'edit_profile' && (
+              <View>
+                {renderSubScreenHeader('Edit Profile')}
 
                   <View style={styles.waterFormCard}>
-                    {/* Centered Avatar Picker with Camera Badge */}
+                    {/* Centered Avatar Picker with Meta-style Edit Picture */}
                     <View style={styles.avatarPickerCenter}>
                       <TouchableOpacity
                         style={styles.largeAvatarCircle}
                         onPress={handlePickAvatar}
                         activeOpacity={0.85}
                       >
-                        {avatarUri ? (
+                        {avatarUri && !avatarLoadError ? (
                           <ExpoImage
-                            source={{ uri: avatarUri }}
+                            source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
                             style={styles.largeAvatarImage}
                             contentFit="cover"
+                            cachePolicy="memory-disk"
+                            onError={() => setAvatarLoadError(true)}
                           />
                         ) : (
                           <Text style={[styles.largeAvatarInitials, { fontSize: fontScale(28) }]}>{initials}</Text>
@@ -723,9 +1102,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                           <Ionicons name="camera" size={scale(15)} color="#FFFFFF" />
                         </View>
                       </TouchableOpacity>
-                      <Text style={[styles.avatarHintText, { fontSize: fontScale(11) }]}>
-                        Tap avatar to upload new photo (Max 5MB)
-                      </Text>
+                      <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.7}>
+                        <Text style={[styles.editPictureLink, { fontSize: fontScale(13) }]}>
+                          Edit picture
+                        </Text>
+                      </TouchableOpacity>
                     </View>
 
                     {/* Success Message Banner */}
@@ -736,32 +1117,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       </View>
                     )}
 
-                    {/* First Name & Last Name */}
-                    <View style={styles.waterInputGroup}>
-                      <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>FIRST NAME</Text>
-                      <View style={styles.waterInputWrap}>
-                        <Ionicons name="person-outline" size={scale(18)} color="#0D9488" style={{ marginRight: 10 }} />
-                        <TextInput
-                          style={[styles.waterTextInput, { fontSize: fontScale(13) }]}
-                          value={firstName}
-                          onChangeText={setFirstName}
-                          placeholder="Enter first name"
-                          placeholderTextColor="#94A3B8"
-                        />
+                    {/* First Name & Last Name (2-Column Meta/Google Row) */}
+                    <View style={{ flexDirection: 'row', gap: scale(10) }}>
+                      <View style={[styles.waterInputGroup, { flex: 1, minWidth: 0 }]}>
+                        <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>FIRST NAME</Text>
+                        <View style={styles.waterInputWrap}>
+                          <TextInput
+                            style={[styles.waterTextInput, { fontSize: fontScale(13) }]}
+                            value={firstName}
+                            onChangeText={setFirstName}
+                            placeholder="First name"
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
                       </View>
-                    </View>
 
-                    <View style={styles.waterInputGroup}>
-                      <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>LAST NAME</Text>
-                      <View style={styles.waterInputWrap}>
-                        <Ionicons name="person-outline" size={scale(18)} color="#0D9488" style={{ marginRight: 10 }} />
-                        <TextInput
-                          style={[styles.waterTextInput, { fontSize: fontScale(13) }]}
-                          value={lastName}
-                          onChangeText={setLastName}
-                          placeholder="Enter last name"
-                          placeholderTextColor="#94A3B8"
-                        />
+                      <View style={[styles.waterInputGroup, { flex: 1, minWidth: 0 }]}>
+                        <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>LAST NAME</Text>
+                        <View style={styles.waterInputWrap}>
+                          <TextInput
+                            style={[styles.waterTextInput, { fontSize: fontScale(13) }]}
+                            value={lastName}
+                            onChangeText={setLastName}
+                            placeholder="Last name"
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
                       </View>
                     </View>
 
@@ -849,27 +1230,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                     </TouchableOpacity>
                   </View>
 
-                  {/* Danger Zone */}
+                  {/* Compact Account Deletion Row (no long warning paragraph) */}
                   <View style={styles.waterDangerCard}>
-                    <View style={styles.waterDangerHeader}>
-                      <Ionicons name="warning-outline" size={scale(20)} color="#DC2626" />
-                      <Text style={[styles.waterDangerTitle, { fontSize: fontScale(14) }]}>Danger Zone</Text>
-                    </View>
-                    <Text style={[styles.waterDangerSub, { fontSize: fontScale(11) }]}>
-                      Permanently delete your FlyoraGo account and remove active trip listings. This action is irreversible.
-                    </Text>
-
                     {deletionRequested ? (
                       <View style={styles.waterPendingDeleteWrap}>
-                        <Text style={[styles.waterPendingDeleteText, { fontSize: fontScale(11) }]}>
-                          Account deletion is currently pending admin review.
+                        <Text style={[styles.waterPendingDeleteText, { fontSize: fontScale(12) }]}>
+                          Deletion request pending review
                         </Text>
                         <TouchableOpacity
                           style={styles.waterCancelDeleteBtn}
                           onPress={handleCancelDelete}
                           activeOpacity={0.8}
                         >
-                          <Text style={[styles.waterCancelDeleteText, { fontSize: fontScale(11) }]}>Cancel Deletion Request</Text>
+                          <Text style={[styles.waterCancelDeleteText, { fontSize: fontScale(11.5) }]}>Cancel Request</Text>
                         </TouchableOpacity>
                       </View>
                     ) : (
@@ -886,81 +1259,110 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 </View>
               )}
 
-              {/* SUB-SCREEN 2: NOTIFICATIONS */}
+              {/* SUB-SCREEN 2: NOTIFICATIONS (META / GOOGLE CLEAN TOGGLES) */}
               {activeSubScreen === 'notifications' && (
                 <View>
-                  {renderSubScreenHeader('Notifications', 'Manage your push, email & escrow alerts')}
+                  {renderSubScreenHeader('Notifications')}
+
+                  {/* 1. Floating 3D Notification Bell Hero (Clean, no badge, no text, no green circle) */}
+                  <View style={styles.inviteHeroCard}>
+                    <LinearGradient
+                      colors={['#ECFDF5', '#F0FDFA', '#FFFFFF']}
+                      locations={[0, 0.55, 1]}
+                      style={styles.inviteHeroGradient}
+                    >
+                      <View style={[styles.invite3DStage, { height: scale(155) }]}>
+                        <Animated.View style={{ transform: [{ translateY: inviteFloatAnim }] }}>
+                          <ExpoImage
+                            source={require('../../../assets/images/notifications-3d.png')}
+                            style={{ width: scale(155), height: scale(145) }}
+                            contentFit="contain"
+                            priority="high"
+                          />
+                        </Animated.View>
+                      </View>
+                    </LinearGradient>
+                  </View>
 
                   <View style={styles.waterFormCard}>
-                    <Text style={[styles.waterCardHeaderTag, { fontSize: fontScale(11) }]}>NOTIFICATION PREFERENCES</Text>
-                    <Text style={[styles.waterCardSubDesc, { fontSize: fontScale(12) }]}>
-                      Choose how you want FlyoraGo to keep you updated about matches, luggage space, and payments.
+                    <Text style={[styles.waterCardHeaderTag, { fontSize: fontScale(10.5), marginBottom: scale(6) }]}>
+                      ALERT CHANNELS
                     </Text>
 
                     {/* Preference 1 */}
-                    <View style={styles.waterPrefRow}>
+                    <TouchableOpacity
+                      style={styles.waterPrefRow}
+                      onPress={() => handleToggleNotificationPref('push', !pushNotify)}
+                      activeOpacity={0.75}
+                    >
                       <View style={[styles.waterPrefIconWrap, { backgroundColor: '#E6FAF6' }]}>
                         <Ionicons name="notifications" size={scale(20)} color="#0D9488" />
                       </View>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(13) }]}>Browser & Mobile Push Notifications</Text>
-                        <Text style={[styles.waterPrefSub, { fontSize: fontScale(11) }]}>
-                          Receive real-time alerts when travelers match or message you.
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>
+                          Push Notifications
                         </Text>
                       </View>
                       <Switch
                         value={pushNotify}
-                        onValueChange={setPushNotify}
+                        onValueChange={(val) => handleToggleNotificationPref('push', val)}
                         trackColor={{ false: '#E2E8F0', true: '#99F6E4' }}
                         thumbColor={pushNotify ? '#0D9488' : '#FFFFFF'}
                       />
-                    </View>
+                    </TouchableOpacity>
 
                     <View style={styles.waterPrefDivider} />
 
                     {/* Preference 2 */}
-                    <View style={styles.waterPrefRow}>
+                    <TouchableOpacity
+                      style={styles.waterPrefRow}
+                      onPress={() => handleToggleNotificationPref('email', !emailTripNotify)}
+                      activeOpacity={0.75}
+                    >
                       <View style={[styles.waterPrefIconWrap, { backgroundColor: '#EFF6FF' }]}>
                         <Ionicons name="mail" size={scale(20)} color="#2563EB" />
                       </View>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(13) }]}>Email Flight & Delivery Summaries</Text>
-                        <Text style={[styles.waterPrefSub, { fontSize: fontScale(11) }]}>
-                          Get journey receipts, flight itinerary updates, and booking PDFs.
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>
+                          Email Flight Summaries
                         </Text>
                       </View>
                       <Switch
                         value={emailTripNotify}
-                        onValueChange={setEmailTripNotify}
+                        onValueChange={(val) => handleToggleNotificationPref('email', val)}
                         trackColor={{ false: '#E2E8F0', true: '#99F6E4' }}
                         thumbColor={emailTripNotify ? '#0D9488' : '#FFFFFF'}
                       />
-                    </View>
+                    </TouchableOpacity>
 
                     <View style={styles.waterPrefDivider} />
 
                     {/* Preference 3 */}
-                    <View style={styles.waterPrefRow}>
+                    <TouchableOpacity
+                      style={styles.waterPrefRow}
+                      onPress={() => handleToggleNotificationPref('escrow', !escrowNotify)}
+                      activeOpacity={0.75}
+                    >
                       <View style={[styles.waterPrefIconWrap, { backgroundColor: '#ECFDF5' }]}>
                         <Ionicons name="shield-checkmark" size={scale(20)} color="#10B981" />
                       </View>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(13) }]}>Escrow Security & Payout Alerts</Text>
-                        <Text style={[styles.waterPrefSub, { fontSize: fontScale(11) }]}>
-                          Instant alerts when payments are deposited into escrow or released to wallet.
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                        <Text style={[styles.waterPrefTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>
+                          Escrow & Payout Alerts
                         </Text>
                       </View>
                       <Switch
                         value={escrowNotify}
-                        onValueChange={setEscrowNotify}
+                        onValueChange={(val) => handleToggleNotificationPref('escrow', val)}
                         trackColor={{ false: '#E2E8F0', true: '#99F6E4' }}
                         thumbColor={escrowNotify ? '#0D9488' : '#FFFFFF'}
                       />
-                    </View>
+                    </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={[styles.waterActionBtn, { marginTop: scale(24) }]}
-                      onPress={handleSaveProfile}
+                      style={[styles.waterActionBtn, { marginTop: scale(18) }, isSavingProfile && { opacity: 0.7 }]}
+                      onPress={handleSaveNotificationPrefs}
+                      disabled={isSavingProfile}
                       activeOpacity={0.85}
                     >
                       <LinearGradient
@@ -969,32 +1371,70 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                         end={{ x: 1, y: 0 }}
                         style={styles.waterBtnGradient}
                       >
-                        <Text style={[styles.waterBtnText, { fontSize: fontScale(13) }]}>SAVE PREFERENCES</Text>
+                        <Text style={[styles.waterBtnText, { fontSize: fontScale(13) }]}>
+                          {isSavingProfile ? 'SAVING...' : 'SAVE PREFERENCES'}
+                        </Text>
                       </LinearGradient>
                     </TouchableOpacity>
                   </View>
                 </View>
               )}
 
-              {/* SUB-SCREEN 3: INVITE FRIENDS */}
+              {/* SUB-SCREEN 3: INVITE FRIENDS (CLEAN META / GOOGLE STYLE) */}
               {activeSubScreen === 'invite' && (
                 <View>
-                  {renderSubScreenHeader('Invite Friends', 'Earn bonus luggage credits for every friend')}
+                  {renderSubScreenHeader('Invite Friends')}
 
+                  {/* 1. Floating 3D Friends Hero Card (clean, no badge, no paragraph, no green circle) */}
+                  <View style={styles.inviteHeroCard}>
+                    <LinearGradient
+                      colors={['#ECFDF5', '#F0FDFA', '#FFFFFF']}
+                      locations={[0, 0.55, 1]}
+                      style={styles.inviteHeroGradient}
+                    >
+                      <View style={styles.invite3DStage}>
+                        <Animated.View style={{ transform: [{ translateY: inviteFloatAnim }] }}>
+                          <ExpoImage
+                            source={require('../../../assets/images/invite-friends-3d.png')}
+                            style={styles.invite3DImage}
+                            contentFit="contain"
+                            priority="high"
+                          />
+                        </Animated.View>
+                      </View>
+
+                      {/* 3-Step Visual Journey */}
+                      <View style={[styles.inviteStepsRow, { marginTop: scale(6) }]}>
+                        <View style={styles.inviteStepCol}>
+                          <View style={styles.inviteStepIcon}>
+                            <Ionicons name="share-social" size={scale(16)} color="#089A8D" />
+                          </View>
+                          <Text style={styles.inviteStepText} numberOfLines={1}>Share Link</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={scale(14)} color="#94A3B8" />
+                        <View style={styles.inviteStepCol}>
+                          <View style={styles.inviteStepIcon}>
+                            <Ionicons name="person-add" size={scale(16)} color="#089A8D" />
+                          </View>
+                          <Text style={styles.inviteStepText} numberOfLines={1}>Friend Joins</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={scale(14)} color="#94A3B8" />
+                        <View style={styles.inviteStepCol}>
+                          <View style={[styles.inviteStepIcon, { backgroundColor: '#FEF3C7' }]}>
+                            <Ionicons name="trending-up" size={scale(16)} color="#D97706" />
+                          </View>
+                          <Text style={styles.inviteStepText} numberOfLines={1}>Boost Trust</Text>
+                        </View>
+                      </View>
+                    </LinearGradient>
+                  </View>
+
+                  {/* 2. Copy Link & Quick Share Dock */}
                   <View style={styles.waterFormCard}>
-                    <View style={styles.waterReferralBadge}>
-                      <Text style={[styles.waterReferralBadgeText, { fontSize: fontScale(10) }]}>REFERRAL PROGRAM</Text>
-                    </View>
-                    <Text style={[styles.waterReferralHeroTitle, { fontSize: fontScale(18) }]}>
-                      Invite Friends & Earn Bonus Luggage Credits
-                    </Text>
-                    <Text style={[styles.waterReferralHeroSub, { fontSize: fontScale(12) }]}>
-                      Invite your traveler and sender friends to FlyoraGo. When they complete their first delivery, both of you earn ₹250 wallet credits!
-                    </Text>
-
-                    {/* Referral Link Box */}
-                    <View style={styles.waterReferralLinkBox}>
-                      <Text style={[styles.waterReferralLinkText, { fontSize: fontScale(11) }]} numberOfLines={1}>
+                    <Text style={[styles.waterShareHeading, { fontSize: fontScale(10.5) }]}>YOUR INVITE LINK</Text>
+                    <View style={styles.inviteLinkPill}>
+                      <Ionicons name="link" size={scale(16)} color="#089A8D" style={{ marginRight: 8 }} />
+                      <Text style={[styles.waterReferralLinkText, { fontSize: fontScale(12) }]} numberOfLines={1}>
                         {referralLink}
                       </Text>
                       <TouchableOpacity
@@ -1004,56 +1444,48 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       >
                         <Ionicons
                           name={copiedLink ? 'checkmark' : 'copy-outline'}
-                          size={scale(15)}
+                          size={scale(14)}
                           color="#FFFFFF"
-                          style={{ marginRight: 5 }}
+                          style={{ marginRight: 4 }}
                         />
-                        <Text style={[styles.waterCopyLinkBtnText, { fontSize: fontScale(11) }]}>
-                          {copiedLink ? 'Copied' : 'Copy Link'}
+                        <Text style={[styles.waterCopyLinkBtnText, { fontSize: fontScale(11.5) }]}>
+                          {copiedLink ? 'Copied' : 'Copy'}
                         </Text>
                       </TouchableOpacity>
                     </View>
 
-                    {/* Share Platforms */}
-                    <Text style={[styles.waterShareHeading, { fontSize: fontScale(10) }]}>SHARE VIA PLATFORMS</Text>
-                    <View style={styles.waterShareRow}>
-                      <TouchableOpacity
-                        style={[styles.waterPlatformBtn, { backgroundColor: '#25D366' }]}
-                        onPress={handleShareWhatsApp}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="logo-whatsapp" size={scale(18)} color="#FFFFFF" />
-                        <Text style={[styles.waterPlatformBtnText, { fontSize: fontScale(11) }]}>WhatsApp</Text>
+                    <Text style={[styles.waterShareHeading, { fontSize: fontScale(10.5), marginTop: scale(14) }]}>
+                      QUICK SHARE
+                    </Text>
+                    <View style={styles.inviteDockRow}>
+                      <TouchableOpacity style={styles.inviteDockItem} onPress={handleShareWhatsApp} activeOpacity={0.8}>
+                        <View style={[styles.inviteDockCircle, { backgroundColor: '#25D366' }]}>
+                          <Ionicons name="logo-whatsapp" size={scale(20)} color="#FFFFFF" />
+                        </View>
+                        <Text style={styles.inviteDockLabel}>WhatsApp</Text>
                       </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[styles.waterPlatformBtn, { backgroundColor: '#EA4335' }]}
-                        onPress={handleShareEmail}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="mail" size={scale(18)} color="#FFFFFF" />
-                        <Text style={[styles.waterPlatformBtnText, { fontSize: fontScale(11) }]}>Email</Text>
+                      <TouchableOpacity style={styles.inviteDockItem} onPress={handleShareTelegram} activeOpacity={0.8}>
+                        <View style={[styles.inviteDockCircle, { backgroundColor: '#0088CC' }]}>
+                          <Ionicons name="paper-plane" size={scale(19)} color="#FFFFFF" />
+                        </View>
+                        <Text style={styles.inviteDockLabel}>Telegram</Text>
                       </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[styles.waterPlatformBtn, { backgroundColor: '#0088CC' }]}
-                        onPress={handleShareTelegram}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="paper-plane" size={scale(18)} color="#FFFFFF" />
-                        <Text style={[styles.waterPlatformBtnText, { fontSize: fontScale(11) }]}>Telegram</Text>
+                      <TouchableOpacity style={styles.inviteDockItem} onPress={handleShareEmail} activeOpacity={0.8}>
+                        <View style={[styles.inviteDockCircle, { backgroundColor: '#EA4335' }]}>
+                          <Ionicons name="mail" size={scale(19)} color="#FFFFFF" />
+                        </View>
+                        <Text style={styles.inviteDockLabel}>Email</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity style={styles.inviteDockItem} onPress={handleCopyInvite} activeOpacity={0.8}>
+                        <View style={[styles.inviteDockCircle, { backgroundColor: '#089A8D' }]}>
+                          <Ionicons name="share-social" size={scale(19)} color="#FFFFFF" />
+                        </View>
+                        <Text style={styles.inviteDockLabel}>More</Text>
                       </TouchableOpacity>
                     </View>
-
-                    {/* More Share Options */}
-                    <TouchableOpacity
-                      style={styles.waterDirectShareBtn}
-                      onPress={handleCopyInvite}
-                      activeOpacity={0.85}
-                    >
-                      <Ionicons name="share-social-outline" size={scale(18)} color="#0D9488" style={{ marginRight: 8 }} />
-                      <Text style={[styles.waterDirectShareBtnText, { fontSize: fontScale(12) }]}>More Sharing Options</Text>
-                    </TouchableOpacity>
                   </View>
                 </View>
               )}
@@ -1122,21 +1554,33 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                 </View>
               )}
 
-              {/* SUB-SCREEN 5: HELP & SUPPORT */}
+              {/* SUB-SCREEN 5: HELP & SUPPORT (CLEAN META / GOOGLE STYLE) */}
               {activeSubScreen === 'support' && (
                 <View>
-                  {renderSubScreenHeader('Help & Support', '24/7 Support Desk for inquiries, claims & disputes')}
+                  {renderSubScreenHeader('Help & Support')}
+
+                  {/* 1. Floating 3D Support Specialist Hero (clean, no badge, no paragraph, no green circle) */}
+                  <View style={styles.inviteHeroCard}>
+                    <LinearGradient
+                      colors={['#ECFDF5', '#F0FDFA', '#FFFFFF']}
+                      locations={[0, 0.55, 1]}
+                      style={styles.inviteHeroGradient}
+                    >
+                      <View style={[styles.invite3DStage, { height: scale(165) }]}>
+                        <Animated.View style={{ transform: [{ translateY: inviteFloatAnim }] }}>
+                          <ExpoImage
+                            source={require('../../../assets/images/support-3d.png')}
+                            style={{ width: scale(165), height: scale(160) }}
+                            contentFit="contain"
+                            priority="high"
+                          />
+                        </Animated.View>
+                      </View>
+                    </LinearGradient>
+                  </View>
 
                   <View style={styles.waterFormCard}>
-                    <View style={styles.waterSupportBadge}>
-                      <Ionicons name="headset" size={scale(13)} color="#0D9488" />
-                      <Text style={[styles.waterSupportBadgeText, { fontSize: fontScale(10) }]}>24/7 SUPPORT DESK</Text>
-                    </View>
-
-                    <Text style={[styles.waterSupportHeroTitle, { fontSize: fontScale(18) }]}>Help & Customer Support</Text>
-                    <Text style={[styles.waterSupportHeroSub, { fontSize: fontScale(12) }]}>
-                      Got questions about your trip, baggage booking, or escrow release? Our dedicated support team is available 24/7.
-                    </Text>
+                    <Text style={[styles.waterShareHeading, { fontSize: fontScale(10.5) }]}>DIRECT CHANNELS</Text>
 
                     {/* Email Card */}
                     <TouchableOpacity
@@ -1145,13 +1589,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       activeOpacity={0.8}
                     >
                       <View style={[styles.waterSupportIconWrap, { backgroundColor: '#E6FAF6' }]}>
-                        <Ionicons name="mail" size={scale(22)} color="#0D9488" />
+                        <Ionicons name="mail" size={scale(21)} color="#0D9488" />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(13) }]}>Email Support</Text>
-                        <Text style={[styles.waterSupportCardSub, { fontSize: fontScale(11) }]}>For detailed inquiries & disputes</Text>
-                        <Text style={[styles.waterSupportCardAction, { fontSize: fontScale(11) }]}>support@flyorago.me →</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>Email Support</Text>
+                        <Text style={[styles.waterSupportCardAction, { fontSize: fontScale(12) }]} numberOfLines={1}>support@flyorago.me</Text>
                       </View>
+                      <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                     </TouchableOpacity>
 
                     {/* Helpline Card */}
@@ -1161,37 +1605,51 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       activeOpacity={0.8}
                     >
                       <View style={[styles.waterSupportIconWrap, { backgroundColor: '#EFF6FF' }]}>
-                        <Ionicons name="call" size={scale(22)} color="#2563EB" />
+                        <Ionicons name="call" size={scale(21)} color="#2563EB" />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(13) }]}>Toll-Free Helpline</Text>
-                        <Text style={[styles.waterSupportCardSub, { fontSize: fontScale(11) }]}>Instant phone assistance</Text>
-                        <Text style={[styles.waterSupportCardAction, { color: '#2563EB', fontSize: fontScale(11) }]}>+91 1800 200 4567 →</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>Toll-Free Helpline</Text>
+                        <Text style={[styles.waterSupportCardAction, { color: '#2563EB', fontSize: fontScale(12) }]} numberOfLines={1}>+91 1800 200 4567</Text>
                       </View>
+                      <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                     </TouchableOpacity>
 
                     {/* WhatsApp Card */}
                     <TouchableOpacity
-                      style={styles.waterSupportCardLink}
+                      style={[styles.waterSupportCardLink, { marginBottom: 0 }]}
                       onPress={() => Linking.openURL('https://wa.me/919427700297?text=Hi%20FlyoraGo%20Support')}
                       activeOpacity={0.8}
                     >
                       <View style={[styles.waterSupportIconWrap, { backgroundColor: '#ECFDF5' }]}>
-                        <Ionicons name="logo-whatsapp" size={scale(22)} color="#16A34A" />
+                        <Ionicons name="logo-whatsapp" size={scale(21)} color="#16A34A" />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(13) }]}>WhatsApp Live Chat</Text>
-                        <Text style={[styles.waterSupportCardSub, { fontSize: fontScale(11) }]}>Quick questions & tracking help</Text>
-                        <Text style={[styles.waterSupportCardAction, { color: '#16A34A', fontSize: fontScale(11) }]}>Chat on WhatsApp →</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.waterSupportCardTitle, { fontSize: fontScale(14) }]} numberOfLines={1}>WhatsApp Live Chat</Text>
+                        <Text style={[styles.waterSupportCardAction, { color: '#16A34A', fontSize: fontScale(12) }]} numberOfLines={1}>Chat on WhatsApp</Text>
                       </View>
+                      <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
                     </TouchableOpacity>
                   </View>
                 </View>
               )}
             </ScrollView>
-          </View>
-        )}
-      </Animated.View>
+          </KeyboardAvoidingView>
+
+          {/* Story / Status Shareable Meta Profile Card Overlay (zero nested Modal bug) */}
+          <ProfileShareModal
+            visible={isShareProfileOpen}
+            onClose={() => setIsShareProfileOpen(false)}
+            fullName={`${firstName} ${lastName}`.trim()}
+            initials={initials}
+            avatarUri={avatarUri && !avatarLoadError ? (resolveMediaUrl(avatarUri) || avatarUri) : undefined}
+            completedTrips={completedTrips}
+            rating={rating}
+            trustScore={trustScore}
+            referralLink={referralLink}
+            isKycVerified={kycStatus === 'APPROVED'}
+          />
+        </View>
+      </Modal>
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* DELETE ACCOUNT MODAL                                          */}
@@ -1247,42 +1705,63 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
       </Modal>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* SERVER ENDPOINT CONFIG MODAL                                  */}
+      {/* META / GOOGLE-STYLE LOG OUT CONFIRMATION MODAL                */}
       {/* ───────────────────────────────────────────────────────────── */}
       <Modal
-        visible={isServerModalOpen}
+        visible={showLogoutModal}
         transparent
         animationType="fade"
-        onRequestClose={() => setIsServerModalOpen(false)}
+        statusBarTranslucent
+        onRequestClose={() => setShowLogoutModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={[styles.modalTitle, { fontSize: fontScale(17) }]}>Configure API Server</Text>
-            <Text style={[styles.modalSub, { fontSize: fontScale(12) }]}>
-              Set your local network IP (e.g. http://192.168.0.117:8000) for testing with the backend:
+        <View style={styles.logoutModalOverlay}>
+          <View style={styles.logoutModalCard}>
+            <View style={styles.logoutIconRing}>
+              <Ionicons name="log-out-outline" size={scale(26)} color="#EF4444" />
+            </View>
+
+            <Text style={[styles.logoutModalTitle, { fontSize: fontScale(19) }]}>
+              Log Out?
             </Text>
-            <TextInput
-              style={[styles.serverInput, { fontSize: fontScale(13) }]}
-              value={serverUrl}
-              onChangeText={setServerUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="http://192.168.x.x:8000"
-            />
-            <View style={styles.modalBtnRow}>
+
+            <View style={styles.logoutUserChip}>
+              <View style={styles.logoutUserMiniAvatar}>
+                {avatarUri && !avatarLoadError ? (
+                  <ExpoImage
+                    source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
+                    style={{ width: '100%', height: '100%' }}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: fontScale(10) }}>
+                    {initials}
+                  </Text>
+                )}
+              </View>
+              <Text style={[styles.logoutUserChipText, { fontSize: fontScale(12) }]} numberOfLines={1}>
+                {firstName} {lastName}
+              </Text>
+            </View>
+
+            <Text style={[styles.logoutModalSub, { fontSize: fontScale(13) }]}>
+              Are you sure you want to log out of your account?
+            </Text>
+
+            <View style={styles.logoutBtnRow}>
               <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setIsServerModalOpen(false)}
+                style={styles.logoutCancelBtn}
+                onPress={() => setShowLogoutModal(false)}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.modalCancelBtnText, { fontSize: fontScale(13) }]}>Cancel</Text>
+                <Text style={[styles.logoutCancelText, { fontSize: fontScale(14) }]}>Cancel</Text>
               </TouchableOpacity>
+
               <TouchableOpacity
-                style={styles.modalSaveBtn}
-                onPress={saveServerConfig}
-                activeOpacity={0.8}
+                style={styles.logoutConfirmBtn}
+                onPress={confirmLogout}
+                activeOpacity={0.85}
               >
-                <Text style={[styles.modalSaveBtnText, { fontSize: fontScale(13) }]}>Save</Text>
+                <Text style={[styles.logoutConfirmText, { fontSize: fontScale(14) }]}>Log Out</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1361,6 +1840,249 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
+  // Medium Horizontal Meta-Style Profile Row (zero side space, balanced height)
+  metaProfileRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: scale(4),
+    zIndex: 2,
+  },
+  metaRowAvatarOuter: {
+    position: 'relative',
+    flexShrink: 0,
+  },
+  metaRowAvatarRing: {
+    width: scale(64),
+    height: scale(64),
+    borderRadius: scale(32),
+    padding: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metaRowCameraBadge: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    backgroundColor: '#089A8D',
+    width: scale(22),
+    height: scale(22),
+    borderRadius: scale(11),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  metaRowInfoCol: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: scale(14),
+    paddingRight: scale(8),
+  },
+  metaRowNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaRowEmail: {
+    color: '#CCFBF1',
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  metaRowSubMeta: {
+    color: '#5EEAD4',
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  metaRowChevronWrap: {
+    width: scale(32),
+    height: scale(32),
+    borderRadius: scale(16),
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+
+  // Meta-Style Advanced Profile Card (seamless on header, no outer box strip)
+  metaProfileCard: {
+    paddingTop: scale(6),
+    paddingBottom: scale(6),
+    paddingHorizontal: scale(4),
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  metaAvatarOuter: {
+    position: 'relative',
+    marginBottom: scale(10),
+  },
+  metaAvatarRing: {
+    width: scale(84),
+    height: scale(84),
+    borderRadius: scale(42),
+    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metaAvatarInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: scale(40),
+    backgroundColor: '#065F56',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: '#033D37',
+  },
+  metaAvatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  metaCameraBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: '#089A8D',
+    width: scale(26),
+    height: scale(26),
+    borderRadius: scale(13),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  metaNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  metaNameText: {
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    flexShrink: 1,
+  },
+  metaShortSub: {
+    color: '#CCFBF1',
+    fontWeight: '500',
+    marginTop: scale(3),
+  },
+  metaDetailHeroCard: {
+    borderRadius: scale(26),
+    overflow: 'hidden',
+    marginBottom: scale(16),
+    ...Shadows.card,
+  },
+  metaDetailHeroGrad: {
+    paddingVertical: scale(20),
+    paddingHorizontal: scale(16),
+    alignItems: 'center',
+  },
+  metaDetailRoleText: {
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: scale(4),
+  },
+  metaAboutText: {
+    color: '#1E293B',
+    lineHeight: scale(20),
+    fontWeight: '500',
+  },
+  metaDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: scale(6),
+  },
+  metaDetailIconBox: {
+    width: scale(38),
+    height: scale(38),
+    borderRadius: scale(12),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: scale(12),
+    flexShrink: 0,
+  },
+  metaDetailLabel: {
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  metaDetailVal: {
+    color: '#0F172A',
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  metaDetailDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginVertical: scale(8),
+    marginLeft: scale(50),
+  },
+  metaContactPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    marginTop: scale(5),
+    paddingHorizontal: scale(10),
+    paddingVertical: scale(4),
+    borderRadius: scale(14),
+    backgroundColor: 'rgba(0, 0, 0, 0.16)',
+    maxWidth: '100%',
+  },
+  metaContactText: {
+    color: '#CCFBF1',
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  metaContactDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(153, 246, 228, 0.6)',
+    marginHorizontal: scale(7),
+  },
+  metaActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(10),
+    width: '100%',
+    marginTop: scale(12),
+  },
+  metaPrimaryPill: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#5EEAD4',
+    paddingVertical: scale(9),
+    paddingHorizontal: scale(12),
+    borderRadius: scale(14),
+  },
+  metaPrimaryPillText: {
+    color: '#033D37',
+    fontWeight: '800',
+  },
+  metaSecondaryPill: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingVertical: scale(9),
+    paddingHorizontal: scale(12),
+    borderRadius: scale(14),
+  },
+  metaSecondaryPillText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+
   // Profile Identity Card embedded inside Emerald Header
   embeddedProfileCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
@@ -1409,6 +2131,7 @@ const styles = StyleSheet.create({
   },
   embeddedInfoCol: {
     flex: 1,
+    minWidth: 0,
     marginLeft: scale(14),
   },
   embeddedNameRow: {
@@ -1419,6 +2142,7 @@ const styles = StyleSheet.create({
   embeddedNameText: {
     fontWeight: '800',
     color: '#FFFFFF',
+    flexShrink: 1,
   },
   embeddedEmailText: {
     color: '#CCFBF1',
@@ -1436,10 +2160,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.15)',
     borderRadius: scale(14),
     paddingVertical: scale(10),
+    paddingHorizontal: scale(8),
     marginTop: scale(14),
   },
   embeddedStatItem: {
+    flex: 1,
+    minWidth: 0,
     alignItems: 'center',
+    paddingHorizontal: scale(4),
   },
   embeddedStatLabel: {
     fontWeight: '700',
@@ -1462,51 +2190,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: scale(18),
     paddingTop: scale(16),
   },
-  personaBannerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderRadius: scale(18),
-    padding: scale(14),
-    marginBottom: scale(12),
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...Shadows.sm,
-  },
-  personaLeftRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  personaIconBox: {
-    width: scale(38),
-    height: scale(38),
-    borderRadius: scale(19),
-    backgroundColor: '#E6FAF6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: scale(10),
-  },
-  personaTitle: {
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  personaSub: {
-    color: '#64748B',
-    marginTop: 1,
-  },
-  personaPill: {
-    backgroundColor: '#E6FAF6',
-    paddingHorizontal: scale(10),
-    paddingVertical: scale(6),
-    borderRadius: scale(20),
-  },
-  personaPillText: {
-    fontWeight: '700',
-    color: '#089A8D',
-  },
-
   kycBannerCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1514,7 +2197,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: scale(18),
     padding: scale(14),
-    marginBottom: scale(20),
+    marginBottom: scale(18),
     borderWidth: 1,
     ...Shadows.sm,
   },
@@ -1528,6 +2211,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   kycIconBox: {
     width: scale(38),
@@ -1578,6 +2262,7 @@ const styles = StyleSheet.create({
   },
   menuContentCol: {
     flex: 1,
+    minWidth: 0,
     paddingRight: scale(6),
   },
   menuTitleText: {
@@ -1620,6 +2305,105 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#EF4444',
   },
+  logoutModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 16, 15, 0.56)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: scale(24),
+  },
+  logoutModalCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: scale(28),
+    paddingHorizontal: scale(22),
+    paddingTop: scale(24),
+    paddingBottom: scale(20),
+    alignItems: 'center',
+    ...Shadows.card,
+  },
+  logoutIconRing: {
+    width: scale(56),
+    height: scale(56),
+    borderRadius: scale(28),
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: scale(14),
+  },
+  logoutModalTitle: {
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  logoutUserChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: scale(20),
+    paddingVertical: scale(5),
+    paddingLeft: scale(5),
+    paddingRight: scale(12),
+    marginTop: scale(10),
+    maxWidth: '90%',
+  },
+  logoutUserMiniAvatar: {
+    width: scale(22),
+    height: scale(22),
+    borderRadius: scale(11),
+    backgroundColor: '#089A8D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginRight: scale(7),
+  },
+  logoutUserChipText: {
+    color: '#334155',
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  logoutModalSub: {
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: scale(19),
+    marginTop: scale(12),
+    marginBottom: scale(20),
+  },
+  logoutBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(10),
+    width: '100%',
+  },
+  logoutCancelBtn: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderRadius: scale(16),
+    paddingVertical: scale(13),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoutCancelText: {
+    color: '#334155',
+    fontWeight: '700',
+  },
+  logoutConfirmBtn: {
+    flex: 1,
+    backgroundColor: '#EF4444',
+    borderRadius: scale(16),
+    paddingVertical: scale(13),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoutConfirmText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
   homeVersionFooter: {
     color: '#94A3B8',
     textAlign: 'center',
@@ -1630,7 +2414,7 @@ const styles = StyleSheet.create({
   // 2. INNER SUB-PAGES (EXACT LOGIN LIQUID WATERCOLOR THEME)
   // ═══════════════════════════════════════════════════════════════
   subScrollContent: {
-    paddingHorizontal: scale(18),
+    paddingHorizontal: scale(14),
   },
   waterGlowCircle: {
     position: 'absolute',
@@ -1680,9 +2464,10 @@ const styles = StyleSheet.create({
   },
 
   waterFormCard: {
+    width: '100%',
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: scale(24),
-    padding: scale(20),
+    padding: scale(16),
     borderWidth: 1,
     borderColor: 'rgba(204, 251, 241, 0.8)',
     marginBottom: scale(18),
@@ -1739,6 +2524,11 @@ const styles = StyleSheet.create({
   avatarHintText: {
     color: '#64748B',
     marginTop: scale(8),
+  },
+  editPictureLink: {
+    color: '#0D9488',
+    fontWeight: '700',
+    marginTop: scale(10),
   },
 
   waterSuccessBanner: {
@@ -2173,5 +2963,182 @@ const styles = StyleSheet.create({
   modalSaveBtnText: {
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  inviteHeroCard: {
+    width: '100%',
+    borderRadius: scale(24),
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    marginBottom: scale(14),
+    ...Shadows.card,
+  },
+  inviteHeroGradient: {
+    padding: scale(18),
+    alignItems: 'center',
+  },
+  invite3DStage: {
+    width: scale(210),
+    height: scale(190),
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+    marginTop: scale(6),
+    marginBottom: scale(4),
+  },
+  invite3DGlow: {
+    position: 'absolute',
+    width: scale(165),
+    height: scale(165),
+    borderRadius: scale(85),
+    backgroundColor: 'rgba(45, 212, 191, 0.22)',
+  },
+  invite3DImage: {
+    width: scale(195),
+    height: scale(185),
+  },
+  inviteHeroTitle: {
+    fontWeight: '900',
+    color: '#033D37',
+    textAlign: 'center',
+    marginTop: scale(6),
+  },
+  inviteHeroSub: {
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: scale(18),
+    marginTop: scale(6),
+    paddingHorizontal: scale(8),
+  },
+  inviteStepsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: scale(16),
+    paddingTop: scale(14),
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  inviteStepCol: {
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+  },
+  inviteStepIcon: {
+    width: scale(34),
+    height: scale(34),
+    borderRadius: scale(12),
+    backgroundColor: '#E6FAF6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: scale(5),
+  },
+  inviteStepText: {
+    fontSize: fontScale(11),
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  inviteLinkPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#14B8A6',
+    borderRadius: scale(14),
+    paddingLeft: scale(12),
+    paddingRight: scale(6),
+    paddingVertical: scale(6),
+  },
+  inviteDockRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: scale(8),
+    marginTop: scale(4),
+  },
+  inviteDockItem: {
+    alignItems: 'center',
+    flex: 1,
+    gap: scale(6),
+  },
+  inviteDockCircle: {
+    width: scale(46),
+    height: scale(46),
+    borderRadius: scale(16),
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.sm,
+  },
+  inviteDockLabel: {
+    fontSize: fontScale(11.5),
+    fontWeight: '700',
+    color: '#334155',
+  },
+  whatsappTopBar: {
+    backgroundColor: '#033D37',
+    paddingHorizontal: scale(16),
+    paddingBottom: scale(10),
+    zIndex: 50,
+  },
+  whatsappTopInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: scale(38),
+    position: 'relative',
+  },
+  whatsappEyebrowWrap: {
+    position: 'absolute',
+    left: 0,
+    right: scale(48),
+    justifyContent: 'center',
+  },
+  whatsappCompactCenter: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: scale(8),
+  },
+  compactAvatarCircle: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(18),
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1.5,
+    borderColor: '#2DD4BF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  compactAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  compactAvatarInitials: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  compactNameText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  compactSubText: {
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  compactSettingsBtn: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(18),
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

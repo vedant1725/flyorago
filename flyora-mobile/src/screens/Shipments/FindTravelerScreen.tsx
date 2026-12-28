@@ -322,9 +322,9 @@ export const FindTravelerScreen: React.FC<FindTravelerScreenProps> = ({
                       backgroundColor="#0D9488"
                     />
 
-                    <View style={{ flex: 1, marginLeft: scale(10) }}>
+                    <View style={{ flex: 1, minWidth: 0, marginLeft: scale(10) }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={[styles.travelerNameText, { fontSize: fontScale(14) }]} numberOfLines={1}>
+                        <Text style={[styles.travelerNameText, { fontSize: fontScale(14), flexShrink: 1 }]} numberOfLines={1}>
                           {travName}
                         </Text>
                         <Ionicons name="checkmark-circle" size={scale(15)} color="#0D9488" style={{ marginLeft: 4 }} />
@@ -701,6 +701,7 @@ const styles = StyleSheet.create({
   flightDetailCol: {
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   flightDetailLabel: {
     fontWeight: '800',

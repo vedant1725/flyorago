@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,11 @@ import {
   Dimensions,
   Easing,
   Platform,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image as ExpoImage } from 'expo-image';
 import { FlyoraColors, Shadows, BorderRadius } from '../constants/theme';
 
 const { width, height } = Dimensions.get('window');
@@ -24,6 +26,8 @@ interface DeliverySuccessModalProps {
   payoutAmount?: string | number;
   deliveryDate?: string;
   trackingId?: string;
+  onRatePress?: () => void;
+  rateLabel?: string;
 }
 
 export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
@@ -34,6 +38,8 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
   payoutAmount,
   deliveryDate,
   trackingId,
+  onRatePress,
+  rateLabel,
 }) => {
   // Animation Values
   const scaleAnim = useRef(new Animated.Value(0.3)).current;
@@ -42,61 +48,66 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
   const checkRotation = useRef(new Animated.Value(0)).current;
   const burstAnim = useRef(new Animated.Value(0)).current;
   const cardTranslateY = useRef(new Animated.Value(40)).current;
+  const parcelX = useRef(new Animated.Value(-160)).current;
+  const parcelY = useRef(new Animated.Value(-40)).current;
+  const parcelScale = useRef(new Animated.Value(0.6)).current;
+  const parcelOpacity = useRef(new Animated.Value(0)).current;
+  const parcelSpin = useRef(new Animated.Value(0)).current;
+  const [showFinalCard, setShowFinalCard] = useState(false);
+
+  const startParcelSequence = () => {
+    setShowFinalCard(false);
+    scaleAnim.setValue(0.3);
+    opacityAnim.setValue(0);
+    badgeScaleAnim.setValue(0);
+    checkRotation.setValue(0);
+    burstAnim.setValue(0);
+    cardTranslateY.setValue(40);
+    parcelX.setValue(-130);
+    parcelY.setValue(20);
+    parcelScale.setValue(0.7);
+    parcelOpacity.setValue(1);
+    parcelSpin.setValue(0);
+
+    const runAnim = () => {
+      // Phase 1: ONLY the transparent 3D parcel spins 360°, glides into center, and bounces
+      Animated.sequence([
+        Animated.parallel([
+          Animated.spring(parcelX, { toValue: 0, friction: 6, tension: 50, useNativeDriver: true }),
+          Animated.spring(parcelY, { toValue: -8, friction: 5, tension: 55, useNativeDriver: true }),
+          Animated.spring(parcelScale, { toValue: 1.25, friction: 5, tension: 65, useNativeDriver: true }),
+          Animated.timing(parcelSpin, { toValue: 1, duration: 950, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        ]),
+        Animated.delay(350),
+        Animated.parallel([
+          Animated.timing(parcelOpacity, { toValue: 0, duration: 220, useNativeDriver: true }),
+          Animated.timing(parcelScale, { toValue: 0.85, duration: 220, useNativeDriver: true }),
+        ]),
+      ]).start(({ finished }) => {
+        if (!finished) return;
+        // Phase 2: Reveal the final Delivery Confirmed popup card
+        setShowFinalCard(true);
+        Animated.parallel([
+          Animated.timing(opacityAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.spring(scaleAnim, { toValue: 1, friction: 7, tension: 70, useNativeDriver: true }),
+          Animated.timing(cardTranslateY, { toValue: 0, duration: 350, easing: Easing.out(Easing.back(1.4)), useNativeDriver: true }),
+          Animated.spring(badgeScaleAnim, { toValue: 1, friction: 5, tension: 90, useNativeDriver: true }),
+          Animated.timing(checkRotation, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(burstAnim, { toValue: 1, duration: 650, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        ]).start();
+      });
+    };
+
+    if (Platform.OS === 'ios') {
+      setTimeout(runAnim, 140);
+    } else {
+      runAnim();
+    }
+  };
 
   useEffect(() => {
-    if (visible) {
-      scaleAnim.setValue(0.3);
-      opacityAnim.setValue(0);
-      badgeScaleAnim.setValue(0);
-      checkRotation.setValue(0);
-      burstAnim.setValue(0);
-      cardTranslateY.setValue(40);
-
-      // Sequence of high-end choreographed animations
-      Animated.sequence([
-        // 1. Modal backdrop & card fade/slide in
-        Animated.parallel([
-          Animated.timing(opacityAnim, {
-            toValue: 1,
-            duration: 350,
-            useNativeDriver: true,
-          }),
-          Animated.spring(scaleAnim, {
-            toValue: 1,
-            friction: 7,
-            tension: 70,
-            useNativeDriver: true,
-          }),
-          Animated.timing(cardTranslateY, {
-            toValue: 0,
-            duration: 400,
-            easing: Easing.out(Easing.back(1.5)),
-            useNativeDriver: true,
-          }),
-        ]),
-        // 2. Trophy/Check Badge pop & rotation
-        Animated.parallel([
-          Animated.spring(badgeScaleAnim, {
-            toValue: 1,
-            friction: 5,
-            tension: 90,
-            useNativeDriver: true,
-          }),
-          Animated.timing(checkRotation, {
-            toValue: 1,
-            duration: 600,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          // Particle/Burst ring expansion
-          Animated.timing(burstAnim, {
-            toValue: 1,
-            duration: 700,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-        ]),
-      ]).start();
+    if (!visible) {
+      setShowFinalCard(false);
     }
   }, [visible]);
 
@@ -115,17 +126,46 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
     outputRange: [0.8, 0.5, 0],
   });
 
+  const parcelRotate = parcelSpin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   if (!visible) return null;
 
   const isTraveler = role === 'traveler';
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onShow={startParcelSequence} onRequestClose={onClose}>
       <View style={styles.overlay}>
         {/* Backdrop */}
-        <Animated.View style={[styles.backdrop, { opacity: opacityAnim }]} />
+        <View style={[styles.backdrop, { opacity: 0.72 }]} />
 
-        {/* Content Container */}
+        {/* Phase 1: ONLY Transparent Spinning 3D Parcel in Center */}
+        {!showFinalCard ? (
+          <Animated.View
+            style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: parcelOpacity,
+              transform: [
+                { translateX: parcelX },
+                { translateY: parcelY },
+                { scale: parcelScale },
+                { rotate: parcelRotate },
+              ],
+            }}
+          >
+            <ExpoImage
+              source={require('../../assets/images/parcel-3d-transparent.png')}
+              style={{ width: 170, height: 170 }}
+              contentFit="contain"
+              priority="high"
+              cachePolicy="memory-disk"
+            />
+          </Animated.View>
+        ) : (
+        /* Phase 2: Final Delivery Confirmed Popup Card */
         <Animated.View
           style={[
             styles.modalContent,
@@ -153,7 +193,7 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
               ]}
             />
 
-            {/* Glowing Icon Container */}
+            {/* Glowing Verified Badge Container in Final Popup */}
             <Animated.View
               style={[
                 styles.badgeContainer,
@@ -169,7 +209,7 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
                 end={{ x: 1, y: 1 }}
               >
                 <Ionicons
-                  name={isTraveler ? 'gift' : 'shield-checkmark'}
+                  name="shield-checkmark"
                   size={46}
                   color="#FFFFFF"
                 />
@@ -213,7 +253,7 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
                     {isTraveler ? 'WALLET CREDIT' : 'ESCROW RELEASED'}
                   </Text>
                   <Text style={styles.detailAmount}>
-                    ${payoutAmount}
+                    ₹{payoutAmount}
                   </Text>
                 </View>
               )}
@@ -238,6 +278,24 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
             </View>
 
             {/* Action Buttons */}
+            {onRatePress && (
+              <TouchableOpacity
+                style={[styles.primaryBtn, { marginBottom: 10, backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#F59E0B' }]}
+                onPress={() => {
+                  onClose();
+                  setTimeout(onRatePress, 220);
+                }}
+                activeOpacity={0.88}
+              >
+                <View style={[styles.primaryBtnGradient, { backgroundColor: '#FFFBEB' }]}>
+                  <Ionicons name="star" size={18} color="#D97706" />
+                  <Text style={[styles.primaryBtnText, { color: '#B45309' }]}>
+                    {rateLabel || (isTraveler ? 'Rate Sender' : 'Rate Traveler')}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity style={styles.primaryBtn} onPress={onClose} activeOpacity={0.88}>
               <LinearGradient
                 colors={['#089A8D', '#059669']}
@@ -253,6 +311,7 @@ export const DeliverySuccessModal: React.FC<DeliverySuccessModalProps> = ({
             </TouchableOpacity>
           </View>
         </Animated.View>
+        )}
       </View>
     </Modal>
   );

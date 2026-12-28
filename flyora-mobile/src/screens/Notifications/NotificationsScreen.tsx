@@ -9,14 +9,27 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SkeletonChatList } from '../../components/SkeletonShimmer';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getSafeHeaderPaddingTop, scale, fontScale } from '../../constants/responsive';
+import { getSafeHeaderPaddingTop, getSafeBottomPadding, scale, fontScale } from '../../constants/responsive';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { apiFetch } from '../../services/api';
 import { Storage } from '../../services/storage';
 import { NotificationService } from '../../services/notificationService';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
+
+export type NotificationCategory =
+  | 'delivery'
+  | 'booking'
+  | 'payment'
+  | 'chat'
+  | 'buy_carry'
+  | 'kyc'
+  | 'review'
+  | 'luggage'
+  | 'alert'
+  | 'system';
 
 export interface MobileNotificationItem {
   id: string;
@@ -25,10 +38,113 @@ export interface MobileNotificationItem {
   rawTime: string;
   displayTime: string;
   relativeTime: string;
-  category: 'booking' | 'payment' | 'luggage' | 'trust' | 'system';
+  category: NotificationCategory;
+  targetTab: string;
   read: boolean;
   actionUrl?: string;
   actionLabel?: string;
+}
+
+function formatRelativeTime(rawTime: string): string {
+  try {
+    const d = new Date(rawTime);
+    if (isNaN(d.getTime())) return 'Recent';
+    const diffMs = Date.now() - d.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  } catch {
+    return 'Recent';
+  }
+}
+
+function classifyNotification(
+  rawType: string,
+  title: string,
+  message: string
+): { category: NotificationCategory; targetTab: string } {
+  const t = (rawType || '').toLowerCase();
+  const text = `${title} ${message}`.toLowerCase();
+
+  if (text.includes('message') || text.includes('chat') || text.includes('replied')) {
+    return { category: 'chat', targetTab: 'chat' };
+  }
+  if (text.includes('buy & carry') || text.includes('buy and carry') || text.includes('shopper')) {
+    return { category: 'buy_carry', targetTab: 'buy-carry' };
+  }
+  if (
+    text.includes('rejected') ||
+    text.includes('declined') ||
+    text.includes('cancelled') ||
+    text.includes('dispute') ||
+    text.includes('blocked')
+  ) {
+    const targetTab =
+      text.includes('trip') || text.includes('traveler') ? 'trips' : 'shipments';
+    return { category: 'alert', targetTab };
+  }
+  if (
+    text.includes('delivered') ||
+    text.includes('handover') ||
+    text.includes('otp') ||
+    text.includes('qr') ||
+    text.includes('completed')
+  ) {
+    const targetTab =
+      text.includes('trip') || text.includes('payout') ? 'trips' : 'shipments';
+    return { category: 'delivery', targetTab };
+  }
+  if (
+    t === 'wallet' ||
+    t === 'payment' ||
+    text.includes('wallet') ||
+    text.includes('escrow') ||
+    text.includes('payment') ||
+    text.includes('payout') ||
+    text.includes('deposit') ||
+    text.includes('withdraw') ||
+    text.includes('refund') ||
+    text.includes('₹')
+  ) {
+    return { category: 'payment', targetTab: 'wallet' };
+  }
+  if (text.includes('review') || text.includes('rating') || text.includes('star')) {
+    return { category: 'review', targetTab: 'profile' };
+  }
+  if (text.includes('kyc') || text.includes('document') || text.includes('trust score')) {
+    return {
+      category: 'kyc',
+      targetTab: text.includes('trust') ? 'trust' : 'kyc',
+    };
+  }
+  if (
+    t === 'shipment' ||
+    text.includes('parcel') ||
+    text.includes('package') ||
+    text.includes('pickup') ||
+    text.includes('in transit') ||
+    text.includes('sender')
+  ) {
+    return { category: 'luggage', targetTab: 'shipments' };
+  }
+  if (
+    t === 'booking' ||
+    text.includes('trip') ||
+    text.includes('match') ||
+    text.includes('flight') ||
+    text.includes('accepted') ||
+    text.includes('booking') ||
+    text.includes('traveler')
+  ) {
+    return { category: 'booking', targetTab: 'trips' };
+  }
+  return { category: 'system', targetTab: 'profile' };
 }
 
 const STORAGE_READ_IDS_KEY = 'flyora_read_notification_ids';
@@ -43,8 +159,8 @@ const MOCK_NOTIFICATIONS: MobileNotificationItem[] = [
     displayTime: '12m ago',
     relativeTime: '12m ago',
     category: 'booking',
+    targetTab: 'trips',
     read: false,
-    actionLabel: 'Review Request',
   },
   {
     id: 'mock-2',
@@ -54,8 +170,8 @@ const MOCK_NOTIFICATIONS: MobileNotificationItem[] = [
     displayTime: '1h ago',
     relativeTime: '1h ago',
     category: 'payment',
+    targetTab: 'wallet',
     read: false,
-    actionLabel: 'View Wallet',
   },
   {
     id: 'mock-3',
@@ -64,9 +180,9 @@ const MOCK_NOTIFICATIONS: MobileNotificationItem[] = [
     rawTime: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
     displayTime: '5h ago',
     relativeTime: '5h ago',
-    category: 'trust',
+    category: 'kyc',
+    targetTab: 'kyc',
     read: true,
-    actionLabel: 'View Badge',
   },
   {
     id: 'mock-4',
@@ -76,8 +192,8 @@ const MOCK_NOTIFICATIONS: MobileNotificationItem[] = [
     displayTime: 'Yesterday',
     relativeTime: 'Yesterday',
     category: 'luggage',
+    targetTab: 'shipments',
     read: true,
-    actionLabel: 'Track Flight',
   },
   {
     id: 'mock-5',
@@ -87,8 +203,8 @@ const MOCK_NOTIFICATIONS: MobileNotificationItem[] = [
     displayTime: '2d ago',
     relativeTime: '2d ago',
     category: 'system',
+    targetTab: 'profile',
     read: true,
-    actionLabel: 'Security Settings',
   },
 ];
 
@@ -106,6 +222,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   const insets = useSafeAreaInsets();
   const [notifications, setNotifications] = useState<MobileNotificationItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread' | 'booking' | 'payment'>('all');
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [shuttlePermission, setShuttlePermission] = useState<boolean>(false);
 
@@ -141,34 +258,22 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
           const strId = String(n.id);
           const isRead = Boolean(n.is_read) || persistedReadIds.has(strId);
           const rawTime = n.createdAt || n.created_at || new Date().toISOString();
-          
-          let displayTime = 'Recent';
-          try {
-            const d = new Date(rawTime);
-            if (!isNaN(d.getTime())) {
-              displayTime = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            }
-          } catch {}
-
-          let cat: 'booking' | 'payment' | 'luggage' | 'trust' | 'system' = 'system';
-          const t = (n.type || n.category || '').toLowerCase();
-          const title = (n.title || '').toLowerCase();
-          if (t === 'booking' || title.includes('trip') || title.includes('match') || title.includes('flight')) {
-            cat = 'booking';
-          } else if (t === 'wallet' || t === 'payment' || title.includes('escrow') || title.includes('payment') || title.includes('deposit')) {
-            cat = 'payment';
-          } else if (t === 'shipment' || title.includes('parcel') || title.includes('package')) {
-            cat = 'luggage';
-          }
+          const relativeTime = formatRelativeTime(rawTime);
+          const { category, targetTab } = classifyNotification(
+            n.type || n.category || '',
+            n.title || '',
+            n.message || ''
+          );
 
           return {
             id: strId,
             title: n.title || 'Flyora Alert',
             message: n.message || '',
             rawTime,
-            displayTime,
-            relativeTime: displayTime,
-            category: cat,
+            displayTime: relativeTime,
+            relativeTime,
+            category,
+            targetTab,
             read: isRead,
           };
         });
@@ -183,7 +288,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
 
   useEffect(() => {
     checkPermission();
-    fetchNotifications();
+    fetchNotifications().finally(() => setLoading(false));
   }, [fetchNotifications]);
 
   const checkPermission = async () => {
@@ -235,23 +340,20 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
     } catch { }
   };
 
-  // Toggle single notification read state
-  const toggleRead = async (id: string) => {
-    const persisted = await getPersistedReadIds();
-    const targetItem = notifications.find((n) => n.id === id);
-    const newReadState = !targetItem?.read;
-
-    if (newReadState) {
-      persisted.add(id);
-      apiFetch(`/api/notifications/read/${id}`, { method: 'POST' }).catch(() => { });
-    } else {
-      persisted.delete(id);
+  // Mark as read & navigate directly to the target page
+  const handleNotificationPress = async (item: MobileNotificationItem) => {
+    if (!item.read) {
+      const persisted = await getPersistedReadIds();
+      persisted.add(item.id);
+      await savePersistedReadIds(persisted);
+      apiFetch(`/api/notifications/read/${item.id}`, { method: 'POST' }).catch(() => { });
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+      );
     }
-    await savePersistedReadIds(persisted);
-
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: newReadState } : n))
-    );
+    if (onNavigateTab && item.targetTab) {
+      onNavigateTab(item.targetTab);
+    }
   };
 
   // 100% Guaranteed Working Actual OS Shuttle / Status Bar Notification Trigger
@@ -277,8 +379,8 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
         displayTime: 'Just now',
         relativeTime: 'Just now',
         category: 'booking',
+        targetTab: 'trips',
         read: false,
-        actionLabel: 'View Match',
       };
 
       setNotifications((prev) => [newNotifItem, ...prev]);
@@ -297,46 +399,83 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   const filteredNotifications = useMemo(() => {
     return notifications.filter((n) => {
       if (filter === 'unread') return !n.read;
-      if (filter === 'booking') return n.category === 'booking' || n.category === 'luggage';
+      if (filter === 'booking') {
+        return n.category === 'booking' || n.category === 'luggage' || n.category === 'delivery' || n.category === 'buy_carry';
+      }
       if (filter === 'payment') return n.category === 'payment';
       return true;
     });
   }, [notifications, filter]);
 
-  const getCategoryTheme = (category: string) => {
+  const getCategoryTheme = (category: NotificationCategory) => {
     switch (category) {
+      case 'delivery':
+        return {
+          icon: 'checkmark-done-circle' as const,
+          color: '#059669',
+          bg: '#D1FAE5',
+          badgeText: 'Delivered',
+        };
       case 'booking':
         return {
           icon: 'airplane' as const,
           color: '#089A8D',
-          bg: '#CCF5EF',
-          badgeText: 'Flight & Trip',
+          bg: '#CCFBF1',
+          badgeText: 'Trip & Match',
         };
       case 'payment':
         return {
           icon: 'wallet' as const,
-          color: '#059669',
-          bg: '#D1FAE5',
+          color: '#16A34A',
+          bg: '#DCFCE7',
           badgeText: 'Escrow & Pay',
         };
-      case 'trust':
+      case 'chat':
+        return {
+          icon: 'chatbubble-ellipses' as const,
+          color: '#4F46E5',
+          bg: '#E0E7FF',
+          badgeText: 'Message',
+        };
+      case 'buy_carry':
+        return {
+          icon: 'bag-handle' as const,
+          color: '#7C3AED',
+          bg: '#EDE9FE',
+          badgeText: 'Buy & Carry',
+        };
+      case 'kyc':
         return {
           icon: 'shield-checkmark' as const,
           color: '#2563EB',
           bg: '#DBEAFE',
           badgeText: 'Trust & KYC',
         };
+      case 'review':
+        return {
+          icon: 'star' as const,
+          color: '#D97706',
+          bg: '#FEF3C7',
+          badgeText: 'Rating',
+        };
       case 'luggage':
         return {
           icon: 'cube' as const,
-          color: '#D97706',
-          bg: '#FEF3C7',
+          color: '#EA580C',
+          bg: '#FFEDD5',
           badgeText: 'Parcel',
+        };
+      case 'alert':
+        return {
+          icon: 'alert-circle' as const,
+          color: '#DC2626',
+          bg: '#FEE2E2',
+          badgeText: 'Alert',
         };
       default:
         return {
-          icon: 'notifications' as const,
-          color: '#64748B',
+          icon: 'sparkles' as const,
+          color: '#475569',
           bg: '#F1F5F9',
           badgeText: 'System',
         };
@@ -403,7 +542,10 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
 
       {/* Notifications List */}
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: getSafeBottomPadding(insets.bottom, 36) },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -413,7 +555,11 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
           />
         }
       >
-        {filteredNotifications.length === 0 ? (
+        {loading || refreshing ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <SkeletonChatList count={5} />
+          </View>
+        ) : filteredNotifications.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIconCircle}>
               <Ionicons name="notifications-off-outline" size={44} color="#089A8D" />
@@ -430,53 +576,36 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
               <TouchableOpacity
                 key={item.id}
                 style={[styles.notifCard, !item.read && styles.notifCardUnread]}
-                onPress={() => toggleRead(item.id)}
-                activeOpacity={0.85}
+                onPress={() => handleNotificationPress(item)}
+                activeOpacity={0.82}
               >
-                {/* Category Icon */}
+                {/* Distinct MNC Category Squircle Icon */}
                 <View style={[styles.categoryIconCircle, { backgroundColor: theme.bg }]}>
-                  <Ionicons name={theme.icon} size={20} color={theme.color} />
+                  <Ionicons name={theme.icon} size={21} color={theme.color} />
+                  {!item.read && <View style={styles.iconUnreadDot} />}
                 </View>
 
-                {/* Content */}
+                {/* Clean Content Hierarchy (No extra buttons) */}
                 <View style={styles.cardContent}>
                   <View style={styles.cardHeaderRow}>
-                    <View style={styles.tagWrap}>
+                    <View style={[styles.tagWrap, { backgroundColor: theme.bg }]}>
                       <Text style={[styles.categoryTag, { color: theme.color }]}>
                         {theme.badgeText}
                       </Text>
                     </View>
-                    <Text style={styles.timeText}>{item.relativeTime}</Text>
+                    <View style={styles.timeRow}>
+                      <Text style={styles.timeText}>{item.relativeTime}</Text>
+                      <Ionicons name="chevron-forward" size={14} color="#CBD5E1" />
+                    </View>
                   </View>
 
-                  <Text style={[styles.cardTitle, !item.read && styles.cardTitleUnread]}>
+                  <Text style={[styles.cardTitle, !item.read && styles.cardTitleUnread]} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text style={styles.cardMessage}>{item.message}</Text>
-
-                  {item.actionLabel && (
-                    <View style={styles.actionRow}>
-                      <TouchableOpacity
-                        style={styles.actionBtn}
-                        onPress={() => {
-                          if (item.category === 'payment' && onNavigateTab) {
-                            onNavigateTab('wallet');
-                          } else if (item.category === 'booking' && onNavigateTab) {
-                            onNavigateTab('trips');
-                          } else if (item.category === 'trust' && onNavigateTab) {
-                            onNavigateTab('kyc');
-                          }
-                        }}
-                      >
-                        <Text style={styles.actionBtnText}>{item.actionLabel}</Text>
-                        <Ionicons name="arrow-forward" size={12} color="#089A8D" />
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  <Text style={styles.cardMessage} numberOfLines={3}>
+                    {item.message}
+                  </Text>
                 </View>
-
-                {/* Unread Indicator Dot */}
-                {!item.read && <View style={styles.unreadDot} />}
               </TouchableOpacity>
             );
           })
@@ -644,26 +773,43 @@ const styles = StyleSheet.create({
   },
   notifCard: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 20,
     padding: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     position: 'relative',
-    ...Shadows.card,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
   },
   notifCardUnread: {
-    backgroundColor: '#F3FCFA',
-    borderColor: '#A7F3D0',
+    backgroundColor: '#F0FDFA',
+    borderColor: '#99F6E4',
     borderWidth: 1.5,
   },
   categoryIconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    position: 'relative',
+  },
+  iconUnreadDot: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#0D9488',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   cardContent: {
     flex: 1,
@@ -672,18 +818,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   tagWrap: {
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 8,
   },
   categoryTag: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   timeText: {
     fontSize: 11,

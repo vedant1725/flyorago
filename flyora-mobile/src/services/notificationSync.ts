@@ -15,6 +15,8 @@ class NotificationSyncManager {
   private startSeq: number = 0;
   private listeners: Set<(count: number) => void> = new Set();
   private chatListeners: Set<(count: number) => void> = new Set();
+  private chatBannerListeners: Set<(payload: { senderName: string; senderAvatar?: string | null; messageText: string; conversationId?: number }) => void> = new Set();
+  private lastChatMsgKey: string = '';
   private eventListeners: Set<(event: any) => void> = new Set();
   private processedIds: Set<string> = new Set();
   private recentAlertKeys: Map<string, number> = new Map();
@@ -110,9 +112,18 @@ class NotificationSyncManager {
       const token = await Storage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
       if (token && this.isRunning) {
         this.syncFromBackend(true);
-        this.syncUnreadChatCount();
       }
     }, 30000);
+
+    // 4. Fast 3-second chat polling for instant WhatsApp/Meta-style shuttle notifications
+    if ((this as any).chatTimer) clearInterval((this as any).chatTimer);
+    (this as any).chatTimer = setInterval(async () => {
+      if (!this.isRunning) return;
+      const token = await Storage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+      if (token && this.isRunning) {
+        this.syncUnreadChatCount();
+      }
+    }, 3000);
   }
 
   /**
@@ -121,6 +132,10 @@ class NotificationSyncManager {
   stop() {
     this.startSeq++;
     this.isRunning = false;
+    if ((this as any).chatTimer) {
+      clearInterval((this as any).chatTimer);
+      (this as any).chatTimer = null;
+    }
     this.wsConnecting = false;
     if (this.syncTimer) {
       clearInterval(this.syncTimer);
@@ -153,6 +168,21 @@ class NotificationSyncManager {
   onUnreadChatCountChange(cb: (count: number) => void) {
     this.chatListeners.add(cb);
     return () => this.chatListeners.delete(cb);
+  }
+
+  onChatMessageBanner(cb: (payload: { senderName: string; senderAvatar?: string | null; messageText: string; conversationId?: number }) => void) {
+    this.chatBannerListeners.add(cb);
+    return () => this.chatBannerListeners.delete(cb);
+  }
+
+  notifyChatBanner(payload: { senderName: string; senderAvatar?: string | null; messageText: string; conversationId?: number }) {
+    this.chatBannerListeners.forEach((cb) => {
+      try {
+        cb(payload);
+      } catch (err) {
+        console.warn('[NotificationSyncManager] chat banner listener error:', err);
+      }
+    });
   }
 
   notifyChatListeners(count: number) {
@@ -333,10 +363,64 @@ class NotificationSyncManager {
       const res = await apiFetch('/api/chat/conversations');
       if (res?.success && Array.isArray(res?.data)) {
         let totalUnread = 0;
+        let latestUnreadConv: any = null;
         for (const conv of res.data) {
-          totalUnread += Number(conv?.unread_count || 0);
+          const cnt = Number(conv?.unread_count || 0);
+          totalUnread += cnt;
+          if (cnt > 0 && !latestUnreadConv) latestUnreadConv = conv;
         }
         this.notifyChatListeners(totalUnread);
+
+        if (latestUnreadConv) {
+          const msgText =
+            typeof latestUnreadConv.last_message === 'string'
+              ? latestUnreadConv.last_message
+              : latestUnreadConv.last_message?.content || latestUnreadConv.last_message?.text || 'Sent you a message';
+          const key = `${latestUnreadConv.id}::${msgText}`;
+          if (key !== this.lastChatMsgKey) {
+            this.lastChatMsgKey = key;
+            const other =
+              latestUnreadConv.other_participant ||
+              latestUnreadConv.other_user ||
+              latestUnreadConv.partner ||
+              latestUnreadConv.participant ||
+              {};
+            const rawAvatar =
+              other.profile_image ||
+              other.avatar ||
+              other.image ||
+              latestUnreadConv.other_user_avatar ||
+              latestUnreadConv.avatar ||
+              null;
+            const resolvedAvatar =
+              rawAvatar && typeof rawAvatar === 'string' && rawAvatar.startsWith('/')
+                ? `${API_BASE_URL}${rawAvatar}`
+                : rawAvatar;
+            const senderName =
+              other.full_name ||
+              other.name ||
+              other.username ||
+              latestUnreadConv.other_user_name ||
+              latestUnreadConv.title ||
+              'New Message';
+            this.notifyChatBanner({
+              senderName,
+              senderAvatar: resolvedAvatar,
+              messageText: msgText,
+              conversationId: latestUnreadConv.id,
+            });
+            // Also fire phone system notification shuttle (works even when user is in another app)
+            Notifications.scheduleNotificationAsync({
+              content: {
+                title: senderName,
+                body: msgText,
+                sound: 'default',
+                data: { type: 'chat', conversationId: latestUnreadConv.id },
+              },
+              trigger: null,
+            }).catch(() => {});
+          }
+        }
       }
     } catch (err) {
       // Silently handle

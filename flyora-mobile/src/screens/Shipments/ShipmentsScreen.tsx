@@ -19,6 +19,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
+import { SkeletonList } from '../../components/SkeletonShimmer';
 import * as ImagePicker from 'expo-image-picker';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { apiFetch, extractParcelImages } from '../../services/api';
@@ -74,6 +76,11 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
 
   // Pulse animation for header Create button
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const senderScrollY = useRef(new Animated.Value(0)).current;
+  const [showFilters, setShowFilters] = useState(false);
+  const [heroHeight, setHeroHeight] = useState(215);
+  const compactStart = Math.max(heroHeight - 36, 20);
+  const compactEnd = Math.max(heroHeight - 4, 30);
   useEffect(() => {
     const pulseLoop = Animated.loop(
       Animated.sequence([
@@ -98,12 +105,12 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
   const [selectedRequestItem, setSelectedRequestItem] = useState<any | null>(null);
 
   // Full-screen View All Shipments State
-  const [isViewAllOpen, setIsViewAllOpen] = useState<boolean>(false);
+  const [isViewAllOpen, setIsViewAllOpen] = useState<boolean>(launchAction?.mode === 'all');
 
   // Create Request Modal State
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
-  const launchedFromHomeRef = useRef<'create' | 'all' | null>(null);
-  const lastLaunchNonceRef = useRef<number | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(launchAction?.mode === 'create' && isKycApproved);
+  const launchedFromHomeRef = useRef<'create' | 'all' | null>(launchAction?.mode === 'all' ? 'all' : null);
+  const lastLaunchNonceRef = useRef<number | null>(launchAction?.mode === 'all' ? launchAction.nonce : null);
 
   useEffect(() => {
     if (!launchAction || launchAction.nonce === lastLaunchNonceRef.current) return;
@@ -270,7 +277,7 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
         });
       } catch (e) { }
 
-      Alert.alert('Success', 'Parcel request posted successfully!');
+      showAppToast('success', 'Request Created', 'Parcel request posted successfully!');
       setIsCreateModalOpen(false);
       setFormPickup('');
       setFormDropoff('');
@@ -303,7 +310,7 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
           onPress: async () => {
             try {
               await apiFetch(`/api/trips/${id}/`, { method: 'DELETE' });
-              Alert.alert('Cancelled', 'Package request cancelled successfully.');
+              showAppToast('success', 'Request Cancelled', 'Package request cancelled successfully.');
               setRequests(prev => prev.filter(r => r.id !== id));
               fetchData();
             } catch (err: any) {
@@ -434,7 +441,7 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
 
       await apiFetch('/api/bookings/', { method: 'POST', body: JSON.stringify(payload) });
 
-      Alert.alert('Request Sent', 'Delivery request sent to traveler successfully!');
+      showAppToast('success', 'Request Sent', 'Delivery request sent to traveler successfully!');
       setMatchingModalOpen(false);
       setActiveRequestToMatch(null);
       fetchData();
@@ -554,7 +561,7 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
         }}
         onDeleteRequest={handleDeleteRequest}
         onRefresh={fetchData}
-        refreshing={refreshing}
+        refreshing={loading || refreshing}
         onOpenChat={onOpenChat}
         onCreateRequest={handleStartCreateRequest}
       />
@@ -580,17 +587,17 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
   // If Find Matching Traveler view is active, render advanced full-screen FindTravelerScreen with liquid watercolor theme
   if (matchingModalOpen && activeRequestToMatch) {
     return (
-      <FindTravelerScreen
-        request={activeRequestToMatch}
-        matchingTravelers={matchingTravelers}
-        bookings={bookings}
-        onBack={() => {
-          setMatchingModalOpen(false);
-          setActiveRequestToMatch(null);
-        }}
-        onSendRequest={handleSendRequestToTraveler}
-        isSendingRequest={isSendingMatchRequest}
-      />
+        <FindTravelerScreen
+          request={activeRequestToMatch}
+          matchingTravelers={matchingTravelers}
+          bookings={bookings}
+          onBack={() => {
+            setMatchingModalOpen(false);
+            setActiveRequestToMatch(null);
+          }}
+          onSendRequest={handleSendRequestToTraveler}
+          isSendingRequest={isSendingMatchRequest}
+        />
     );
   }
 
@@ -599,55 +606,151 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
       {/* Native Light Content Status Bar to match Home Page Header */}
       <StatusBar style="light" />
 
-      {/* ── Fixed Top Header Card (Matches WalletScreen: Header Stays Fixed) ── */}
-      <View style={styles.header}>
-        <LinearGradient
-          colors={['#033D37', '#065F56', '#089A8D']}
-          locations={[0, 0.45, 1]}
-          style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) }]}
-        >
-          {/* Background Airplane & Globe Art matching Home Screen */}
-          <View style={styles.headerPlaneArtWrap} pointerEvents="none">
-            <ExpoImage
-              source={require('../../../assets/images/home-header-plane.png')}
-              style={styles.headerPlaneArt}
-              contentFit="contain"
-              priority="high"
-              cachePolicy="memory-disk"
+      {/* Fixed Top Navbar (iOS WhatsApp style: 0% overlap, ultra-sensitive 12->48px transition) */}
+      <View
+        style={[
+          styles.whatsappTopBar,
+          { paddingTop: getSafeHeaderPaddingTop(insets.top) },
+        ]}
+      >
+        <View style={styles.whatsappTopInner}>
+          {/* At y=0: Clean "My Packages" title (zero extra blank space or double text) */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.whatsappEyebrowWrap,
+              {
+                opacity: senderScrollY.interpolate({
+                  inputRange: [0, Math.min(40, compactStart)],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Text style={styles.portalTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                My Packages
+              </Text>
+              <Ionicons name="cube" size={20} color="#2DD4BF" />
+            </View>
+          </Animated.View>
+
+          {/* Appears ONLY once big hero card has scrolled away (zero duplication, zero gap) */}
+          <Animated.View
+            style={[
+              styles.whatsappCompactCenter,
+              {
+                opacity: senderScrollY.interpolate({
+                  inputRange: [compactStart, compactEnd],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                }),
+                transform: [
+                  {
+                    translateY: senderScrollY.interpolate({
+                      inputRange: [compactStart, compactEnd],
+                      outputRange: [6, 0],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.compactBadgeIcon}>
+              <Ionicons name="cube" size={scale(17)} color="#2DD4BF" />
+            </View>
+
+            <View style={{ flex: 1, minWidth: 0, marginLeft: scale(10) }}>
+              <Text style={[styles.compactTitleText, { fontSize: fontScale(15) }]} numberOfLines={1}>
+                My Packages
+              </Text>
+              <Text style={[styles.compactSubText, { fontSize: fontScale(11) }]} numberOfLines={1}>
+                {requests.length} Total • {inTransitCount} Transit • {deliveredCount} Delivered
+              </Text>
+            </View>
+          </Animated.View>
+
+          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+            <TouchableOpacity
+              style={styles.createHeaderBtn}
+              onPress={handleStartCreateRequest}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={['#2DD4BF', '#089A8D']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.createHeaderGradient}
+              >
+                <Ionicons name="add-circle" size={scale(16)} color="#FFFFFF" />
+                <Text style={styles.createHeaderBtnText}>Post Parcel</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </View>
+
+      {/* Clipped Scroll Area Below Top Navbar (0% overlap, 0% white gap) */}
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Animated.ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 92 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          snapToOffsets={[0, heroHeight]}
+          snapToEnd={false}
+          decelerationRate="fast"
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: senderScrollY } } }],
+            { useNativeDriver: true }
+          )}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[FlyoraColors.primary]}
             />
-          </View>
-
-          {/* Top Bar with Title on Left & Messenger Chat on Right */}
-          <View style={styles.topBar}>
-            <View style={{ flex: 1, minWidth: 0, marginRight: scale(8) }}>
-              <Text style={styles.welcomeGreeting} numberOfLines={1}>Sender Portal</Text>
-              <View style={styles.nameRow}>
-                <Text style={styles.portalTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>My Packages</Text>
-                <Ionicons name="cube" size={22} color="#2DD4BF" />
+          }
+        >
+          {/* Seamless #033D37 Overscroll Shield (Prevents any white line flash on bounce) */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -260,
+              left: 0,
+              right: 0,
+              height: 264,
+              backgroundColor: '#033D37',
+            }}
+          />
+          {/* Seamless Emerald Hero Card */}
+          <View
+            style={styles.header}
+            onLayout={(e) => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              if (h > 40 && Math.abs(h - heroHeight) > 2) setHeroHeight(h);
+            }}
+          >
+            <LinearGradient
+              colors={['#033D37', '#065F56', '#089A8D']}
+              locations={[0, 0.45, 1]}
+              style={[styles.headerGradient, { paddingTop: scale(8) }]}
+            >
+              {/* Background Airplane & Globe Art matching Home Screen */}
+              <View style={styles.headerPlaneArtWrap} pointerEvents="none">
+                <ExpoImage
+                  source={require('../../../assets/images/home-header-plane.png')}
+                  style={styles.headerPlaneArt}
+                  contentFit="contain"
+                  priority="high"
+                  cachePolicy="memory-disk"
+                />
               </View>
-            </View>
-
-            {/* Action Buttons: Prominent Animated Post Parcel */}
-            <View style={styles.headerIconsRow}>
-              <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-                <TouchableOpacity
-                  style={styles.createHeaderBtn}
-                  onPress={handleStartCreateRequest}
-                  activeOpacity={0.85}
-                >
-                  <LinearGradient
-                    colors={['#2DD4BF', '#089A8D']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.createHeaderGradient}
-                  >
-                    <Ionicons name="add-circle" size={scale(17)} color="#FFFFFF" />
-                    <Text style={styles.createHeaderBtnText}>Post Parcel</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </Animated.View>
-            </View>
-          </View>
 
           {/* Trust and Escrow Protection Badges */}
           <View style={styles.statusBadgesRow}>
@@ -727,59 +830,85 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
         </LinearGradient>
       </View>
 
-      {/* ── Scrollable Body Content (Header stays Fixed outside ScrollView) ── */}
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[FlyoraColors.primary]}
-          />
-        }
-      >
-        {/* Section 2: Search & Filter Toolbar */}
-        <View style={styles.searchSection}>
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={18} color="#94A3B8" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search parcels, city (e.g. Himatnagar, Idar)..."
-              placeholderTextColor="#94A3B8"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={16} color="#94A3B8" />
-              </TouchableOpacity>
-            )}
+        {/* Section 2: Search & Filter Icon Row */}
+        <View style={[styles.searchSection, { marginTop: 14 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={[styles.searchBar, { flex: 1, marginBottom: 0 }]}>
+              <Ionicons name="search" size={18} color="#94A3B8" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search parcels, city (e.g. Himatnagar, Idar)..."
+                placeholderTextColor="#94A3B8"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setShowFilters((p) => !p)}
+              activeOpacity={0.8}
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 14,
+                backgroundColor: showFilters || selectedFilter !== 'ALL' ? '#089A8D' : '#FFFFFF',
+                borderWidth: 1,
+                borderColor: showFilters || selectedFilter !== 'ALL' ? '#089A8D' : '#E2E8F0',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name="options-outline"
+                size={20}
+                color={showFilters || selectedFilter !== 'ALL' ? '#FFFFFF' : '#0F172A'}
+              />
+              {selectedFilter !== 'ALL' && !showFilters && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 7,
+                    right: 7,
+                    width: 7,
+                    height: 7,
+                    borderRadius: 3.5,
+                    backgroundColor: '#FDE047',
+                  }}
+                />
+              )}
+            </TouchableOpacity>
           </View>
 
-          {/* Filter Pills */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterPillsScroll}>
-            {[
-              { id: 'ALL', label: 'All Packages' },
-              { id: 'ACTIVE', label: 'Active & Paid' },
-              { id: 'IN_TRANSIT', label: 'In Transit' },
-              { id: 'DELIVERED', label: 'Delivered' },
-            ].map((f) => {
-              const active = selectedFilter === f.id;
-              return (
-                <TouchableOpacity
-                  key={f.id}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                  onPress={() => setSelectedFilter(f.id as any)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          {/* Filter Pills (Hidden until Filter icon is tapped) */}
+          {showFilters && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.filterPillsScroll, { marginTop: 10 }]}>
+              {[
+                { id: 'ALL', label: 'All Packages' },
+                { id: 'ACTIVE', label: 'Active & Paid' },
+                { id: 'IN_TRANSIT', label: 'In Transit' },
+                { id: 'DELIVERED', label: 'Delivered' },
+              ].map((f) => {
+                const active = selectedFilter === f.id;
+                return (
+                  <TouchableOpacity
+                    key={f.id}
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setSelectedFilter(f.id as any)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
 
         {/* Section 3: Parcel Requests List */}
@@ -802,10 +931,9 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
             )}
           </View>
 
-          {loading ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color={FlyoraColors.primary} />
-              <Text style={styles.loadingText}>Connecting to FlyoraGo backend...</Text>
+          {loading || refreshing ? (
+            <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+              <SkeletonList count={4} />
             </View>
           ) : filteredRequests.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -834,16 +962,23 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
                 (b.trip_details && String(b.trip_details.id) === String(req.id))
               );
 
-              const hasTraveler = Boolean(linkedBk && (linkedBk.traveler || linkedBk.traveler_name));
-              const isDelivered = linkedBk?.status === 'DELIVERED' || linkedBk?.status === 'PAYMENT_RELEASED';
-              const isInTransit = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'ARRIVED', 'PARCEL_VERIFIED'].includes(linkedBk?.status);
-              const isPaid = linkedBk?.payment_status === 'Escrow Hold' || linkedBk?.payment_status === 'PAID';
+              const bkStatus = (linkedBk?.status || '').toUpperCase();
+              const isRejected = bkStatus === 'REJECTED';
+              const isCancelled = bkStatus === 'CANCELLED';
+              const hasTraveler = Boolean(linkedBk && !isRejected && !isCancelled && (linkedBk.traveler || linkedBk.traveler_name));
+              const isDelivered = bkStatus === 'DELIVERED' || bkStatus === 'PAYMENT_RELEASED';
+              const isInTransit = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'ARRIVED', 'PARCEL_VERIFIED'].includes(bkStatus);
+              const isPaid = !isRejected && !isCancelled && (linkedBk?.payment_status === 'Escrow Hold' || linkedBk?.payment_status === 'PAID');
 
               let statusLabel = 'ACTIVE';
               let badgeBg = '#E0F2FE';
               let badgeColor = '#0369A1';
 
-              if (isDelivered) {
+              if (isRejected) {
+                statusLabel = 'REJECTED';
+                badgeBg = '#FEE2E2';
+                badgeColor = '#DC2626';
+              } else if (isDelivered) {
                 statusLabel = 'DELIVERED';
                 badgeBg = '#DCFCE7';
                 badgeColor = '#15803D';
@@ -862,24 +997,56 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               }
 
               return (
-                <View key={req.id} style={styles.requestCard}>
-                  {/* Top Row: Parcel Number & Status Badge */}
+                <TouchableOpacity
+                  key={req.id}
+                  style={styles.requestCard}
+                  activeOpacity={0.88}
+                  onPress={() => {
+                    setSelectedRequestItem(req);
+                    setSelectedRequestId(req.id);
+                  }}
+                >
+                  {/* Top Row: PARCEL # + Vertical Green Line + Plain Status | Top-Right Delete */}
                   <View style={styles.cardHeader}>
-                    <View style={styles.cardHeaderLeft}>
+                    <View style={[styles.cardHeaderLeft, { flex: 1, minWidth: 0 }]}>
                       <View style={styles.parcelIconWrap}>
                         <Ionicons name="cube" size={17} color="#089A8D" />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.cardParcelId} numberOfLines={1}>PARCEL #{req.id}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                          <Text style={styles.cardParcelId} numberOfLines={1}>PARCEL #{req.id}</Text>
+                          <View
+                            style={{
+                              width: 1.5,
+                              height: 12,
+                              borderRadius: 1,
+                              backgroundColor: isRejected ? '#DC2626' : '#10B981',
+                            }}
+                          />
+                          <Text
+                            style={{
+                              fontSize: fontScale(11),
+                              fontWeight: '800',
+                              color: isRejected ? '#DC2626' : '#059669',
+                            }}
+                            numberOfLines={1}
+                          >
+                            {statusLabel}
+                          </Text>
+                        </View>
                         <Text style={styles.cardCategory} numberOfLines={1}>{req.aircraft || 'General Parcel'}</Text>
                       </View>
                     </View>
 
-                    <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
-                      <Text style={[styles.statusBadgeText, { color: badgeColor }]} numberOfLines={1}>
-                        {statusLabel}
-                      </Text>
-                    </View>
+                    {!isDelivered && (
+                      <TouchableOpacity
+                        style={styles.deleteBtn}
+                        onPress={() => handleDeleteRequest(req.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   {/* Route & Date Visual */}
@@ -924,49 +1091,26 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
                     </View>
                   </View>
 
-                  {/* Actions Row */}
-                  <View style={styles.cardActionsRow}>
-                    <TouchableOpacity
-                      style={styles.detailsBtn}
-                      onPress={() => {
-                        setSelectedRequestItem(req);
-                        setSelectedRequestId(req.id);
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="eye-outline" size={15} color="#089A8D" />
-                      <Text style={styles.detailsBtnText}>Details</Text>
-                    </TouchableOpacity>
-
-                    {/* Find Traveler Button */}
-                    {!isDelivered && (
+                  {/* Actions Row (Full-width Find Traveler; whole card opens Details) */}
+                  {!isDelivered && (
+                    <View style={styles.cardActionsRow}>
                       <TouchableOpacity
-                        style={styles.findTravelerBtn}
+                        style={[styles.findTravelerBtn, { flex: 1, width: '100%' }]}
                         onPress={() => handleOpenFindTraveler(req)}
                         activeOpacity={0.85}
                       >
                         <Ionicons name="search-outline" size={15} color="#FFFFFF" />
                         <Text style={styles.findTravelerBtnText}>Find Traveler</Text>
                       </TouchableOpacity>
-                    )}
-
-                    {/* Delete Request Button */}
-                    {!isDelivered && (
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => handleDeleteRequest(req.id)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
+                    </View>
+                  )}
+                </TouchableOpacity>
               );
             })
           )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      </View>
 
       {/* ─── Create Request Modal ─── */}
       <Modal
@@ -1190,8 +1334,66 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FCFB',
   },
   scrollContent: {
-    paddingTop: 14,
+    paddingTop: 0,
     paddingBottom: 110,
+  },
+  whatsappTopBar: {
+    backgroundColor: '#033D37',
+    paddingHorizontal: scale(16),
+    paddingBottom: scale(10),
+    zIndex: 50,
+  },
+  whatsappTopInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: scale(38),
+    position: 'relative',
+  },
+  whatsappEyebrowWrap: {
+    position: 'absolute',
+    left: 0,
+    right: scale(130),
+    justifyContent: 'center',
+  },
+  whatsappCompactCenter: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: scale(8),
+  },
+  compactBadgeIcon: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(12),
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(45, 212, 191, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  compactTitleText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  compactSubText: {
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  compactPostBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2DD4BF',
+    paddingHorizontal: scale(12),
+    paddingVertical: scale(7),
+    borderRadius: scale(14),
+    gap: scale(4),
+  },
+  compactPostBtnText: {
+    color: '#033D37',
+    fontWeight: '800',
   },
   header: {
     borderBottomLeftRadius: 36,

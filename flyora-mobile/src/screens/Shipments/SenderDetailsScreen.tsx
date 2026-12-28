@@ -16,18 +16,22 @@ import {
   Easing,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SkeletonDetailView } from '../../components/SkeletonShimmer';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, fontScale, scale } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
-import { apiFetch, extractParcelImages } from '../../services/api';
+import { apiFetch, extractParcelImages, fetchAllPaginatedBookings, fetchAllPaginatedTrips } from '../../services/api';
 import { Storage, STORAGE_KEYS } from '../../services/storage';
 import { GlobalNotificationSync } from '../../services/notificationSync';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { QrViewModal } from '../../components/QrViewModal';
 import { DeliverySuccessModal } from '../../components/DeliverySuccessModal';
+import { RateReviewModal, getReviewedBookingsMap } from '../../components/RateReviewModal';
+import { UserProfileModal, ProfileModalUser } from '../../components/UserProfileModal';
 import { NativeQRCode } from '../../components/NativeQRCode';
 import { UserAvatar } from '../../components/UserAvatar';
 
@@ -135,7 +139,14 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
   // Advanced QR View & Delivery Success State
   const [showQrModal, setShowQrModal] = useState(false);
   const [showDeliverySuccessModal, setShowDeliverySuccessModal] = useState(false);
+  const [showRateModal, setShowRateModal] = useState(false);
+  const [profileModalUser, setProfileModalUser] = useState<ProfileModalUser | null>(null);
+  const [reviewedMap, setReviewedMap] = useState<Record<string, number>>({});
   const previousStatusRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    getReviewedBookingsMap().then(setReviewedMap);
+  }, []);
 
   // Advanced Pulse and Glow Animation for Live Active Step in Vertical Timeline (Hook must be at top)
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -185,11 +196,17 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         setLoading(true);
       }
 
-      // Parallel 3-way async fetch for instant response time
-      const [bookingsRes, tripsRes, walletRes] = await Promise.all([
-        apiFetch('/api/bookings/?user_only=true&page_size=25').catch(() => null),
-        apiFetch('/api/trips/?user_only=true&page_size=25').catch(() => null),
+      // Parallel fetch across all paginated pages so older completed requests/bookings always load
+      const reqStr = String(requestId || '');
+      const cleanReqId = reqStr.replace('#REQ', '').replace('#BK', '').trim();
+      const isDirectBookingId = reqStr.startsWith('#BK');
+
+      const [bookingsData, tripsData, walletRes, directTripRes, directBookingRes] = await Promise.all([
+        fetchAllPaginatedBookings(10).catch(() => []),
+        fetchAllPaginatedTrips(10).catch(() => []),
         apiFetch('/api/wallet/summary').catch(() => null),
+        cleanReqId && !isDirectBookingId ? apiFetch(`/api/trips/${cleanReqId}/`).catch(() => null) : Promise.resolve(null),
+        cleanReqId && isDirectBookingId ? apiFetch(`/api/bookings/${cleanReqId}/`).catch(() => null) : Promise.resolve(null),
       ]);
 
       let latestWallet = senderWalletBalance;
@@ -198,51 +215,22 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         setSenderWalletBalance(latestWallet);
       }
 
-      let bookingsData: any[] = [];
-      let tripsData: any[] = [];
-
-      if (bookingsRes) {
-        const rawB =
-          (bookingsRes as any)?.data?.results ||
-          (bookingsRes as any)?.data ||
-          (bookingsRes as any)?.results ||
-          bookingsRes;
-        if (Array.isArray(rawB)) {
-          bookingsData = rawB;
-        } else if (rawB && typeof rawB === 'object' && Array.isArray(rawB.results)) {
-          bookingsData = rawB.results;
-        }
-      }
-
-      if (tripsRes) {
-        const rawT =
-          (tripsRes as any)?.data?.results ||
-          (tripsRes as any)?.data ||
-          (tripsRes as any)?.results ||
-          tripsRes;
-        if (Array.isArray(rawT)) {
-          tripsData = rawT;
-        } else if (rawT && typeof rawT === 'object' && Array.isArray(rawT.results)) {
-          tripsData = rawT.results;
-        }
-      }
-
-      const reqStr = String(requestId || '');
-
-      // 1. Locate Sender Trip in trips
+      // 1. Locate Sender Trip in trips (with direct /api/trips/<id>/ fallback for older requests)
       let senderTrip = tripsData.find(
         (item: any) =>
           item &&
           (String(item.id) === reqStr ||
             `#REQ${item.id}` === reqStr ||
-            String(item.id) === reqStr.replace('#REQ', '').replace('#BK', ''))
+            String(item.id) === cleanReqId)
       );
+      if (!senderTrip && (directTripRes as any)?.success && (directTripRes as any)?.data) {
+        senderTrip = (directTripRes as any).data;
+      }
 
-      // 2. Locate linked Booking in bookings
-      // Find all bookings that match this sender trip or booking ID
+      // 2. Locate linked Booking in bookings (with direct /api/bookings/<id>/ fallback)
       const matchedBookings = bookingsData.filter((bk: any) => {
         if (!bk) return false;
-        if (String(bk.id) === reqStr || `#BK${bk.id}` === reqStr) return true;
+        if (String(bk.id) === reqStr || `#BK${bk.id}` === reqStr || (isDirectBookingId && String(bk.id) === cleanReqId)) return true;
         if (senderTrip) {
           const sTripId = String(senderTrip.id);
           const bSenderTrip = bk.sender_trip ? String(typeof bk.sender_trip === 'object' ? bk.sender_trip.id : bk.sender_trip) : '';
@@ -256,6 +244,9 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
       // Sort matched bookings descending by id to get the latest booking
       matchedBookings.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
       let linkedBooking = matchedBookings[0] || null;
+      if (!linkedBooking && (directBookingRes as any)?.success && (directBookingRes as any)?.data) {
+        linkedBooking = (directBookingRes as any).data;
+      }
 
       // Fallback if not found in tripsData, check initialRequest or existing booking
       if (!senderTrip && initialRequest) {
@@ -284,7 +275,9 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
       if (senderTrip || linkedBooking) {
         // Find assigned traveler from linkedBooking or trip_details
         let travelerObj: any = null;
-        if (linkedBooking) {
+        const bookingStatusUpper = (linkedBooking?.status || '').toUpperCase();
+        const isBookingRejectedOrCancelled = bookingStatusUpper === 'REJECTED' || bookingStatusUpper === 'CANCELLED';
+        if (linkedBooking && !isBookingRejectedOrCancelled) {
           const tData = linkedBooking.traveler;
           const trDetails = linkedBooking.trip_details || {};
           const tName = typeof tData === 'object' && tData?.name
@@ -302,6 +295,12 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
               airline: (typeof tData === 'object' && tData.airline) || trDetails.airline || linkedBooking.airline || 'Commercial Airline',
               travelDate: (typeof tData === 'object' && tData.departureDate) || trDetails.departure_date || linkedBooking.departure_date || senderTrip?.departure_date || '2026-11-25',
               isKycVerified: typeof tData === 'object' && tData.is_kyc_verified !== undefined ? tData.is_kyc_verified : true,
+              rating: typeof tData === 'object' && tData.rating !== undefined ? Number(tData.rating) : undefined,
+              completedTrips: typeof tData === 'object' && tData.completed_trips !== undefined ? Number(tData.completed_trips) : undefined,
+              trustScore: typeof tData === 'object' && tData.trust_score !== undefined ? Number(tData.trust_score) : undefined,
+              bio: typeof tData === 'object' ? (tData.bio || '') : '',
+              languages: typeof tData === 'object' ? (tData.languages || '') : '',
+              memberSince: typeof tData === 'object' ? (tData.member_since || '') : '',
             };
           }
         }
@@ -578,7 +577,7 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
           description: disputeDescription,
         }),
       });
-      Alert.alert('Dispute Submitted', 'Our safety & support team has been notified and will contact you shortly.');
+      showAppToast('success', 'Dispute Submitted', 'Our safety & support team has been notified.');
       setShowDisputeModal(false);
       loadBookingData();
     } catch (err: any) {
@@ -592,8 +591,9 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
     return (
       <View style={styles.loadingContainer}>
         <StatusBar style="dark" />
-        <ActivityIndicator size="large" color={FlyoraColors.primary} />
-        <Text style={styles.loadingText}>Loading parcel tracking details...</Text>
+        <View style={{ width: '100%', paddingHorizontal: 16 }}>
+          <SkeletonDetailView />
+        </View>
       </View>
     );
   }
@@ -728,7 +728,7 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -963,24 +963,85 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
 
         {/* 2B. Delivery Completed Success Card & Banner */}
         {(booking.status === 'DELIVERED' || booking.status === 'PAYMENT_RELEASED') && (
-          <TouchableOpacity
-            style={styles.deliverySuccessBanner}
-            onPress={() => setShowDeliverySuccessModal(true)}
-            activeOpacity={0.88}
-          >
-            <View style={styles.deliverySuccessBannerLeft}>
-              <View style={styles.deliverySuccessIconWrap}>
-                <Ionicons name="checkmark-circle" size={26} color="#059669" />
+          <View>
+            <TouchableOpacity
+              style={styles.deliverySuccessBanner}
+              onPress={() => setShowDeliverySuccessModal(true)}
+              activeOpacity={0.88}
+            >
+              <View style={styles.deliverySuccessBannerLeft}>
+                <View style={styles.deliverySuccessIconWrap}>
+                  <Ionicons name="checkmark-circle" size={26} color="#059669" />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.deliverySuccessBannerTitle}>Delivery Handover Completed! 🎉</Text>
+                  <Text style={styles.deliverySuccessBannerSub}>
+                    Parcel delivered and verified via OTP/QR. Tap to view success celebration certificate.
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.deliverySuccessBannerTitle}>Delivery Handover Completed! 🎉</Text>
-                <Text style={styles.deliverySuccessBannerSub}>
-                  Parcel delivered and verified via OTP/QR. Tap to view success celebration certificate.
-                </Text>
-              </View>
-            </View>
-            <Ionicons name="sparkles" size={20} color="#F59E0B" />
-          </TouchableOpacity>
+              <Ionicons name="sparkles" size={20} color="#F59E0B" />
+            </TouchableOpacity>
+
+            {(() => {
+              const targetReviewBookingId = booking.linkedBookingId || booking.rawId;
+              const existingRating = targetReviewBookingId ? reviewedMap[String(targetReviewBookingId)] : undefined;
+              if (!targetReviewBookingId) return null;
+              return (
+                <TouchableOpacity
+                  style={{
+                    marginTop: 10,
+                    marginBottom: 4,
+                    backgroundColor: existingRating ? '#ECFDF5' : '#FFFBEB',
+                    borderWidth: 1.5,
+                    borderColor: existingRating ? '#10B981' : '#F59E0B',
+                    borderRadius: 16,
+                    paddingVertical: 13,
+                    paddingHorizontal: 16,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    if (!existingRating) setShowRateModal(true);
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        backgroundColor: existingRating ? '#D1FAE5' : '#FEF3C7',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Ionicons
+                        name={existingRating ? 'checkmark-done' : 'star'}
+                        size={18}
+                        color={existingRating ? '#059669' : '#D97706'}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: existingRating ? '#065F46' : '#92400E' }}>
+                        {existingRating
+                          ? `Reviewed Traveler • ${existingRating}.0 ★`
+                          : 'Rate & Review Traveler'}
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: existingRating ? '#047857' : '#B45309', marginTop: 1 }}>
+                        {existingRating
+                          ? 'Thank you! Your review is live on FlyoraGo.'
+                          : `Share your feedback for ${booking.traveler?.name || 'Traveler'}`}
+                      </Text>
+                    </View>
+                  </View>
+                  {!existingRating && <Ionicons name="chevron-forward" size={18} color="#D97706" />}
+                </TouchableOpacity>
+              );
+            })()}
+          </View>
         )}
 
         {/* 3. Parcel Request Specifications */}
@@ -1068,16 +1129,43 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
 
           {booking.traveler ? (
             <View style={styles.travelerCardBox}>
-              <View style={styles.travelerHeader}>
+              <TouchableOpacity
+                style={styles.travelerHeader}
+                activeOpacity={0.78}
+                onPress={() =>
+                  setProfileModalUser({
+                    id: booking.traveler.id,
+                    name: booking.traveler.name || 'Traveler',
+                    email: booking.traveler.email,
+                    phone: booking.traveler.phone,
+                    avatar: booking.traveler.avatar,
+                    role: 'traveler',
+                    isKycVerified: booking.traveler.isKycVerified,
+                    rating: booking.traveler.rating,
+                    completedTrips: booking.traveler.completedTrips,
+                    trustScore: booking.traveler.trustScore,
+                    bio: booking.traveler.bio,
+                    languages: booking.traveler.languages,
+                    memberSince: booking.traveler.memberSince,
+                    airline: booking.traveler.airline,
+                    flightNo: booking.traveler.flightNo,
+                    travelDate: booking.traveler.travelDate,
+                    routeLabel:
+                      booking.route?.from && booking.route?.to
+                        ? `${booking.route.from} → ${booking.route.to}`
+                        : undefined,
+                  })
+                }
+              >
                 <UserAvatar
                   uri={booking.traveler.avatar}
                   name={booking.traveler.name || 'Traveler'}
                   size={36}
                   fontSize={14}
                 />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.travelerNameText}>{booking.traveler.name}</Text>
-                  <Text style={styles.travelerEmailText}>{booking.traveler.email}</Text>
+                <View style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
+                  <Text style={styles.travelerNameText} numberOfLines={1}>{booking.traveler.name}</Text>
+                  <Text style={styles.travelerEmailText} numberOfLines={1}>{booking.traveler.email}</Text>
                 </View>
                 <View style={[
                   styles.kycVerifiedBadge,
@@ -1095,7 +1183,7 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
                     {booking.status === 'REQUEST_SENT' ? 'Request Sent (Pending)' : 'KYC Verified Traveler ✅'}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
 
               <View style={styles.flightMetaRow}>
                 <View style={styles.flightMetaCol}>
@@ -1353,6 +1441,37 @@ export const SenderDetailsScreen: React.FC<SenderDetailsScreenProps> = ({
         packageTitle={booking.packageName || 'Parcel Delivery'}
         payoutAmount={booking.estimatedReward || booking.totalPrice || '35.00'}
         trackingId={String(booking.id || requestId)}
+        onRatePress={
+          (booking.linkedBookingId || booking.rawId) &&
+          !reviewedMap[String(booking.linkedBookingId || booking.rawId)]
+            ? () => setShowRateModal(true)
+            : undefined
+        }
+        rateLabel="Rate & Review Traveler"
+      />
+
+      {/* ─── 6. ANIMATED MNC RATE & REVIEW MODAL ─── */}
+      <RateReviewModal
+        visible={showRateModal}
+        bookingId={booking.linkedBookingId || booking.rawId || null}
+        partnerName={booking.traveler?.name || 'Traveler'}
+        partnerRole="traveler"
+        routeLabel={
+          booking.route?.from && booking.route?.to
+            ? `${booking.route.from} → ${booking.route.to}`
+            : undefined
+        }
+        onClose={() => setShowRateModal(false)}
+        onSuccess={(bId, ratingVal) => {
+          setReviewedMap((prev) => ({ ...prev, [String(bId)]: ratingVal }));
+        }}
+      />
+
+      {/* ─── 7. META-STYLE TRAVELER PROFILE DETAILS MODAL ─── */}
+      <UserProfileModal
+        visible={profileModalUser !== null}
+        user={profileModalUser}
+        onClose={() => setProfileModalUser(null)}
       />
     </View>
   );
@@ -1554,8 +1673,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    padding: scale(16),
+    paddingBottom: scale(40),
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   payNowBanner: {
     flexDirection: 'row',

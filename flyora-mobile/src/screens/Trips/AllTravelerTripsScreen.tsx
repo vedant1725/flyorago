@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { SkeletonList } from '../../components/SkeletonShimmer';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +60,7 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
   const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'completed' | 'cancelled'>('all');
+  const [showFilters, setShowFilters] = useState(false);
 
   // Filtered list based on search and status tabs
   const filteredTrips = useMemo(() => {
@@ -145,52 +147,77 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
             )}
           </View>
 
-          {/* Search Bar inside Header */}
-          <View style={styles.searchBarBox}>
-            <Ionicons name="search" size={scale(17)} color="#A7D9D3" style={{ marginRight: 8 }} />
-            <TextInput
-              style={[styles.searchInput, { fontSize: fontScale(13) }]}
-              placeholder="Search by city, airport (AMD, Surat, London)..."
-              placeholderTextColor="#A7D9D3"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={scale(17)} color="#A7D9D3" />
-              </TouchableOpacity>
-            )}
+          {/* Search Bar + Filter Icon inside Header */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: scale(10) }}>
+            <View style={[styles.searchBarBox, { flex: 1, marginBottom: 0 }]}>
+              <Ionicons name="search" size={scale(17)} color="#A7D9D3" style={{ marginRight: 8 }} />
+              <TextInput
+                style={[styles.searchInput, { fontSize: fontScale(13) }]}
+                placeholder="Search by city, airport (AMD, Surat, London)..."
+                placeholderTextColor="#A7D9D3"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={scale(17)} color="#A7D9D3" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setShowFilters((p) => !p)}
+              activeOpacity={0.8}
+              style={{
+                width: scale(44),
+                height: scale(44),
+                borderRadius: scale(14),
+                backgroundColor: showFilters || filter !== 'all' ? '#2DD4BF' : 'rgba(255, 255, 255, 0.16)',
+                borderWidth: 1,
+                borderColor: showFilters || filter !== 'all' ? '#2DD4BF' : 'rgba(255, 255, 255, 0.24)',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name="options-outline"
+                size={scale(20)}
+                color={showFilters || filter !== 'all' ? '#033D37' : '#FFFFFF'}
+              />
+            </TouchableOpacity>
           </View>
         </LinearGradient>
       </View>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* 2. FILTER TABS ROW MATCHING NOTIFICATIONS SCREEN              */}
+      {/* 2. FILTER TABS ROW (Hidden until Filter icon is tapped)       */}
       {/* ───────────────────────────────────────────────────────────── */}
-      <View style={styles.filterTabsRow}>
-        {(
-          [
-            { id: 'all', label: `All (${trips.length})` },
-            { id: 'active', label: `Active (${activeCount})` },
-            { id: 'completed', label: 'Completed' },
-            { id: 'cancelled', label: 'Cancelled' },
-          ] as const
-        ).map((tab) => {
-          const isActive = filter === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={[styles.filterTabPill, isActive && styles.filterTabPillActive]}
-              onPress={() => setFilter(tab.id)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.filterTabText, { fontSize: fontScale(11) }, isActive && styles.filterTabTextActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {showFilters && (
+        <View style={styles.filterTabsRow}>
+          {(
+            [
+              { id: 'all', label: `All (${trips.length})` },
+              { id: 'active', label: `Active (${activeCount})` },
+              { id: 'completed', label: 'Completed' },
+              { id: 'cancelled', label: 'Cancelled' },
+            ] as const
+          ).map((tab) => {
+            const isActive = filter === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.filterTabPill, isActive && styles.filterTabPillActive]}
+                onPress={() => setFilter(tab.id)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.filterTabText, { fontSize: fontScale(11) }, isActive && styles.filterTabTextActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* 3. SCROLLABLE TRIP CARDS LIST                                 */}
@@ -206,7 +233,11 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
           />
         }
       >
-        {filteredTrips.length === 0 ? (
+        {refreshing ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <SkeletonList count={4} />
+          </View>
+        ) : filteredTrips.length === 0 ? (
           <View style={styles.zeroStateCard}>
             <View style={styles.zeroIconBox}>
               <Ionicons name="airplane-outline" size={scale(32)} color="#089A8D" />
@@ -247,35 +278,43 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
                 onPress={() => onSelectTrip(trip)}
                 activeOpacity={0.88}
               >
-                {/* Trip Card Top Row */}
+                {/* Trip Card Top Row: TRIP # + Green Vertical Line + Plain Green Status | Top-Right Delete */}
                 <View style={styles.tripCardHeader}>
-                  <View style={styles.tripNumberPill}>
-                    <Ionicons name="navigate-circle" size={scale(14)} color="#089A8D" />
-                    <Text style={[styles.tripNumberText, { fontSize: fontScale(11) }]}>
-                      TRIP #{tripId}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                    <View style={styles.tripNumberPill}>
+                      <Ionicons name="navigate-circle" size={scale(14)} color="#089A8D" />
+                      <Text style={[styles.tripNumberText, { fontSize: fontScale(11) }]}>
+                        TRIP #{tripId}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        width: 1.5,
+                        height: 13,
+                        borderRadius: 1,
+                        backgroundColor: isCancelled ? '#DC2626' : isPending ? '#D97706' : '#10B981',
+                      }}
+                    />
+                    <Text
+                      style={{
+                        fontSize: fontScale(12),
+                        fontWeight: '800',
+                        color: isCancelled ? '#DC2626' : isPending ? '#D97706' : '#059669',
+                      }}
+                      numberOfLines={1}
+                    >
+                      {isCompleted ? 'Completed' : rawStatus}
                     </Text>
                   </View>
 
-                  <View
-                    style={[
-                      styles.tripStatusBadge,
-                      isCompleted && styles.tripStatusBadgeCompleted,
-                      isPending && styles.tripStatusBadgePending,
-                      isCancelled && styles.tripStatusBadgeCancelled,
-                    ]}
+                  <TouchableOpacity
+                    style={styles.deleteTripBtn}
+                    onPress={() => onDeleteTrip(tripId || '')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    activeOpacity={0.7}
                   >
-                    <Text
-                      style={[
-                        styles.tripStatusText,
-                        { fontSize: fontScale(10) },
-                        isCompleted && styles.tripStatusTextCompleted,
-                        isPending && styles.tripStatusTextPending,
-                        isCancelled && styles.tripStatusTextCancelled,
-                      ]}
-                    >
-                      {rawStatus}
-                    </Text>
-                  </View>
+                    <Ionicons name="trash-outline" size={scale(16)} color="#F43F5E" />
+                  </TouchableOpacity>
                 </View>
 
                 {/* Date Row */}
@@ -322,10 +361,10 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Bottom Action Buttons */}
+                {/* Bottom Action Button: Full-Width View Requests */}
                 <View style={styles.cardActionsRow}>
                   <TouchableOpacity
-                    style={styles.viewRequestsBtn}
+                    style={[styles.viewRequestsBtn, { flex: 1, width: '100%' }]}
                     onPress={() => onSelectTrip(trip)}
                     activeOpacity={0.8}
                   >
@@ -340,14 +379,6 @@ export const AllTravelerTripsScreen: React.FC<AllTravelerTripsScreenProps> = ({
                         </Text>
                       </View>
                     )}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.deleteTripBtn}
-                    onPress={() => onDeleteTrip(tripId || '')}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="trash-outline" size={scale(16)} color="#F43F5E" />
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
@@ -616,6 +647,7 @@ const styles = StyleSheet.create({
   },
   metricItem: {
     flex: 1,
+    minWidth: 0,
   },
   metricLabel: {
     fontWeight: '800',

@@ -13,6 +13,7 @@ import {
   Easing,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SkeletonDetailView } from '../../components/SkeletonShimmer';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -279,9 +280,8 @@ export const KycScreen: React.FC<KycScreenProps> = ({ onBack, onSuccess }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0D9488" />
-        <Text style={styles.loadingText}>Securing verification session...</Text>
+      <View style={[styles.loadingContainer, { paddingHorizontal: 16 }]}>
+        <SkeletonDetailView />
       </View>
     );
   }

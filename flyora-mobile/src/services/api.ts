@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { Storage, STORAGE_KEYS } from './storage';
+import { reportNetworkFailure, reportNetworkSuccess } from './networkMonitor';
 
 // Automatically detect host IP from Expo Constants (works with Expo Go, real devices & emulators)
 function resolveDefaultBackendUrl(): string {
@@ -33,7 +34,7 @@ export const LOCAL_BACKEND_URL = resolveDefaultBackendUrl();
 export const PRODUCTION_API_URL = 'https://api.flyorago.me';
 
 // Connect APK and dev builds to the local Django backend (192.168.0.124:8000)
-export const DEFAULT_API_BASE_URL = LOCAL_BACKEND_URL;
+export const DEFAULT_API_BASE_URL = PRODUCTION_API_URL;
 
 let cachedBaseUrl: string = DEFAULT_API_BASE_URL;
 
@@ -388,6 +389,7 @@ export async function apiFetch<T = any>(
     try {
       const timeoutMs = isLocalUrl(baseUrl) ? 10000 : 15000;
       const response = await performHttpRequest(fullUrl, options, headers, timeoutMs);
+      reportNetworkSuccess();
 
       if (response.status === 401 && !isPublicAuthEndpoint) {
         if (!_isRetry && token !== 'flyora_demo_authenticated_session') {
@@ -486,18 +488,26 @@ export async function apiFetch<T = any>(
         lowerMsg.includes('canceled') ||
         lowerMsg.includes('cancelled')
       ) {
+        reportNetworkFailure();
         return {
           success: false,
-          message: `Connection timed out reaching ${baseUrl}. Ensure phone & PC are on the same Wi-Fi and Django is running on 0.0.0.0:8000 (or switch server above).`,
+          message: isLocalUrl(baseUrl)
+            ? `Connection timed out reaching ${baseUrl}. Ensure phone & PC are on the same Wi-Fi and Django is running on 0.0.0.0:8000 (or switch server above).`
+            : 'Connection timed out. Please check your internet connection.',
         };
       }
       const isNetworkFail =
         lowerMsg.includes('network request failed') ||
         lowerMsg.includes('failed to fetch');
+      if (isNetworkFail) {
+        reportNetworkFailure();
+      }
       return {
         success: false,
         message: isNetworkFail
-          ? `Cannot connect to server (${baseUrl}). Ensure phone & PC are on the same Wi-Fi and backend is running.`
+          ? isLocalUrl(baseUrl)
+            ? `Cannot connect to server (${baseUrl}). Ensure phone & PC are on the same Wi-Fi and backend is running.`
+            : 'No internet connection. Please check your Wi-Fi or mobile data.'
           : rawMsg || `Unable to connect to Flyora servers (${baseUrl}).`,
       };
     } finally {
@@ -777,3 +787,51 @@ export const MOCK_CONVERSATIONS: ChatConversation[] = [
     flightRoute: 'LHR -> DEL (BA 143)',
   },
 ];
+
+async function fetchAllPaginatedList(baseEndpoint: string, maxPages: number = 10): Promise<any[]> {
+  const sep = baseEndpoint.includes('?') ? '&' : '?';
+  const firstRes = await apiFetch<any>(`${baseEndpoint}${sep}page=1`).catch(() => null);
+  if (!firstRes?.success || !firstRes.data) return [];
+
+  const firstPayload = firstRes.data;
+  const firstItems: any[] = Array.isArray(firstPayload.results)
+    ? firstPayload.results
+    : Array.isArray(firstPayload)
+    ? firstPayload
+    : [];
+
+  const totalCount = Number(firstPayload.count || 0);
+  const pageSize = firstItems.length || 15;
+  const hasMore = Boolean(firstPayload.next) || (totalCount > firstItems.length && pageSize > 0);
+  if (!hasMore || pageSize === 0) {
+    return firstItems;
+  }
+
+  const totalPages = totalCount > 0 ? Math.min(Math.ceil(totalCount / pageSize), maxPages) : maxPages;
+  if (totalPages <= 1) return firstItems;
+
+  const pageNumbers: number[] = [];
+  for (let p = 2; p <= totalPages; p++) {
+    pageNumbers.push(p);
+  }
+
+  const restResponses = await Promise.all(
+    pageNumbers.map((p) => apiFetch<any>(`${baseEndpoint}${sep}page=${p}`).catch(() => null))
+  );
+
+  const combined = [...firstItems];
+  for (const r of restResponses) {
+    if (!r?.success || !r.data) continue;
+    const items = Array.isArray(r.data.results) ? r.data.results : Array.isArray(r.data) ? r.data : [];
+    combined.push(...items);
+  }
+  return combined;
+}
+
+export async function fetchAllPaginatedBookings(maxPages: number = 10): Promise<any[]> {
+  return fetchAllPaginatedList('/api/bookings/?user_only=true', maxPages);
+}
+
+export async function fetchAllPaginatedTrips(maxPages: number = 10): Promise<any[]> {
+  return fetchAllPaginatedList('/api/trips/?user_only=true', maxPages);
+}

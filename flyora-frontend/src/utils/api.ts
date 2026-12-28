@@ -124,7 +124,26 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
         const listMsg = Array.isArray(resData) && resData.length > 0 ? String(resData[0]) : '';
         const hasErrors = resData.errors && Object.keys(resData.errors).length > 0;
         if (hasErrors && endpoint === '/api/trips/' && typeof options.body === 'string' && options.body.startsWith('{"creation":')) {
-          throw new Error(Object.values(resData.errors).flat().join(' '));
+          const fieldLabels: Record<string, string> = {
+            flight_number: 'Flight / Vehicle Number',
+            airline: 'Airline / Travel Mode',
+            from_location: 'Departure Location',
+            to_location: 'Arrival Location',
+            departure_date: 'Travel Date',
+            departure_time: 'Departure Time',
+            arrival_date: 'Expected Arrival Date',
+            arrival_time: 'Expected Arrival Time',
+            capacity_weight: 'Available Weight',
+            price_per_kg: 'Price per KG',
+            stops: 'Intermediate Stops',
+            non_field_errors: 'Validation',
+          };
+          const formatted = Object.entries(resData.errors).map(([k, v]) => {
+            const label = fieldLabels[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+            const msg = Array.isArray(v) ? v.join(' ') : String(v);
+            return `${label}: ${msg}`;
+          });
+          throw new Error(formatted.join(' • '));
         }
         const errorDetails = hasErrors ? JSON.stringify(resData.errors) : '';
         throw new Error(`${resData.error || resData.message || resData.detail || listMsg || 'Request failed'}${errorDetails ? ' ' + errorDetails : ''}`);

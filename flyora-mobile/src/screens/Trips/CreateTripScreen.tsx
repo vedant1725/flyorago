@@ -13,6 +13,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { showAppToast } from '../../components/TopToast';
+import { ActionIntroOverlay } from '../../components/ActionIntroOverlay';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeHeaderPaddingTop, scale, fontScale } from '../../constants/responsive';
 import { FlyoraColors, Shadows } from '../../constants/theme';
@@ -35,13 +37,14 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
   const { user } = useAuth();
   const [departureCity, setDepartureCity] = useState('');
   const [arrivalCity, setArrivalCity] = useState('');
-  const [travelDate, setTravelDate] = useState('2026-11-25');
-  const [departureTime, setDepartureTime] = useState('10:00');
-  const [availableWeight, setAvailableWeight] = useState('15');
-  const [pricePerKg, setPricePerKg] = useState('10');
+  const [travelDate, setTravelDate] = useState('');
+  const [departureTime, setDepartureTime] = useState('');
+  const [availableWeight, setAvailableWeight] = useState('');
+  const [pricePerKg, setPricePerKg] = useState('');
   const [travelMode, setTravelMode] = useState<'Flight' | 'Train' | 'Bus' | 'Cab'>('Flight');
   const [carrierName, setCarrierName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showFlightAnim, setShowFlightAnim] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const handleSubmit = async () => {
@@ -88,9 +91,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
       });
 
       if (res.success || res.data) {
-        Alert.alert('Success', 'Trip published successfully!', [
-          { text: 'OK', onPress: onTripCreated },
-        ]);
+        setShowFlightAnim(true);
       } else {
         throw new Error(res.message || 'Failed to create trip');
       }
@@ -129,23 +130,19 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
             />
           </View>
 
-          {/* Top Row: Back button & Header Badges */}
-          <View style={styles.topRow}>
+          {/* Top Row: Back button + Post a Trip title side-by-side (zero extra top space) */}
+          <View style={[styles.topRow, { justifyContent: 'flex-start', marginBottom: scale(14) }]}>
             <TouchableOpacity style={styles.backButtonGlass} onPress={onBack} activeOpacity={0.8}>
               <Ionicons name="arrow-back" size={scale(20)} color="#FFFFFF" />
             </TouchableOpacity>
 
-            <View style={styles.headerPillBadge}>
-              <Ionicons name="shield-checkmark" size={scale(13)} color="#2DD4BF" />
-              <Text style={styles.headerPillText}>Verified Traveler</Text>
-            </View>
-          </View>
-
-          {/* Main Title & Tagline */}
-          <View style={styles.titleArea}>
-            <Text style={styles.screenHeading}>Post a Trip</Text>
-            <Text style={styles.screenTagline}>
-              Monetize empty baggage space securely across Indian transit hubs
+            <Text
+              style={[styles.screenHeading, { flex: 1, minWidth: 0, marginLeft: scale(12), fontSize: fontScale(20) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+            >
+              Post a Trip
             </Text>
           </View>
 
@@ -178,7 +175,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
 
       {/* 2. Form Body (Floating Glass-like Surface) */}
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -186,10 +183,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
         <View style={styles.metaCard}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.accentBar} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeading}>Travel Route & Schedule</Text>
-              <Text style={styles.sectionSub}>Select departure, arrival, and timing</Text>
-            </View>
+            <Text style={styles.sectionHeading} numberOfLines={1}>Travel Route & Schedule</Text>
           </View>
 
           {/* Departure Input */}
@@ -212,7 +206,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
 
           {/* Date & Time Row */}
           <View style={styles.twoColRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.fieldLabel}>TRAVEL DATE *</Text>
               <TouchableOpacity
                 style={styles.metaInputBox}
@@ -220,14 +214,14 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
                 activeOpacity={0.8}
               >
                 <Ionicons name="calendar-outline" size={scale(17)} color="#089A8D" style={styles.fieldIcon} />
-                <Text style={[styles.metaInputText, { color: travelDate ? '#0F172A' : '#94A3B8' }]}>
+                <Text style={[styles.metaInputText, { color: travelDate ? '#0F172A' : '#94A3B8' }]} numberOfLines={1}>
                   {travelDate || 'Select Date'}
                 </Text>
                 <Ionicons name="chevron-down" size={scale(14)} color="#94A3B8" />
               </TouchableOpacity>
             </View>
 
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.fieldLabel}>DEPARTURE TIME</Text>
               <View style={styles.metaInputBox}>
                 <Ionicons name="time-outline" size={scale(17)} color="#089A8D" style={styles.fieldIcon} />
@@ -247,10 +241,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
         <View style={styles.metaCard}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.accentBar} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionHeading}>Luggage Space & Earnings</Text>
-              <Text style={styles.sectionSub}>Specify weight capacity, rate, and carrier</Text>
-            </View>
+            <Text style={styles.sectionHeading} numberOfLines={1}>Luggage Space & Earnings</Text>
           </View>
 
           {/* Travel Mode Pills */}
@@ -278,7 +269,12 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
                     size={scale(15)}
                     color={isActive ? '#FFFFFF' : '#089A8D'}
                   />
-                  <Text style={[styles.modePillText, isActive && styles.modePillTextActive]}>
+                  <Text
+                    style={[styles.modePillText, isActive && styles.modePillTextActive]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
                     {mode}
                   </Text>
                 </TouchableOpacity>
@@ -288,8 +284,8 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
 
           {/* Weight & Price Row */}
           <View style={styles.twoColRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>AVAILABLE WEIGHT *</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.fieldLabel} numberOfLines={1}>AVAILABLE WEIGHT *</Text>
               <View style={styles.metaInputBox}>
                 <Ionicons name="scale-outline" size={scale(17)} color="#089A8D" style={styles.fieldIcon} />
                 <TextInput
@@ -304,8 +300,8 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
               </View>
             </View>
 
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>PRICE PER KG *</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.fieldLabel} numberOfLines={1}>PRICE PER KG *</Text>
               <View style={styles.metaInputBox}>
                 <Text style={styles.currencyPrefix}>₹</Text>
                 <TextInput
@@ -341,11 +337,10 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
             <View style={styles.earningsIconBox}>
               <Ionicons name="wallet-outline" size={scale(18)} color="#089A8D" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.earningsTitle}>Estimated Payout</Text>
               <Text style={styles.earningsValue}>
                 ₹{(parseFloat(availableWeight || '0') * parseFloat(pricePerKg || '0')).toFixed(0)}
-                <Text style={styles.earningsSub}> guaranteed via Escrow</Text>
               </Text>
             </View>
           </View>
@@ -382,6 +377,15 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
         selectedDate={travelDate}
         onSelectDate={(d) => setTravelDate(d)}
         title="Select Travel Date"
+      />
+      <ActionIntroOverlay
+        visible={showFlightAnim}
+        type="flight"
+        onComplete={() => {
+          setShowFlightAnim(false);
+          showAppToast('success', 'Trip Published', 'Your trip route is now live!');
+          onTripCreated();
+        }}
       />
     </KeyboardAvoidingView>
   );
@@ -476,6 +480,7 @@ const styles = StyleSheet.create({
   },
   routePoint: {
     flex: 1,
+    minWidth: 0,
   },
   routeIconDot: {
     width: scale(8),
@@ -511,6 +516,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: scale(16),
     paddingTop: scale(18),
     paddingBottom: scale(40),
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   metaCard: {
     backgroundColor: '#FFFFFF',

@@ -45,8 +45,9 @@ function schedule(value?: string) {
 }
 
 function stopName(stop: Stop, flight: boolean) {
+  const base = stop.city || (stop as any).location || (stop as any).name || 'Intermediate Stop';
   const state = stop.id?.split(':')[1];
-  return stop.city + (flight && stop.airport ? ' (' + stop.airport + ')' : '') + (state ? ', ' + state : '');
+  return base + (flight && stop.airport ? ' (' + stop.airport + ')' : '') + (state ? ', ' + state : '');
 }
 
 export function TripItinerary({ trip, status, onClose }: { trip: Trip; status: string; onClose: () => void }) {

@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Shadows } from '../constants/theme';
 
+import { fontScale, scale } from '../constants/responsive';
+
 const { width } = Dimensions.get('window');
 
 export type AlertType = 'success' | 'error' | 'warning' | 'info' | 'confirm';
@@ -275,54 +277,51 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [showAlert, showSuccess, showError, showWarning, showConfirm, hideAlert]);
 
-  // Visual Theme Configuration based on type
+  // Meta & Google-Style Minimal Theme Configuration
+  const hasDestructiveBtn = config.buttons?.some((b) => b.style === 'destructive');
   const getTheme = () => {
+    if (hasDestructiveBtn || config.type === 'error') {
+      return {
+        icon: hasDestructiveBtn ? 'alert-circle-outline' : 'close-circle-outline',
+        ringBg: '#FEF2F2',
+        ringBorder: '#FECACA',
+        iconColor: '#EF4444',
+        primaryColor: '#EF4444',
+      };
+    }
     switch (config.type) {
       case 'success':
         return {
-          icon: 'shield-checkmark',
-          gradient: ['#089A8D', '#046A61'] as const,
-          lightBg: '#ECFDF5',
-          ringColor: 'rgba(16, 185, 129, 0.22)',
+          icon: 'checkmark-circle-outline',
+          ringBg: '#ECFDF5',
+          ringBorder: '#A7F3D0',
+          iconColor: '#059669',
           primaryColor: '#089A8D',
-          badgeText: 'ACTION SUCCESSFUL',
-        };
-      case 'error':
-        return {
-          icon: 'alert-circle',
-          gradient: ['#EF4444', '#DC2626'] as const,
-          lightBg: '#FEF2F2',
-          ringColor: 'rgba(239, 68, 68, 0.22)',
-          primaryColor: '#EF4444',
-          badgeText: 'ACTION REQUIRED',
         };
       case 'warning':
         return {
-          icon: 'warning',
-          gradient: ['#F59E0B', '#D97706'] as const,
-          lightBg: '#FFFBEB',
-          ringColor: 'rgba(245, 158, 11, 0.22)',
-          primaryColor: '#F59E0B',
-          badgeText: 'ATTENTION',
+          icon: 'warning-outline',
+          ringBg: '#FFFBEB',
+          ringBorder: '#FDE68A',
+          iconColor: '#D97706',
+          primaryColor: '#D97706',
         };
       case 'confirm':
         return {
-          icon: 'help-circle',
-          gradient: ['#089A8D', '#034E47'] as const,
-          lightBg: '#F0FDFA',
-          ringColor: 'rgba(8, 154, 141, 0.22)',
+          icon: 'help-circle-outline',
+          ringBg: '#E6FAF6',
+          ringBorder: '#99F6E4',
+          iconColor: '#089A8D',
           primaryColor: '#089A8D',
-          badgeText: 'CONFIRM ACTION',
         };
       case 'info':
       default:
         return {
-          icon: 'information-circle',
-          gradient: ['#089A8D', '#0F766E'] as const,
-          lightBg: '#F0FDFA',
-          ringColor: 'rgba(8, 154, 141, 0.2)',
+          icon: 'information-circle-outline',
+          ringBg: '#E6FAF6',
+          ringBorder: '#99F6E4',
+          iconColor: '#089A8D',
           primaryColor: '#089A8D',
-          badgeText: 'FLYORAGO NOTICE',
         };
     }
   };
@@ -365,47 +364,27 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               },
             ]}
           >
-            {/* Top Glowing Ambient Orb */}
-            <View
-              style={[
-                styles.ambientGlow,
-                { backgroundColor: theme.ringColor },
-              ]}
-            />
-
-            {/* Header Badge */}
-            <View style={[styles.typeBadge, { backgroundColor: theme.lightBg }]}>
-              <Text style={[styles.typeBadgeText, { color: theme.primaryColor }]}>
-                {theme.badgeText}
-              </Text>
-            </View>
-
-            {/* Glowing Icon Hub with Soft Animated Pulse */}
+            {/* Clean Meta / Google Style Icon Ring */}
             <Animated.View
               style={[
-                styles.iconOuterRing,
+                styles.iconRing,
                 {
-                  backgroundColor: theme.lightBg,
-                  borderColor: theme.ringColor,
+                  backgroundColor: theme.ringBg,
+                  borderColor: theme.ringBorder,
                   transform: [{ scale: pulseAnim }],
                 },
               ]}
             >
-              <LinearGradient
-                colors={theme.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.iconInnerCircle}
-              >
-                <Ionicons name={theme.icon as any} size={32} color="#FFFFFF" />
-              </LinearGradient>
+              <Ionicons name={theme.icon as any} size={scale(26)} color={theme.iconColor} />
             </Animated.View>
 
             {/* Title & Body */}
-            <Text style={styles.modalTitle}>{config.title}</Text>
-            <Text style={styles.modalMessage}>{config.message}</Text>
+            <Text style={[styles.modalTitle, { fontSize: fontScale(18.5) }]}>{config.title}</Text>
+            {!!config.message && (
+              <Text style={[styles.modalMessage, { fontSize: fontScale(13.5) }]}>{config.message}</Text>
+            )}
 
-            {/* Action Buttons */}
+            {/* Clean Meta / Google Style Action Pills */}
             <View style={styles.buttonsContainer}>
               {config.buttons?.map((btn, index) => {
                 const isCancel = btn.style === 'cancel';
@@ -416,13 +395,20 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     <TouchableOpacity
                       key={index}
                       style={styles.cancelBtn}
-                      activeOpacity={0.75}
+                      activeOpacity={0.8}
                       onPress={() => {
                         hideAlert();
                         btn.onPress?.();
                       }}
                     >
-                      <Text style={styles.cancelBtnText}>{btn.text}</Text>
+                      <Text
+                        style={[styles.cancelBtnText, { fontSize: fontScale(14) }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}
+                      >
+                        {btn.text}
+                      </Text>
                     </TouchableOpacity>
                   );
                 }
@@ -430,27 +416,26 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 return (
                   <TouchableOpacity
                     key={index}
-                    style={styles.primaryBtnWrapper}
+                    style={[
+                      styles.primaryBtn,
+                      {
+                        backgroundColor: isDestructive ? '#EF4444' : theme.primaryColor,
+                      },
+                    ]}
                     activeOpacity={0.85}
                     onPress={() => {
                       hideAlert();
                       btn.onPress?.();
                     }}
                   >
-                    <LinearGradient
-                      colors={isDestructive ? ['#EF4444', '#DC2626'] : theme.gradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryBtnGradient}
+                    <Text
+                      style={[styles.primaryBtnText, { fontSize: fontScale(14) }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
                     >
-                      <Text style={styles.primaryBtnText}>{btn.text}</Text>
-                      <Ionicons
-                        name={isDestructive ? 'trash-outline' : 'arrow-forward'}
-                        size={15}
-                        color="#FFFFFF"
-                        style={{ marginLeft: 6 }}
-                      />
-                    </LinearGradient>
+                      {btn.text}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -473,119 +458,78 @@ export const useAppAlert = () => {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(3, 20, 18, 0.65)',
+    backgroundColor: 'rgba(2, 16, 15, 0.56)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: scale(24),
   },
   modalCard: {
-    width: Math.min(width - 48, 380),
+    width: '100%',
+    maxWidth: Math.min(width - 48, 340),
     backgroundColor: '#FFFFFF',
-    borderRadius: 28,
-    paddingTop: 28,
-    paddingBottom: 22,
-    paddingHorizontal: 24,
+    borderRadius: scale(28),
+    paddingTop: scale(24),
+    paddingBottom: scale(20),
+    paddingHorizontal: scale(22),
     alignItems: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#E6FAF6',
     ...Shadows.cardHover,
-    shadowColor: '#044C47',
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 20,
   },
-  ambientGlow: {
-    position: 'absolute',
-    top: -60,
-    width: 220,
-    height: 140,
-    borderRadius: 110,
-    opacity: 0.8,
-  },
-  typeBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginBottom: 16,
-  },
-  typeBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  iconOuterRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 6,
+  iconRing: {
+    width: scale(56),
+    height: scale(56),
+    borderRadius: scale(28),
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
-  },
-  iconInnerCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...Shadows.sm,
+    marginBottom: scale(14),
   },
   modalTitle: {
-    fontSize: 19,
-    fontWeight: '900',
-    color: '#062738',
+    fontWeight: '800',
+    color: '#0F172A',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: scale(8),
     letterSpacing: -0.3,
   },
   modalMessage: {
-    fontSize: 13.5,
     fontWeight: '500',
     color: '#64748B',
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-    paddingHorizontal: 6,
+    lineHeight: scale(19.5),
+    marginBottom: scale(20),
+    paddingHorizontal: scale(4),
   },
   buttonsContainer: {
     width: '100%',
     flexDirection: 'row',
-    gap: 10,
+    gap: scale(10),
     justifyContent: 'center',
     alignItems: 'center',
   },
   cancelBtn: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: 16,
+    minWidth: 0,
+    paddingVertical: scale(13),
+    paddingHorizontal: scale(10),
+    borderRadius: scale(16),
     backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
   },
   cancelBtnText: {
-    fontSize: 13.5,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#334155',
   },
-  primaryBtnWrapper: {
+  primaryBtn: {
     flex: 1,
-    borderRadius: 16,
-    overflow: 'hidden',
-    ...Shadows.sm,
-  },
-  primaryBtnGradient: {
-    flexDirection: 'row',
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    minWidth: 0,
+    paddingVertical: scale(13),
+    paddingHorizontal: scale(10),
+    borderRadius: scale(16),
     justifyContent: 'center',
     alignItems: 'center',
   },
   primaryBtnText: {
-    fontSize: 13.5,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.2,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,9 @@ import {
   Platform,
   RefreshControl,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Keyboard,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -22,11 +25,13 @@ import {
 } from '../../constants/responsive';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { SkeletonWalletList } from '../../components/SkeletonShimmer';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { RazorpayCheckoutModal } from '../../components/RazorpayCheckoutModal';
 import { KycValidationModal } from '../../components/KycValidationModal';
+import { showAppToast } from '../../components/TopToast';
 import { apiFetch } from '../../services/api';
 
 interface WalletScreenProps {
@@ -69,6 +74,13 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'credit' | 'debit'>('all');
+  const [showFilters, setShowFilters] = useState(false);
+
+  // Meta-style Sticky Compact Header Scroll Driver
+  const walletScrollY = useRef(new Animated.Value(0)).current;
+  const [heroHeight, setHeroHeight] = useState(215);
+  const compactStart = Math.max(heroHeight - 36, 20);
+  const compactEnd = Math.max(heroHeight - 4, 30);
 
   // Modals state
   const [isDepositOpen, setIsDepositOpen] = useState(false);
@@ -110,6 +122,14 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
   const [withdrawAmount, setWithdrawAmount] = useState('50');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [submittingAction, setSubmittingAction] = useState(false);
+
+  // Add Bank Account Form States (Withdraw Payout)
+  const [showAddBankForm, setShowAddBankForm] = useState(false);
+  const [bankHolderName, setBankHolderName] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [bankIfsc, setBankIfsc] = useState('');
+  const [isSavingBank, setIsSavingBank] = useState(false);
 
   // Fetch all live wallet data from backend
   const fetchWalletData = useCallback(async (isPullToRefresh = false) => {
@@ -329,148 +349,289 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
     return type === 'credit' ? FlyoraColors.success : FlyoraColors.gray800;
   };
 
+  const closeAmountSheet = () => {
+    Keyboard.dismiss();
+    setIsDepositOpen(false);
+    setIsWithdrawOpen(false);
+    setShowAddBankForm(false);
+  };
+
+  const handleSaveBankAccount = async () => {
+    const holder = bankHolderName.trim();
+    const bank = bankName.trim();
+    const acc = bankAccountNumber.replace(/\s+/g, '').trim();
+    const ifsc = bankIfsc.trim().toUpperCase();
+
+    if (!holder || !bank || acc.length < 6 || ifsc.length < 4) {
+      Alert.alert(
+        'Invalid Bank Details',
+        'Please enter Account Holder Name, Bank Name, valid Account Number, and IFSC Code.'
+      );
+      return;
+    }
+
+    setIsSavingBank(true);
+    try {
+      const mask = `•••• ${acc.slice(-4)}`;
+      const res = await apiFetch('/api/wallet/payout-methods', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'Bank Account',
+          provider: `${bank} (${holder} • ${ifsc})`,
+          mask,
+          is_default: true,
+        }),
+      });
+
+      if (res?.success && res?.data) {
+        const newPm = {
+          id: String(res.data.id),
+          type: 'bank',
+          name: res.data.provider || `${bank} (${holder})`,
+          lastFour: acc.slice(-4),
+          isDefault: true,
+          mask: res.data.mask || mask,
+        };
+        setPayoutMethods((prev) => [newPm, ...prev]);
+        setSelectedPaymentMethod(newPm.id);
+        setShowAddBankForm(false);
+        setBankHolderName('');
+        setBankName('');
+        setBankAccountNumber('');
+        setBankIfsc('');
+        showAppToast('success', 'Bank Account Added', `${bank} ${mask} linked for payouts.`);
+      } else {
+        Alert.alert('Save Failed', res?.message || 'Could not add bank account.');
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to save bank account.');
+    } finally {
+      setIsSavingBank(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <LinearGradient
-          colors={['#062738', '#089A8D']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.headerGradient, { paddingTop: getSafeHeaderPaddingTop(insets.top) }]}
-        >
-          <View style={styles.topRow}>
-            <View style={{ flex: 1, minWidth: 0, marginRight: moderateScale(8) }}>
-              <Text style={styles.subtitle} numberOfLines={1}>Secure Escrow & Payouts</Text>
-              <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>FlyoraGo Wallet</Text>
-            </View>
-            <View style={styles.topRightActions}>
-              <TouchableOpacity
-                style={styles.headerIconBtn}
-                onPress={() => fetchWalletData(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="refresh-outline" size={19} color={FlyoraColors.white} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.headerIconBtn}
-                onPress={onOpenChat}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="chatbubbles-outline" size={19} color={FlyoraColors.white} />
-                <View style={styles.chatBadgeDot} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Balance Cards */}
-          <View style={styles.mainBalanceCard}>
-            <Text style={styles.mainBalanceLabel}>Available Balance</Text>
-            <Text style={styles.mainBalanceValue}>
-              ₹{walletStats.walletBalance.toFixed(2)}
+      {/* Fixed Top Navbar (iOS WhatsApp / Meta style: 0% overlap, smooth compact transition) */}
+      <View
+        style={[
+          styles.whatsappTopBar,
+          { paddingTop: getSafeHeaderPaddingTop(insets.top) },
+        ]}
+      >
+        <View style={styles.whatsappTopInner}>
+          {/* At y=0: Clean "FlyoraGo Wallet" title */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.whatsappEyebrowWrap,
+              {
+                opacity: walletScrollY.interpolate({
+                  inputRange: [0, Math.min(40, compactStart)],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          >
+            <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
+              FlyoraGo Wallet
             </Text>
-            <Text style={styles.mainBalanceSub}>Instant withdrawal to linked bank account</Text>
+          </Animated.View>
 
-            <View style={styles.dualBalances}>
-              <View style={styles.dualCol}>
-                <Text style={styles.dualLabel}>In Escrow (Locked)</Text>
-                <Text style={styles.dualValTeal}>₹{walletStats.escrowBalance.toFixed(2)}</Text>
-              </View>
-              <View style={styles.dualDivider} />
-              <View style={styles.dualCol}>
-                <Text style={styles.dualLabel}>Total Earnings</Text>
-                <Text style={styles.dualVal}>₹{walletStats.totalEarnings.toFixed(2)}</Text>
-              </View>
+          {/* Compact Header on Scroll */}
+          <Animated.View
+            style={[
+              styles.whatsappCompactCenter,
+              {
+                opacity: walletScrollY.interpolate({
+                  inputRange: [compactStart, compactEnd],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                }),
+                transform: [
+                  {
+                    translateY: walletScrollY.interpolate({
+                      inputRange: [compactStart, compactEnd],
+                      outputRange: [6, 0],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.compactBadgeIcon}>
+              <Ionicons name="wallet" size={scale(17)} color="#2DD4BF" />
             </View>
-          </View>
 
-          {/* Quick Buttons */}
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={styles.depositBtn}
-              onPress={handleOpenAddFunds}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="add-circle" size={18} color={FlyoraColors.navyDark} />
-              <Text style={styles.depositBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Add Funds</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.withdrawBtn}
-              onPress={handleOpenWithdraw}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="arrow-up-circle" size={18} color={FlyoraColors.white} />
-              <Text style={styles.withdrawBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Withdraw Payout</Text>
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
+            <View style={{ flex: 1, minWidth: 0, marginLeft: scale(10) }}>
+              <Text style={[styles.compactTitleText, { fontSize: fontScale(15) }]} numberOfLines={1}>
+                FlyoraGo Wallet
+              </Text>
+              <Text style={[styles.compactSubText, { fontSize: fontScale(11) }]} numberOfLines={1}>
+                ₹{walletStats.walletBalance.toFixed(2)} • Escrow ₹{walletStats.escrowBalance.toFixed(2)}
+              </Text>
+            </View>
+          </Animated.View>
+        </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => fetchWalletData(true)} colors={[FlyoraColors.teal]} />
-        }
-      >
-        {/* Escrow Mechanism Explainer */}
-        <View style={styles.explainerCard}>
-          <View style={styles.explainerHeader}>
-            <Ionicons name="shield-checkmark" size={18} color={FlyoraColors.tealDark} />
-            <Text style={styles.explainerTitle}>Zero-Risk Escrow Protection</Text>
-          </View>
-          <Text style={styles.explainerDesc}>
-            Funds never go directly to the traveler upfront. They are securely held in a regulated escrow
-            vault and released only when recipient verifies the handover QR code / OTP.
-          </Text>
-        </View>
+      {/* Clipped Scroll Area Below Top Navbar */}
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Animated.ScrollView
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 88 }}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          snapToOffsets={[0, heroHeight]}
+          snapToEnd={false}
+          decelerationRate="fast"
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: walletScrollY } } }],
+            { useNativeDriver: true }
+          )}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={() => fetchWalletData(true)} colors={[FlyoraColors.teal]} />
+          }
+        >
+          {/* Seamless #062738 Overscroll Shield */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -260,
+              left: 0,
+              right: 0,
+              height: 264,
+              backgroundColor: '#062738',
+            }}
+          />
 
-        {/* Filter and Search Bar */}
-        <View style={styles.filterSection}>
-          <View style={styles.searchContainer}>
-            <Ionicons name="search-outline" size={16} color={FlyoraColors.gray400} style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search by ID, desc or ref..."
-              placeholderTextColor={FlyoraColors.gray400}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-            {searchQuery ? (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={16} color={FlyoraColors.gray400} />
-              </TouchableOpacity>
-            ) : null}
+          {/* Seamless Hero Card */}
+          <View
+            style={styles.header}
+            onLayout={(e) => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              if (h > 40 && Math.abs(h - heroHeight) > 2) setHeroHeight(h);
+            }}
+          >
+            <LinearGradient
+              colors={['#062738', '#089A8D']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.headerGradient, { paddingTop: scale(6) }]}
+            >
+              {/* Balance Cards */}
+              <View style={styles.mainBalanceCard}>
+                <Text style={styles.mainBalanceLabel}>Available Balance</Text>
+                <Text style={styles.mainBalanceValue}>
+                  ₹{walletStats.walletBalance.toFixed(2)}
+                </Text>
+
+                <View style={styles.dualBalances}>
+                  <View style={styles.dualCol}>
+                    <Text style={styles.dualLabel}>In Escrow (Locked)</Text>
+                    <Text style={styles.dualValTeal}>₹{walletStats.escrowBalance.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.dualDivider} />
+                  <View style={styles.dualCol}>
+                    <Text style={styles.dualLabel}>Total Earnings</Text>
+                    <Text style={styles.dualVal}>₹{walletStats.totalEarnings.toFixed(2)}</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Quick Buttons */}
+              <View style={styles.actionButtonsRow}>
+                <TouchableOpacity
+                  style={styles.depositBtn}
+                  onPress={handleOpenAddFunds}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="add-circle" size={18} color={FlyoraColors.navyDark} />
+                  <Text style={styles.depositBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Add Funds</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.withdrawBtn}
+                  onPress={handleOpenWithdraw}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="arrow-up-circle" size={18} color={FlyoraColors.white} />
+                  <Text style={styles.withdrawBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>Withdraw Payout</Text>
+                </TouchableOpacity>
+              </View>
+            </LinearGradient>
           </View>
 
-          <View style={styles.filterPillsRow}>
-            <TouchableOpacity
-              style={[styles.filterPill, filterType === 'all' && styles.filterPillActive]}
-              onPress={() => setFilterType('all')}
-            >
-              <Text style={[styles.filterPillText, filterType === 'all' && styles.filterPillTextActive]}>
-                All Types ({transactions.length})
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterPill, filterType === 'credit' && styles.filterPillActive]}
-              onPress={() => setFilterType('credit')}
-            >
-              <Text style={[styles.filterPillText, filterType === 'credit' && styles.filterPillTextActive]}>
-                Credits (+)
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterPill, filterType === 'debit' && styles.filterPillActive]}
-              onPress={() => setFilterType('debit')}
-            >
-              <Text style={[styles.filterPillText, filterType === 'debit' && styles.filterPillTextActive]}>
-                Debits (-)
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          <View style={styles.scrollContent}>
+            {/* Search & Collapsible Filter Icon Row (Trips & Sender style) */}
+            <View style={styles.filterSection}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[styles.searchContainer, { flex: 1 }]}>
+                  <Ionicons name="search-outline" size={16} color={FlyoraColors.gray400} style={styles.searchIcon} />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search by ID, desc or ref..."
+                    placeholderTextColor={FlyoraColors.gray400}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                  />
+                  {searchQuery ? (
+                    <TouchableOpacity onPress={() => setSearchQuery('')}>
+                      <Ionicons name="close-circle" size={16} color={FlyoraColors.gray400} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setShowFilters((prev) => !prev)}
+                  activeOpacity={0.8}
+                  style={[
+                    styles.filterToggleBtn,
+                    (showFilters || filterType !== 'all') && styles.filterToggleBtnActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="options-outline"
+                    size={19}
+                    color={showFilters || filterType !== 'all' ? '#FFFFFF' : '#089A8D'}
+                  />
+                  {filterType !== 'all' && !showFilters && (
+                    <View style={styles.filterActiveDot} />
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {showFilters && (
+                <View style={styles.filterPillsRow}>
+                  <TouchableOpacity
+                    style={[styles.filterPill, filterType === 'all' && styles.filterPillActive]}
+                    onPress={() => setFilterType('all')}
+                  >
+                    <Text style={[styles.filterPillText, filterType === 'all' && styles.filterPillTextActive]}>
+                      All Types ({transactions.length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.filterPill, filterType === 'credit' && styles.filterPillActive]}
+                    onPress={() => setFilterType('credit')}
+                  >
+                    <Text style={[styles.filterPillText, filterType === 'credit' && styles.filterPillTextActive]}>
+                      Credits (+)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.filterPill, filterType === 'debit' && styles.filterPillActive]}
+                    onPress={() => setFilterType('debit')}
+                  >
+                    <Text style={[styles.filterPillText, filterType === 'debit' && styles.filterPillTextActive]}>
+                      Debits (-)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
 
         {/* Transactions List */}
         <View style={styles.sectionHeaderRow}>
@@ -479,9 +640,8 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
         </View>
 
         {isLoading && !refreshing ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="small" color={FlyoraColors.teal} />
-            <Text style={styles.loadingText}>Fetching real transactions...</Text>
+          <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+            <SkeletonWalletList count={4} />
           </View>
         ) : filteredTransactions.length === 0 ? (
           <View style={styles.emptyCard}>
@@ -576,276 +736,470 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
             );
           })
         )}
-      </ScrollView>
-
-      {/* Add Funds Modal */}
-      <Modal
-        visible={isDepositOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setIsDepositOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalTop}>
-              <Text style={styles.modalHeading}>Add Escrow Balance</Text>
-              <TouchableOpacity onPress={() => setIsDepositOpen(false)}>
-                <Ionicons name="close" size={24} color={FlyoraColors.gray700} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.label}>Deposit Amount (₹ INR)</Text>
-            <TextInput
-              style={styles.amountInput}
-              keyboardType="numeric"
-              value={depositAmount}
-              onChangeText={setDepositAmount}
-              placeholder="100"
-            />
-
-            <View style={styles.quickChips}>
-              {['50', '100', '250', '500'].map((amt) => (
-                <TouchableOpacity
-                  key={amt}
-                  style={styles.chip}
-                  onPress={() => setDepositAmount(amt)}
-                >
-                  <Text style={styles.chipText}>+₹{amt}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TouchableOpacity
-              style={styles.actionSubmitBtn}
-              onPress={handleDeposit}
-              disabled={submittingAction}
-            >
-              {submittingAction ? (
-                <ActivityIndicator size="small" color={FlyoraColors.white} />
-              ) : (
-                <Text style={styles.actionSubmitText}>Proceed with Razorpay</Text>
-              )}
-            </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
+        </Animated.ScrollView>
+      </View>
 
-      {/* Withdraw Modal */}
+      {/* Meta / Google Pay Style Full-Screen Keyboard-Safe Add Funds & Withdraw Screen */}
       <Modal
-        visible={isWithdrawOpen}
+        visible={isDepositOpen || isWithdrawOpen}
         animationType="slide"
-        transparent
-        onRequestClose={() => setIsWithdrawOpen(false)}
+        statusBarTranslucent
+        onRequestClose={closeAmountSheet}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalTop}>
-              <Text style={styles.modalHeading}>Withdraw Payout</Text>
-              <TouchableOpacity onPress={() => setIsWithdrawOpen(false)}>
-                <Ionicons name="close" size={24} color={FlyoraColors.gray700} />
-              </TouchableOpacity>
-            </View>
+        <View style={{ flex: 1, backgroundColor: '#F8FCFB' }}>
+          {/* Emerald Top Bar */}
+          <LinearGradient
+            colors={['#033D37', '#065F56', '#089A8D']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.fullPayHeader,
+              { paddingTop: getSafeHeaderPaddingTop(insets.top) + scale(6) },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.fullPayBackBtn}
+              onPress={closeAmountSheet}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="arrow-back" size={scale(20)} color="#FFFFFF" />
+            </TouchableOpacity>
 
-            <Text style={styles.label}>Withdrawal Amount (₹ INR)</Text>
-            <TextInput
-              style={styles.amountInput}
-              keyboardType="numeric"
-              value={withdrawAmount}
-              onChangeText={setWithdrawAmount}
-              placeholder="50"
-            />
-
-            <Text style={styles.label}>Linked Bank Account / Payout Method</Text>
-            <View style={styles.payoutSelector}>
-              <Ionicons name="business-outline" size={18} color={FlyoraColors.teal} />
-              <Text style={styles.payoutSelectorText}>
-                {payoutMethods.length > 0 ? `${payoutMethods[0].name} (${payoutMethods[0].mask})` : 'HDFC Bank (•••• 4092)'}
+            <View style={{ flex: 1, minWidth: 0, marginLeft: scale(12) }}>
+              <Text style={[styles.fullPayTitle, { fontSize: fontScale(19) }]} numberOfLines={1}>
+                {isDepositOpen ? 'Add Funds' : 'Withdraw Payout'}
+              </Text>
+              <Text style={[styles.fullPaySub, { fontSize: fontScale(12) }]} numberOfLines={1}>
+                Available: ₹{walletStats.walletBalance.toFixed(2)}
               </Text>
             </View>
+          </LinearGradient>
 
-            <TouchableOpacity
-              style={[styles.actionSubmitBtn, { backgroundColor: FlyoraColors.blue }]}
-              onPress={handleWithdraw}
-              disabled={submittingAction}
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              contentContainerStyle={[
+                styles.fullPayScroll,
+                { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              {submittingAction ? (
-                <ActivityIndicator size="small" color={FlyoraColors.white} />
-              ) : (
-                <Text style={styles.actionSubmitText}>Proceed with Razorpay Payout</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Transaction Dossier / View Details Modal (Top-Tier Liquid Watercolor UI) */}
-      <Modal
-        visible={!!selectedTxForDetail}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setSelectedTxForDetail(null)}
-      >
-        <View style={styles.dossierOverlay}>
-          <View style={styles.dossierCard}>
-            {/* Header: Emerald Water Color Gradient with Shimmer & Shield */}
-            <LinearGradient
-              colors={['#033D37', '#065F56', '#089A8D']}
-              locations={[0, 0.5, 1]}
-              style={styles.dossierHeader}
-            >
-              <View style={{ flex: 1 }}>
-                <View style={styles.dossierTagRow}>
-                  <View style={styles.dossierTagIdBox}>
-                    <Text style={styles.dossierTagId}>{selectedTxForDetail?.id}</Text>
-                  </View>
-                  <Text style={styles.dossierTagDate}>{selectedTxForDetail?.date}</Text>
-                </View>
-                <View style={styles.dossierTitleRow}>
-                  <Text style={styles.dossierTitle}>Transaction Dossier</Text>
-                  <Ionicons name="shield-checkmark" size={16} color="#2DD4BF" />
-                </View>
-                <Text style={styles.dossierSub}>Flyora Escrow Financial Trace & Audit Record</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.dossierCloseBtn}
-                onPress={() => setSelectedTxForDetail(null)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="close" size={18} color="#FFFFFF" />
-              </TouchableOpacity>
-            </LinearGradient>
-
-            <View style={styles.dossierBody}>
-              {/* Value and Status Banner with Aqua-Mint Accent */}
-              <View style={styles.dossierAmountRow}>
-                <View>
-                  <Text style={styles.dossierMetaLabel}>TRANSACTION VALUE</Text>
-                  <Text
-                    style={[
-                      styles.dossierAmountVal,
-                      {
-                        color:
-                          selectedTxForDetail?.type === 'credit'
-                            ? '#059669'
-                            : '#0F172A',
-                      },
-                    ]}
-                  >
-                    {selectedTxForDetail?.type === 'credit' ? '+' : '-'}₹
-                    {selectedTxForDetail?.amount.toFixed(2)}{' '}
-                    <Text style={styles.currencyCode}>INR</Text>
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.dossierStatusPill,
-                    selectedTxForDetail?.type === 'credit'
-                      ? styles.dossierStatusPillCredit
-                      : styles.dossierStatusPillDebit,
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      selectedTxForDetail?.type === 'credit'
-                        ? 'arrow-down-circle'
-                        : 'arrow-up-circle'
-                    }
-                    size={14}
-                    color={
-                      selectedTxForDetail?.type === 'credit'
-                        ? '#059669'
-                        : '#089A8D'
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.dossierStatusText,
-                      {
-                        color:
-                          selectedTxForDetail?.type === 'credit'
-                            ? '#059669'
-                            : '#089A8D',
-                      },
-                    ]}
-                  >
-                    {selectedTxForDetail?.status || 'COMPLETED'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Description box */}
-              <View style={styles.dossierDescBox}>
-                <View style={styles.dossierDescIconWrap}>
-                  <Ionicons
-                    name="document-text"
-                    size={15}
-                    color="#089A8D"
-                  />
-                </View>
-                <Text style={styles.dossierDescText}>
-                  {selectedTxForDetail?.description}
+              {/* Amount Input Card (Uses Device Native Keyboard cleanly with 0% overlap) */}
+              <View style={styles.fullPayCard}>
+                <Text style={[styles.fullPayCardLabel, { fontSize: fontScale(11) }]}>
+                  {isDepositOpen ? 'ENTER AMOUNT TO ADD' : 'ENTER WITHDRAWAL AMOUNT'}
                 </Text>
+
+                <View style={styles.nativeAmountRow}>
+                  <Text style={[styles.nativeCurrencySymbol, { fontSize: fontScale(30) }]}>₹</Text>
+                  <TextInput
+                    style={[styles.nativeAmountInput, { fontSize: fontScale(36) }]}
+                    keyboardType="decimal-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={() => Keyboard.dismiss()}
+                    value={isDepositOpen ? depositAmount : withdrawAmount}
+                    onChangeText={isDepositOpen ? setDepositAmount : setWithdrawAmount}
+                    placeholder="0"
+                    placeholderTextColor="#CBD5E1"
+                    maxLength={9}
+                  />
+                </View>
+
+                <View style={styles.payQuickChipsRow}>
+                  {(isDepositOpen ? ['100', '250', '500', '1000'] : ['100', '500', '1000']).map(
+                    (amt) => {
+                      const activeVal = isDepositOpen ? depositAmount : withdrawAmount;
+                      return (
+                        <TouchableOpacity
+                          key={amt}
+                          style={[
+                            styles.payQuickChip,
+                            activeVal === amt && styles.payQuickChipActive,
+                          ]}
+                          onPress={() => {
+                            if (isDepositOpen) setDepositAmount(amt);
+                            else setWithdrawAmount(amt);
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <Text
+                            style={[
+                              styles.payQuickChipText,
+                              activeVal === amt && styles.payQuickChipTextActive,
+                            ]}
+                          >
+                            +₹{amt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    }
+                  )}
+                  {isWithdrawOpen && (
+                    <TouchableOpacity
+                      style={styles.payQuickChip}
+                      onPress={() =>
+                        setWithdrawAmount(
+                          walletStats.walletBalance > 0
+                            ? String(Number(walletStats.walletBalance.toFixed(2)))
+                            : '0'
+                        )
+                      }
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.payQuickChipText}>Max</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
 
-              {/* Counterparty / Booking details if available */}
-              {selectedTxForDetail?.counterparty && (
-                <View style={styles.dossierCounterpartyRow}>
-                  <View style={styles.dossierUserIconWrap}>
-                    <Ionicons
-                      name="person"
-                      size={14}
-                      color="#089A8D"
-                    />
-                  </View>
-                  <Text style={styles.dossierCounterpartyText}>
-                    {selectedTxForDetail.counterparty.role}:{' '}
-                    <Text style={{ fontWeight: '800', color: '#0F172A' }}>
-                      {selectedTxForDetail.counterparty.name}
+              {/* Linked Bank Accounts + Add Bank Account (Withdraw Flow) */}
+              {isWithdrawOpen && (
+                <View style={styles.fullPayCard}>
+                  <View style={styles.bankSectionHeader}>
+                    <Text style={[styles.fullPayCardLabel, { fontSize: fontScale(11), marginBottom: 0 }]}>
+                      BANK ACCOUNT FOR PAYOUT
                     </Text>
-                  </Text>
+                    <TouchableOpacity
+                      style={styles.addBankToggleBtn}
+                      onPress={() => setShowAddBankForm((p) => !p)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name={showAddBankForm ? 'close' : 'add'}
+                        size={scale(14)}
+                        color="#089A8D"
+                      />
+                      <Text style={[styles.addBankToggleText, { fontSize: fontScale(12) }]}>
+                        {showAddBankForm ? 'Cancel' : 'Add Bank'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {payoutMethods.length === 0 && !showAddBankForm && (
+                    <TouchableOpacity
+                      style={styles.emptyBankPrompt}
+                      onPress={() => setShowAddBankForm(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="business-outline" size={scale(20)} color="#089A8D" />
+                      <Text style={[styles.emptyBankText, { fontSize: fontScale(13) }]}>
+                        Tap to add your bank account for payouts
+                      </Text>
+                      <Ionicons name="chevron-forward" size={scale(18)} color="#94A3B8" />
+                    </TouchableOpacity>
+                  )}
+
+                  {payoutMethods.map((pm) => {
+                    const isSelected = selectedPaymentMethod === pm.id;
+                    return (
+                      <TouchableOpacity
+                        key={pm.id}
+                        style={[styles.bankOptionRow, isSelected && styles.bankOptionRowActive]}
+                        onPress={() => setSelectedPaymentMethod(pm.id)}
+                        activeOpacity={0.8}
+                      >
+                        <View style={styles.bankIconCircle}>
+                          <Ionicons name="business" size={scale(18)} color="#089A8D" />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={[styles.bankNameText, { fontSize: fontScale(13.5) }]} numberOfLines={1}>
+                            {pm.name}
+                          </Text>
+                          <Text style={[styles.bankMaskText, { fontSize: fontScale(11.5) }]} numberOfLines={1}>
+                            Account {pm.mask}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={scale(21)}
+                          color={isSelected ? '#089A8D' : '#CBD5E1'}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  {/* Add Bank Account Form */}
+                  {showAddBankForm && (
+                    <View style={styles.addBankFormBox}>
+                      <Text style={[styles.bankFormTitle, { fontSize: fontScale(13) }]}>
+                        Link New Bank Account
+                      </Text>
+
+                      <Text style={[styles.bankFieldLabel, { fontSize: fontScale(10.5) }]}>
+                        ACCOUNT HOLDER NAME
+                      </Text>
+                      <TextInput
+                        style={[styles.bankTextInput, { fontSize: fontScale(13.5) }]}
+                        value={bankHolderName}
+                        onChangeText={setBankHolderName}
+                        placeholder="e.g. Akash Patel"
+                        placeholderTextColor="#94A3B8"
+                      />
+
+                      <Text style={[styles.bankFieldLabel, { fontSize: fontScale(10.5) }]}>
+                        BANK NAME
+                      </Text>
+                      <TextInput
+                        style={[styles.bankTextInput, { fontSize: fontScale(13.5) }]}
+                        value={bankName}
+                        onChangeText={setBankName}
+                        placeholder="e.g. HDFC Bank, SBI, ICICI"
+                        placeholderTextColor="#94A3B8"
+                      />
+
+                      <Text style={[styles.bankFieldLabel, { fontSize: fontScale(10.5) }]}>
+                        ACCOUNT NUMBER
+                      </Text>
+                      <TextInput
+                        style={[styles.bankTextInput, { fontSize: fontScale(13.5) }]}
+                        value={bankAccountNumber}
+                        onChangeText={setBankAccountNumber}
+                        keyboardType="number-pad"
+                        placeholder="Enter bank account number"
+                        placeholderTextColor="#94A3B8"
+                      />
+
+                      <Text style={[styles.bankFieldLabel, { fontSize: fontScale(10.5) }]}>
+                        IFSC CODE
+                      </Text>
+                      <TextInput
+                        style={[styles.bankTextInput, { fontSize: fontScale(13.5) }]}
+                        value={bankIfsc}
+                        onChangeText={setBankIfsc}
+                        autoCapitalize="characters"
+                        placeholder="e.g. HDFC0001234"
+                        placeholderTextColor="#94A3B8"
+                      />
+
+                      <TouchableOpacity
+                        style={[styles.saveBankBtn, isSavingBank && { opacity: 0.7 }]}
+                        onPress={handleSaveBankAccount}
+                        disabled={isSavingBank}
+                        activeOpacity={0.85}
+                      >
+                        {isSavingBank ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={[styles.saveBankBtnText, { fontSize: fontScale(13.5) }]}>
+                            Save Bank Account
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               )}
 
-              {/* Audit Meta Grid with Watercolor Border and Tint */}
-              <View style={styles.dossierMetaTable}>
-                <View style={styles.dossierMetaTableRow}>
-                  <View style={styles.dossierMetaLabelWrap}>
-                    <Ionicons name="pricetag-outline" size={13} color="#089A8D" />
-                    <Text style={styles.dossierTableRowLabel}>Nature / Category</Text>
-                  </View>
-                  <Text style={styles.dossierTableRowVal}>
-                    {selectedTxForDetail?.category}
-                  </Text>
-                </View>
-                <View style={styles.dossierMetaDivider} />
-                <View style={styles.dossierMetaTableRow}>
-                  <View style={styles.dossierMetaLabelWrap}>
-                    <Ionicons name="finger-print-outline" size={13} color="#089A8D" />
-                    <Text style={styles.dossierTableRowLabel}>Reference Token</Text>
-                  </View>
-                  <Text style={styles.dossierTableRowVal}>
-                    #{selectedTxForDetail?.reference}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Action Button: Emerald Watercolor Gradient Button */}
+              {/* Proceed CTA Button inside ScrollView so keyboard never overlaps it */}
               <TouchableOpacity
-                style={styles.dossierBtnWrap}
-                onPress={() => setSelectedTxForDetail(null)}
-                activeOpacity={0.88}
+                style={styles.payProceedBtn}
+                onPress={isDepositOpen ? handleDeposit : handleWithdraw}
+                disabled={submittingAction}
+                activeOpacity={0.85}
               >
                 <LinearGradient
-                  colors={['#089A8D', '#033D37']}
+                  colors={isDepositOpen ? ['#089A8D', '#033D37'] : ['#2563EB', '#1D4ED8']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.dossierButton}
                 >
-                  <Ionicons name="checkmark-done" size={17} color="#FFFFFF" />
-                  <Text style={styles.dossierButtonText}>Close Dossier</Text>
+                  {submittingAction ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="shield-checkmark" size={scale(18)} color="#FFFFFF" />
+                      <Text style={styles.dossierButtonText}>
+                        {isDepositOpen
+                          ? `Proceed with Razorpay (₹${depositAmount || '0'})`
+                          : `Withdraw ₹${withdrawAmount || '0'} via Razorpay`}
+                      </Text>
+                    </>
+                  )}
                 </LinearGradient>
               </TouchableOpacity>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      {/* Half-Screen Bottom Sheet: End-to-End Transaction Details (Google Pay / Meta style) */}
+      <Modal
+        visible={!!selectedTxForDetail}
+        animationType="slide"
+        transparent
+        statusBarTranslucent
+        onRequestClose={() => setSelectedTxForDetail(null)}
+      >
+        <View style={styles.sheetOverlay}>
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setSelectedTxForDetail(null)}
+          />
+          <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+            {/* Drag Handle */}
+            <View style={styles.sheetHandle} />
+
+            {/* Top Header */}
+            <View style={styles.sheetHeaderRow}>
+              <Text style={[styles.sheetHeaderTitle, { fontSize: fontScale(18) }]}>
+                Transaction Details
+              </Text>
+              <TouchableOpacity
+                style={styles.sheetCloseBtn}
+                onPress={() => setSelectedTxForDetail(null)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="close" size={scale(18)} color="#475569" />
+              </TouchableOpacity>
             </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+              {/* Amount + Status Hero */}
+              <View style={styles.sheetAmountCard}>
+                <View style={styles.sheetAmountTop}>
+                  <Text
+                    style={[
+                      styles.sheetAmountVal,
+                      {
+                        color: selectedTxForDetail?.type === 'credit' ? '#059669' : '#0F172A',
+                        fontSize: fontScale(28),
+                      },
+                    ]}
+                  >
+                    {selectedTxForDetail?.type === 'credit' ? '+' : '-'}₹
+                    {selectedTxForDetail?.amount.toFixed(2)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.dossierStatusPill,
+                      selectedTxForDetail?.type === 'credit'
+                        ? styles.dossierStatusPillCredit
+                        : styles.dossierStatusPillDebit,
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        selectedTxForDetail?.type === 'credit'
+                          ? 'arrow-down-circle'
+                          : 'arrow-up-circle'
+                      }
+                      size={14}
+                      color={selectedTxForDetail?.type === 'credit' ? '#059669' : '#089A8D'}
+                    />
+                    <Text
+                      style={[
+                        styles.dossierStatusText,
+                        { color: selectedTxForDetail?.type === 'credit' ? '#059669' : '#089A8D' },
+                      ]}
+                    >
+                      {selectedTxForDetail?.status || 'COMPLETED'}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={[styles.sheetDateLine, { fontSize: fontScale(12) }]} numberOfLines={1}>
+                  {selectedTxForDetail?.id} • {selectedTxForDetail?.date}
+                </Text>
+              </View>
+
+              {/* End-to-End Key-Value Details */}
+              <View style={styles.dossierMetaTable}>
+                {!!selectedTxForDetail?.description && (
+                  <>
+                    <View style={styles.dossierMetaTableRow}>
+                      <Text style={styles.dossierTableRowLabel}>Description</Text>
+                      <Text style={[styles.dossierTableRowVal, { maxWidth: '62%' }]} numberOfLines={2}>
+                        {selectedTxForDetail.description}
+                      </Text>
+                    </View>
+                    <View style={styles.dossierMetaDivider} />
+                  </>
+                )}
+
+                <View style={styles.dossierMetaTableRow}>
+                  <Text style={styles.dossierTableRowLabel}>Type</Text>
+                  <Text style={styles.dossierTableRowVal}>
+                    {selectedTxForDetail?.type === 'credit' ? 'Credit (+)' : 'Debit (-)'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetaDivider} />
+
+                <View style={styles.dossierMetaTableRow}>
+                  <Text style={styles.dossierTableRowLabel}>Category</Text>
+                  <Text style={styles.dossierTableRowVal} numberOfLines={1}>
+                    {selectedTxForDetail?.category || 'Wallet'}
+                  </Text>
+                </View>
+                <View style={styles.dossierMetaDivider} />
+
+                <View style={styles.dossierMetaTableRow}>
+                  <Text style={styles.dossierTableRowLabel}>Reference</Text>
+                  <Text style={styles.dossierTableRowVal} numberOfLines={1}>
+                    #{selectedTxForDetail?.reference || selectedTxForDetail?.rawId}
+                  </Text>
+                </View>
+
+                {selectedTxForDetail?.counterparty && (
+                  <>
+                    <View style={styles.dossierMetaDivider} />
+                    <View style={styles.dossierMetaTableRow}>
+                      <Text style={styles.dossierTableRowLabel}>
+                        {selectedTxForDetail.counterparty.role || 'Counterparty'}
+                      </Text>
+                      <Text style={styles.dossierTableRowVal} numberOfLines={1}>
+                        {selectedTxForDetail.counterparty.name}
+                      </Text>
+                    </View>
+                  </>
+                )}
+
+                {selectedTxForDetail?.booking_details?.package_name && (
+                  <>
+                    <View style={styles.dossierMetaDivider} />
+                    <View style={styles.dossierMetaTableRow}>
+                      <Text style={styles.dossierTableRowLabel}>Parcel</Text>
+                      <Text style={styles.dossierTableRowVal} numberOfLines={1}>
+                        {selectedTxForDetail.booking_details.package_name}
+                      </Text>
+                    </View>
+                  </>
+                )}
+
+                {selectedTxForDetail?.booking_details?.from_location &&
+                  selectedTxForDetail?.booking_details?.to_location && (
+                    <>
+                      <View style={styles.dossierMetaDivider} />
+                      <View style={styles.dossierMetaTableRow}>
+                        <Text style={styles.dossierTableRowLabel}>Route</Text>
+                        <Text style={[styles.dossierTableRowVal, { maxWidth: '62%' }]} numberOfLines={1}>
+                          {selectedTxForDetail.booking_details.from_location} →{' '}
+                          {selectedTxForDetail.booking_details.to_location}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.sheetDoneBtn}
+              onPress={() => setSelectedTxForDetail(null)}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={['#089A8D', '#033D37']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.dossierButton}
+              >
+                <Text style={styles.dossierButtonText}>Done</Text>
+              </LinearGradient>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -879,6 +1233,444 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: FlyoraColors.background,
+  },
+  whatsappTopBar: {
+    backgroundColor: '#062738',
+    paddingHorizontal: moderateScale(18),
+    paddingBottom: scale(10),
+    zIndex: 50,
+  },
+  whatsappTopInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: scale(38),
+    position: 'relative',
+  },
+  whatsappEyebrowWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+  },
+  whatsappCompactCenter: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  compactBadgeIcon: {
+    width: scale(34),
+    height: scale(34),
+    borderRadius: scale(17),
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(45, 212, 191, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  compactTitleText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  compactSubText: {
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  filterToggleBtn: {
+    width: moderateScale(42),
+    height: moderateScale(42),
+    borderRadius: BorderRadius.md,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterToggleBtnActive: {
+    backgroundColor: '#089A8D',
+    borderColor: '#089A8D',
+  },
+  filterActiveDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#F59E0B',
+  },
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheetBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(2, 16, 15, 0.5)',
+  },
+  sheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: scale(28),
+    borderTopRightRadius: scale(28),
+    paddingHorizontal: scale(18),
+    paddingTop: scale(10),
+    maxHeight: '72%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  sheetHandle: {
+    width: scale(40),
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: scale(12),
+  },
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: scale(14),
+  },
+  sheetHeaderTitle: {
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  sheetCloseBtn: {
+    width: scale(32),
+    height: scale(32),
+    borderRadius: scale(16),
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetAmountCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: scale(18),
+    padding: scale(14),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: scale(14),
+  },
+  sheetAmountTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sheetAmountVal: {
+    fontWeight: '900',
+    letterSpacing: -0.5,
+  },
+  sheetDateLine: {
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: scale(4),
+  },
+  sheetDoneBtn: {
+    borderRadius: scale(16),
+    overflow: 'hidden',
+    marginTop: scale(14),
+  },
+  paySheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: scale(28),
+    borderTopRightRadius: scale(28),
+    paddingHorizontal: scale(18),
+    paddingTop: scale(10),
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
+  },
+  paySheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: scale(10),
+  },
+  paySheetTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(10),
+  },
+  paySheetIconCircle: {
+    width: scale(38),
+    height: scale(38),
+    borderRadius: scale(19),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paySheetAvailText: {
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  payAmountStage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: scale(8),
+    gap: scale(4),
+  },
+  payCurrencySymbol: {
+    fontWeight: '800',
+    color: '#089A8D',
+  },
+  payAmountDisplay: {
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -1,
+    maxWidth: '80%',
+  },
+  payBankChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: scale(6),
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    paddingHorizontal: scale(12),
+    paddingVertical: scale(5),
+    borderRadius: scale(20),
+    marginBottom: scale(10),
+  },
+  payBankChipText: {
+    color: '#0F172A',
+    fontWeight: '700',
+  },
+  payQuickChipsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: scale(8),
+    marginBottom: scale(10),
+  },
+  payQuickChip: {
+    paddingHorizontal: scale(14),
+    paddingVertical: scale(7),
+    borderRadius: scale(20),
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  payQuickChipActive: {
+    backgroundColor: '#E6FAF6',
+    borderColor: '#089A8D',
+  },
+  payQuickChipText: {
+    fontSize: fontScale(12.5),
+    fontWeight: '700',
+    color: '#334155',
+  },
+  payQuickChipTextActive: {
+    color: '#089A8D',
+  },
+  keypadGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: scale(6),
+    marginBottom: scale(12),
+  },
+  keypadKey: {
+    width: '32%',
+    height: scale(46),
+    borderRadius: scale(14),
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keypadKeyText: {
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  payProceedBtn: {
+    borderRadius: scale(16),
+    overflow: 'hidden',
+    marginTop: scale(6),
+  },
+  fullPayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: scale(16),
+    paddingBottom: scale(16),
+    borderBottomLeftRadius: scale(24),
+    borderBottomRightRadius: scale(24),
+  },
+  fullPayBackBtn: {
+    width: scale(38),
+    height: scale(38),
+    borderRadius: scale(19),
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullPayTitle: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  fullPaySub: {
+    color: '#CCFBF1',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  fullPayScroll: {
+    padding: scale(16),
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  fullPayCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: scale(22),
+    padding: scale(16),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: scale(14),
+    ...Shadows.sm,
+  },
+  fullPayCardLabel: {
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.7,
+    marginBottom: scale(10),
+  },
+  nativeAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#E2E8F0',
+    paddingBottom: scale(8),
+    marginBottom: scale(14),
+    gap: scale(6),
+  },
+  nativeCurrencySymbol: {
+    fontWeight: '800',
+    color: '#089A8D',
+  },
+  nativeAmountInput: {
+    fontWeight: '900',
+    color: '#0F172A',
+    minWidth: scale(90),
+    textAlign: 'center',
+    padding: 0,
+  },
+  bankSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: scale(12),
+  },
+  addBankToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#E6FAF6',
+    paddingHorizontal: scale(10),
+    paddingVertical: scale(5),
+    borderRadius: scale(14),
+  },
+  addBankToggleText: {
+    color: '#089A8D',
+    fontWeight: '700',
+  },
+  emptyBankPrompt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(10),
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: scale(14),
+    padding: scale(12),
+  },
+  emptyBankText: {
+    flex: 1,
+    color: '#0F172A',
+    fontWeight: '600',
+  },
+  bankOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(12),
+    padding: scale(12),
+    borderRadius: scale(14),
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    marginBottom: scale(8),
+  },
+  bankOptionRowActive: {
+    borderColor: '#089A8D',
+    backgroundColor: '#F0FDFA',
+  },
+  bankIconCircle: {
+    width: scale(36),
+    height: scale(36),
+    borderRadius: scale(18),
+    backgroundColor: '#E6FAF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bankNameText: {
+    color: '#0F172A',
+    fontWeight: '700',
+  },
+  bankMaskText: {
+    color: '#64748B',
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  addBankFormBox: {
+    marginTop: scale(10),
+    paddingTop: scale(12),
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  bankFormTitle: {
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: scale(10),
+  },
+  bankFieldLabel: {
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: scale(5),
+  },
+  bankTextInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: scale(12),
+    paddingHorizontal: scale(12),
+    height: scale(44),
+    color: '#0F172A',
+    fontWeight: '600',
+    marginBottom: scale(10),
+  },
+  saveBankBtn: {
+    backgroundColor: '#089A8D',
+    borderRadius: scale(14),
+    paddingVertical: scale(12),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: scale(4),
+  },
+  saveBankBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
   },
   header: {
     borderBottomLeftRadius: moderateScale(24),
@@ -936,11 +1728,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   mainBalanceCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: BorderRadius.lg,
-    padding: moderateScale(16),
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    paddingTop: scale(4),
+    paddingBottom: scale(6),
     marginBottom: verticalScale(14),
   },
   mainBalanceLabel: {
@@ -1033,6 +1822,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: moderateScale(14),
     paddingBottom: verticalScale(100),
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   explainerCard: {
     backgroundColor: '#F0FDFA',
