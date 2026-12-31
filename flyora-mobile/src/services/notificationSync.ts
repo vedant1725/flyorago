@@ -1,6 +1,7 @@
 import { NotificationService } from './notificationService';
 import { apiFetch, getApiBaseUrl } from './api';
 import { Storage, STORAGE_KEYS } from './storage';
+import { showAppToast } from '../components/TopToast';
 
 const STORAGE_LAST_SEEN_NOTIF_ID_KEY = 'flyora_mobile_last_seen_notif_id';
 const STORAGE_NOTIF_HISTORY_KEY = 'flyora_mobile_notif_history';
@@ -96,6 +97,9 @@ class NotificationSyncManager {
 
     if (seq !== this.startSeq || !this.isRunning) return;
 
+    // Request OS notification permissions & register remote Expo Push Token for lock-screen alerts
+    NotificationService.registerPushTokenWithBackend().catch(() => {});
+
     // 1. Initial immediate sync from Backend API
     await this.syncFromBackend(false);
     await this.syncUnreadChatCount();
@@ -105,7 +109,7 @@ class NotificationSyncManager {
     // 2. Connect single live WebSocket
     this.connectWebSocket(seq);
 
-    // 3. Relaxed fallback polling every 30 seconds only if user is logged in
+    // 3. Fast 5-second fallback polling so booking/completion alerts arrive near-instantly even if WS drops
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = setInterval(async () => {
       if (!this.isRunning) return;
@@ -113,7 +117,7 @@ class NotificationSyncManager {
       if (token && this.isRunning) {
         this.syncFromBackend(true);
       }
-    }, 30000);
+    }, 5000);
 
     // 4. Fast 3-second chat polling for instant WhatsApp/Meta-style shuttle notifications
     if ((this as any).chatTimer) clearInterval((this as any).chatTimer);
@@ -267,14 +271,15 @@ class NotificationSyncManager {
           // Always broadcast live event immediately to active screens (SenderDetailsScreen, etc.)
           this.notifyEventListeners(data);
 
-          // Silent live-sync events only refresh screen state; user_notification triggers the 1 OS Shuttle banner
-          const isSilentSync = data.silent_refresh === true || data.type === 'booking_status_update';
+          // Trigger both in-app live toast and OS shuttle notification for booking/trip alerts
+          const isSilentSync = data.silent_refresh === true;
           if (!isSilentSync) {
             const notifId =
               data.notification_id !== undefined && data.notification_id !== null
                 ? String(data.notification_id)
                 : null;
             if (!this.isDuplicateAlert(notifId, title, message)) {
+              showAppToast('info', title, message);
               await NotificationService.triggerLocalNotification({
                 title,
                 body: message,
@@ -335,6 +340,7 @@ class NotificationSyncManager {
           const nBody = n.message || '';
           if (!this.processedIds.has(strId)) {
             if (!n.is_read && !this.isDuplicateAlert(strId, nTitle, nBody)) {
+              showAppToast('info', nTitle, nBody);
               await NotificationService.triggerLocalNotification({
                 title: nTitle,
                 body: nBody,
@@ -392,9 +398,10 @@ class NotificationSyncManager {
               latestUnreadConv.other_user_avatar ||
               latestUnreadConv.avatar ||
               null;
+            const baseUrl = await getApiBaseUrl();
             const resolvedAvatar =
               rawAvatar && typeof rawAvatar === 'string' && rawAvatar.startsWith('/')
-                ? `${API_BASE_URL}${rawAvatar}`
+                ? `${baseUrl}${rawAvatar}`
                 : rawAvatar;
             const senderName =
               other.full_name ||
@@ -410,14 +417,10 @@ class NotificationSyncManager {
               conversationId: latestUnreadConv.id,
             });
             // Also fire phone system notification shuttle (works even when user is in another app)
-            Notifications.scheduleNotificationAsync({
-              content: {
-                title: senderName,
-                body: msgText,
-                sound: 'default',
-                data: { type: 'chat', conversationId: latestUnreadConv.id },
-              },
-              trigger: null,
+            NotificationService.triggerLocalNotification({
+              title: senderName,
+              body: msgText,
+              data: { type: 'chat', conversationId: latestUnreadConv.id },
             }).catch(() => {});
           }
         }

@@ -361,15 +361,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {/* Heading with Deep Forest Green & Crystal Aqua Theme */}
           <View style={styles.headingBlock}>
-            <View style={styles.pillBadge}>
-              <Ionicons name="sparkles" size={13} color="#0D9488" />
-              <Text style={styles.pillBadgeText}>Smart Travel Logistics</Text>
+            <View style={styles.taglineRow}>
+              <Text style={styles.taglineText}>Travel</Text>
+              <View style={styles.taglineDivider} />
+              <Text style={styles.taglineText}>Ship</Text>
+              <View style={styles.taglineDivider} />
+              <Text style={styles.taglineText}>Earn</Text>
             </View>
             <Text style={styles.welcomeTitle}>
               Welcome <Text style={styles.welcomeAccent}>Back</Text>
-            </Text>
-            <Text style={styles.welcomeSub}>
-              Sign in to manage flights, luggage space & escrow securely
             </Text>
           </View>
 
@@ -895,28 +895,23 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     zIndex: 2,
   },
-  pillBadge: {
+  taglineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 16,
+    justifyContent: 'center',
+    gap: 10,
     marginBottom: 8,
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 1,
   },
-  pillBadgeText: {
-    fontSize: fontScale(11),
-    fontWeight: '800',
+  taglineText: {
+    fontSize: fontScale(12),
+    fontWeight: '700',
     color: '#0F766E',
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
+  },
+  taglineDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: '#94A3B8',
   },
   welcomeTitle: {
     fontSize: fontScale(26),
@@ -926,15 +921,6 @@ const styles = StyleSheet.create({
   },
   welcomeAccent: {
     color: '#0D9488',
-  },
-  welcomeSub: {
-    fontSize: fontScale(13),
-    color: '#475569',
-    marginTop: 5,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: fontScale(18),
-    maxWidth: 290,
   },
   quickActionRow: {
     flexDirection: 'row',

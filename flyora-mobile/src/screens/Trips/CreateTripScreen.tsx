@@ -22,6 +22,7 @@ import { apiFetch } from '../../services/api';
 import { LocationAutocompleteInput } from '../../components/LocationAutocompleteInput';
 import { DatePickerModal } from '../../components/DatePickerModal';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 
 interface CreateTripScreenProps {
@@ -35,10 +36,12 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { symbol: currencySymbol } = useCurrency();
   const [departureCity, setDepartureCity] = useState('');
   const [arrivalCity, setArrivalCity] = useState('');
   const [travelDate, setTravelDate] = useState('');
   const [departureTime, setDepartureTime] = useState('');
+  const [departurePeriod, setDeparturePeriod] = useState<'AM' | 'PM'>('AM');
   const [availableWeight, setAvailableWeight] = useState('');
   const [pricePerKg, setPricePerKg] = useState('');
   const [travelMode, setTravelMode] = useState<'Flight' | 'Train' | 'Bus' | 'Cab'>('Flight');
@@ -67,6 +70,22 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
       const priceNum = parseFloat(pricePerKg) || 10;
       const randomFlightNum = 'FL-' + Math.floor(100 + Math.random() * 900);
 
+      const format24HourTime = (rawTime: string, period: 'AM' | 'PM'): string => {
+        const clean = rawTime.trim();
+        if (!clean) return period === 'PM' ? '22:00:00' : '10:00:00';
+        const match = clean.match(/^(\d{1,2})(?::(\d{1,2}))?/);
+        if (!match) return '10:00:00';
+        let hours = parseInt(match[1], 10);
+        const mins = Math.min(59, Math.max(0, parseInt(match[2] || '0', 10)));
+        if (hours >= 1 && hours <= 12) {
+          if (period === 'PM' && hours < 12) hours += 12;
+          if (period === 'AM' && hours === 12) hours = 0;
+        } else if (hours > 23) {
+          hours = 23;
+        }
+        return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`;
+      };
+
       const payload = {
         traveler: user?.id || '5',
         from_location: departureCity,
@@ -74,7 +93,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
         from_airport: departureCity,
         to_airport: arrivalCity,
         departure_date: travelDate,
-        departure_time: departureTime ? `${departureTime}:00` : '10:00:00',
+        departure_time: format24HourTime(departureTime, departurePeriod),
         arrival_date: travelDate,
         arrival_time: '12:30:00',
         flight_number: carrierName || randomFlightNum,
@@ -231,7 +250,25 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
                   onChangeText={setDepartureTime}
                   placeholder="10:00"
                   placeholderTextColor="#94A3B8"
+                  keyboardType="numbers-and-punctuation"
                 />
+                <View style={styles.amPmGroup}>
+                  {(['AM', 'PM'] as const).map((period) => {
+                    const active = departurePeriod === period;
+                    return (
+                      <TouchableOpacity
+                        key={period}
+                        style={[styles.amPmBtn, active && styles.amPmBtnActive]}
+                        onPress={() => setDeparturePeriod(period)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.amPmText, active && styles.amPmTextActive]}>
+                          {period}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
             </View>
           </View>
@@ -303,7 +340,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.fieldLabel} numberOfLines={1}>PRICE PER KG *</Text>
               <View style={styles.metaInputBox}>
-                <Text style={styles.currencyPrefix}>₹</Text>
+                <Text style={styles.currencyPrefix}>{currencySymbol}</Text>
                 <TextInput
                   style={styles.metaTextInput}
                   value={pricePerKg}
@@ -340,7 +377,7 @@ export const CreateTripScreen: React.FC<CreateTripScreenProps> = ({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.earningsTitle}>Estimated Payout</Text>
               <Text style={styles.earningsValue}>
-                ₹{(parseFloat(availableWeight || '0') * parseFloat(pricePerKg || '0')).toFixed(0)}
+                {currencySymbol}{(parseFloat(availableWeight || '0') * parseFloat(pricePerKg || '0')).toFixed(0)}
               </Text>
             </View>
           </View>
@@ -587,9 +624,34 @@ const styles = StyleSheet.create({
   },
   metaTextInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: fontScale(13.5),
     fontWeight: '600',
     color: '#0F172A',
+  },
+  amPmGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E2E8F0',
+    borderRadius: scale(8),
+    padding: 2,
+    marginLeft: scale(4),
+  },
+  amPmBtn: {
+    paddingHorizontal: scale(6),
+    paddingVertical: scale(3),
+    borderRadius: scale(6),
+  },
+  amPmBtnActive: {
+    backgroundColor: '#089A8D',
+  },
+  amPmText: {
+    fontSize: fontScale(10.5),
+    fontWeight: '700',
+    color: '#475569',
+  },
+  amPmTextActive: {
+    color: '#FFFFFF',
   },
   currencyPrefix: {
     fontSize: fontScale(15),

@@ -26,14 +26,14 @@ function resolveDefaultBackendUrl(): string {
   }
 
   // 2. Active Wi-Fi LAN IP of machine running Django backend
-  return 'http://192.168.0.124:8000';
+  return 'http://192.168.0.122:8000';
 }
 
 export const LOCAL_BACKEND_URL = resolveDefaultBackendUrl();
 
 export const PRODUCTION_API_URL = 'https://api.flyorago.me';
 
-// Connect APK and dev builds to the local Django backend (192.168.0.124:8000)
+// Connect to live production backend
 export const DEFAULT_API_BASE_URL = PRODUCTION_API_URL;
 
 let cachedBaseUrl: string = DEFAULT_API_BASE_URL;
@@ -264,6 +264,11 @@ const inflightRequests = new Map<string, Promise<ApiResponse<any>>>();
 // Short-lived memory cache (8 seconds) for GET calls (cleared automatically on mutations)
 const getApiCache = new Map<string, { data: ApiResponse<any>; timestamp: number }>();
 const CACHE_TTL_MS = 8000;
+
+export function clearApiCache(): void {
+  getApiCache.clear();
+  inflightRequests.clear();
+}
 
 let isAuthExpiredHandled = false;
 let refreshInFlight: Promise<string | null> | null = null;

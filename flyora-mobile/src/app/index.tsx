@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlyoraColors, BorderRadius, Shadows } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { SplashView } from '../components/SplashView';
 import { LoginScreen } from '../screens/Auth/LoginScreen';
 import { SignupScreen } from '../screens/Auth/SignupScreen';
@@ -25,24 +26,22 @@ import { WalletScreen } from '../screens/Wallet/WalletScreen';
 import { KycScreen } from '../screens/Kyc/KycScreen';
 import { ChatScreen } from '../screens/Chat/ChatScreen';
 import { ProfileScreen } from '../screens/Profile/ProfileScreen';
+import { FloatingChatFab } from '../components/FloatingChatFab';
 import { NotificationsScreen } from '../screens/Notifications/NotificationsScreen';
 import { TrustScoreScreen } from '../screens/Trust/TrustScoreScreen';
 import { BuyCarryScreen } from '../screens/BuyCarry/BuyCarryScreen';
 import { TripDetailsScreen } from '../screens/Trips/TripDetailsScreen';
 import { SenderDetailsScreen } from '../screens/Shipments/SenderDetailsScreen';
 import { SkeletonList } from '../components/SkeletonShimmer';
-import { WelcomeModal } from '../components/WelcomeModal';
-import { Storage } from '../services/storage';
 import { GlobalNotificationSync } from '../services/notificationSync';
 import { getSafeHeaderPaddingTop, getSafeBottomPadding, fontScale } from '../constants/responsive';
-
-const STORAGE_FIRST_LAUNCH_SHOWN_KEY = 'flyora_has_seen_welcome_modal';
 
 type MainTabKey = 'dashboard' | 'trips' | 'wallet' | 'shipments' | 'profile';
 type SubScreenKey = 'chat' | 'kyc' | 'notifications' | 'trust' | 'buy-carry' | 'trip-details' | 'sender-details' | null;
 
 export default function AppEntry() {
   const { isAuthenticated, isLoading, user } = useAuth();
+  const { syncCurrencyFromUserPhone } = useCurrency();
   const insets = useSafeAreaInsets();
   const [showSplash, setShowSplash] = useState(true);
   const [authView, setAuthView] = useState<'login' | 'signup' | 'forgot_password'>('login');
@@ -71,7 +70,6 @@ export default function AppEntry() {
   const [activeChatTarget, setActiveChatTarget] = useState<{ userId?: number; userName?: string } | null>(null);
   const [unreadNotifs, setUnreadNotifs] = useState<number>(0);
   const [unreadMessages, setUnreadMessages] = useState<number>(0);
-  const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(false);
   const [tripsLaunchAction, setTripsLaunchAction] = useState<{ mode: 'create' | 'all'; nonce: number } | null>(null);
   const [shipmentsLaunchAction, setShipmentsLaunchAction] = useState<{ mode: 'create' | 'all'; nonce: number } | null>(null);
 
@@ -89,6 +87,13 @@ export default function AppEntry() {
       setActiveChatTarget(null);
     }
   }, [isAuthenticated]);
+
+  // Sync currency whenever authenticated user's phone country code is available
+  useEffect(() => {
+    if (isAuthenticated && (user as any)?.phone) {
+      syncCurrencyFromUserPhone((user as any).phone).catch(() => {});
+    }
+  }, [isAuthenticated, (user as any)?.phone, syncCurrencyFromUserPhone]);
 
   // Start Global Notification Synchronizer on Auth (keyed strictly by user?.id so profile refreshes don't reopen sockets)
   useEffect(() => {
@@ -114,27 +119,12 @@ export default function AppEntry() {
   // Check if first-time launch / login popup or mandatory KYC should be prioritized
   useEffect(() => {
     if (isAuthenticated) {
-      const checkFirstLaunch = async () => {
-        try {
-          // If user just signed up or KYC is not submitted/pending, auto open KYC
-          if (user?.kycStatus === 'NOT_SUBMITTED') {
-            setActiveSubScreen('kyc');
-          }
-          const hasSeen = await Storage.getItem(STORAGE_FIRST_LAUNCH_SHOWN_KEY);
-          if (!hasSeen) {
-            // First time login - display world-class welcome popup!
-            setShowWelcomeModal(true);
-          }
-        } catch { }
-      };
-      checkFirstLaunch();
+      // If user just signed up or KYC is not submitted/pending, auto open KYC
+      if (user?.kycStatus === 'NOT_SUBMITTED') {
+        setActiveSubScreen('kyc');
+      }
     }
   }, [isAuthenticated, user?.kycStatus]);
-
-  const handleCloseWelcomeModal = async () => {
-    setShowWelcomeModal(false);
-    await Storage.setItem(STORAGE_FIRST_LAUNCH_SHOWN_KEY, 'true');
-  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -379,11 +369,13 @@ export default function AppEntry() {
     <View style={styles.appContainer}>
       <View style={styles.screenArea}>{renderActiveView()}</View>
 
-      {/* First-Time Launch & Login Welcome Popup (Matches Web Dashboard Exactly) */}
-      <WelcomeModal
-        visible={showWelcomeModal}
-        onClose={handleCloseWelcomeModal}
-      />
+      {/* Global Draggable Floating Chat Button across all 5 Main Tabs */}
+      {!activeSubScreen && (
+        <FloatingChatFab
+          unreadCount={unreadMessages}
+          onPress={() => handleOpenChat()}
+        />
+      )}
 
       {/* World-Class 5-Tab Navigation Bar with Elevated Center Wallet Button (Hidden on active SubScreen e.g. Chat, KYC, Notifications) */}
       {/* WhatsApp / Meta-style Animated Chat Notification Shuttle */}

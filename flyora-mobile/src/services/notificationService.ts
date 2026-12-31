@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { apiFetch } from './api';
 
 // Configure heads-up display and system shutter tray behavior
 try {
@@ -162,6 +164,37 @@ export const NotificationService = {
         console.error('[NotificationService] Fallback trigger failed:', err2);
         return null;
       }
+    }
+  },
+
+  /**
+   * Register Expo Push Token with FlyoraGo backend so lock-screen / closed-app notifications work
+   */
+  async registerPushTokenWithBackend(): Promise<string | null> {
+    try {
+      if (Platform.OS === 'web') return null;
+      const granted = await this.requestPermissions();
+      if (!granted) return null;
+
+      const projectId =
+        Constants.expoConfig?.extra?.eas?.projectId ||
+        (Constants as any)?.easConfig?.projectId;
+      if (!projectId) return null;
+
+      const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
+      const pushToken = tokenRes?.data;
+      if (!pushToken) return null;
+
+      await apiFetch('/api/notifications/register-device/', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: pushToken,
+          platform: Platform.OS,
+        }),
+      });
+      return pushToken;
+    } catch {
+      return null;
     }
   },
 };

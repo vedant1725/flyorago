@@ -564,22 +564,17 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             )}
 
             <View style={styles.headerTitleColumn}>
-              <View style={styles.headerRolePill}>
-                <Ionicons name="shield-checkmark" size={11} color="#2DD4BF" />
-                <Text style={styles.headerRoleText}>ESCROW COORDINATION</Text>
-              </View>
               <Text style={styles.headerTitle} numberOfLines={1}>
                 Messages
-              </Text>
-              <Text style={styles.headerSub} numberOfLines={1}>
-                Real-time chats for accepted & active deliveries
               </Text>
             </View>
 
             {/* Total active count */}
-            <View style={styles.headerCountBadge}>
-              <Text style={styles.headerCountText}>{conversations.length} Chats</Text>
-            </View>
+            {conversations.length > 0 && (
+              <View style={styles.headerCountBadge}>
+                <Text style={styles.headerCountText}>{conversations.length}</Text>
+              </View>
+            )}
           </View>
 
           {/* Search Bar inside Header */}
@@ -587,7 +582,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             <Ionicons name="search-outline" size={18} color="#94A3B8" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search conversations, travelers or parcels..."
+              placeholder="Search messages..."
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -599,14 +594,6 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             )}
           </View>
         </LinearGradient>
-      </View>
-
-      {/* Summary Trust Banner */}
-      <View style={styles.trustInfoBanner}>
-        <Ionicons name="shield-checkmark" size={15} color="#089A8D" />
-        <Text style={styles.trustInfoText}>
-          Chats unlock when request is accepted and automatically lock upon verified delivery.
-        </Text>
       </View>
 
       {/* Content List */}
@@ -626,22 +613,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           }
         >
           <View style={styles.emptyIconCircleLarge}>
-            <Ionicons name="chatbubbles-outline" size={40} color="#089A8D" />
+            <Ionicons name="chatbubbles-outline" size={36} color="#089A8D" />
           </View>
           <Text style={styles.emptyMainTitle}>
-            {searchQuery ? 'No matching conversations' : 'No Active Chats Yet'}
+            {searchQuery ? 'No matching chats' : 'No messages yet'}
           </Text>
-          <Text style={styles.emptyMainSub}>
-            {searchQuery
-              ? 'Try searching with a different partner name or package keyword.'
-              : 'Direct messaging is activated as soon as a traveler accepts your package request, or when you accept an incoming shipment request.'}
-          </Text>
-          <View style={styles.ruleBadge}>
-            <Ionicons name="lock-closed-outline" size={14} color="#065F46" />
-            <Text style={styles.ruleBadgeText}>
-              Rule: Accepted to In-Transit Only • Closed After Delivery
-            </Text>
-          </View>
         </ScrollView>
       ) : (
         <FlatList
@@ -1163,19 +1139,18 @@ const styles = StyleSheet.create({
   },
   // Conversations List View
   conversationsList: {
-    padding: scale(14),
+    paddingVertical: scale(4),
+    backgroundColor: '#FFFFFF',
   },
   convCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: scale(16),
-    padding: scale(13),
-    marginBottom: scale(10),
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    paddingHorizontal: scale(16),
+    paddingVertical: scale(13),
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
     gap: scale(12),
-    ...Shadows.sm,
   },
   convCardLocked: {
     backgroundColor: '#FAFAFA',

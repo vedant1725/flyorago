@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { AuthProvider } from '../context/AuthContext';
+import { CurrencyProvider } from '../context/CurrencyContext';
 import { AlertProvider } from '../components/AppAlertModal';
 import { GlobalTopToast } from '../components/TopToast';
 import { OfflineOverlay } from '../components/OfflineOverlay';
@@ -52,13 +53,15 @@ export default function RootLayout() {
 
   return (
     <AlertProvider>
-      <AuthProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-        </Stack>
-        <GlobalTopToast />
-        <OfflineOverlay />
-      </AuthProvider>
+      <CurrencyProvider>
+        <AuthProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+          </Stack>
+          <GlobalTopToast />
+          <OfflineOverlay />
+        </AuthProvider>
+      </CurrencyProvider>
     </AlertProvider>
   );
 }

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Storage, STORAGE_KEYS } from '../services/storage';
-import { apiFetch, UserProfile } from '../services/api';
+import { apiFetch, clearApiCache, resolveMediaUrl, UserProfile } from '../services/api';
 
 interface SignupPayload {
   firstName: string;
@@ -24,6 +24,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   quickDemoLogin: (role: 'sender' | 'traveler') => Promise<void>;
   updateKycStatus: (status: 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED') => Promise<void>;
+  updateUserAvatar: (avatarUrl: string) => Promise<void>;
   switchRole: () => void;
 }
 
@@ -44,7 +45,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const storedUserId = await Storage.getItem(STORAGE_KEYS.USER_ID);
         const storedName = await Storage.getItem(STORAGE_KEYS.USER_NAME);
         const storedEmail = await Storage.getItem(STORAGE_KEYS.USER_EMAIL);
+        const storedPhone = await Storage.getItem('flyora_user_phone');
         const storedRole = (await Storage.getItem(STORAGE_KEYS.USER_ROLE)) as 'sender' | 'traveler' | null;
+        const storedAvatar = await Storage.getItem(STORAGE_KEYS.USER_AVATAR);
         const storedKyc = (await Storage.getItem(STORAGE_KEYS.KYC_STATUS)) as any;
 
         if (storedToken && storedUserId) {
@@ -53,17 +56,52 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             id: storedUserId,
             fullName: storedName || 'Flyora Member',
             email: storedEmail || '',
+            phone: storedPhone || '',
+            avatarUrl: storedAvatar || undefined,
             role: storedRole || 'sender',
             kycStatus: storedKyc || 'APPROVED',
             trustScore: 4.9,
             completedDeliveries: 12,
             completedTrips: 8,
-          });
+          } as any);
           if (storedRole === 'traveler' || storedRole === 'sender') {
             setCurrentRole(storedRole);
           }
           if (storedKyc) {
             setKycStatus(storedKyc);
+          }
+
+          // Hydrate latest avatar & phone from backend profile
+          apiFetch('/api/profiles/me')
+            .then(async (profRes) => {
+              const d = profRes?.data;
+              if (!d) return;
+              const resolvedAvatar = resolveMediaUrl(d.avatar || d.avatar_url) || '';
+              if (resolvedAvatar) {
+                await Storage.setItem(STORAGE_KEYS.USER_AVATAR, resolvedAvatar);
+                setUser((prev: any) => (prev ? { ...prev, avatarUrl: resolvedAvatar } : prev));
+              }
+              if (!storedPhone && d.phone_number) {
+                await Storage.setItem('flyora_user_phone', d.phone_number);
+                setUser((prev: any) => (prev ? { ...prev, phone: d.phone_number } : prev));
+              }
+            })
+            .catch(() => {});
+
+          if (!storedPhone) {
+            apiFetch('/api/auth/me/')
+              .then(async (meRes) => {
+                const fetchedPhone =
+                  meRes?.data?.phone_number ||
+                  meRes?.data?.phone ||
+                  meRes?.data?.user?.phone_number ||
+                  '';
+                if (fetchedPhone) {
+                  await Storage.setItem('flyora_user_phone', fetchedPhone);
+                  setUser((prev: any) => (prev ? { ...prev, phone: fetchedPhone } : prev));
+                }
+              })
+              .catch(() => {});
           }
         }
       } catch (err) {
@@ -76,7 +114,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const login = async (email: string, password: string) => {
-    setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
       const res = await apiFetch('/api/auth/login/', {
@@ -85,7 +122,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
 
       if (!res.success) {
-        setIsLoading(false);
         const errorCode = res?.errors?.error_code || null;
         return {
           success: false,
@@ -102,12 +138,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const fullName = resData?.fullName || resData?.user?.fullName || `${resData?.user?.first_name || ''} ${resData?.user?.last_name || ''}`.trim() || 'Flyora User';
       const userRole = (resData?.role || resData?.user?.role || 'sender') as 'sender' | 'traveler';
       const userKyc = (resData?.kycStatus || resData?.profile?.kyc_status || 'APPROVED').toUpperCase() as any;
+      const userPhone = resData?.user?.phone_number || resData?.phone_number || resData?.phone || '';
+      const userAvatar = resolveMediaUrl(resData?.avatar || resData?.avatar_url || resData?.user?.avatar || resData?.profile?.avatar) || '';
 
+      clearApiCache();
       await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
-      if (refreshToken) await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
+      if (refreshToken) {
+        await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
+      } else {
+        await Storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+      }
       await Storage.setItem(STORAGE_KEYS.USER_ID, userId);
       await Storage.setItem(STORAGE_KEYS.USER_NAME, fullName);
       await Storage.setItem(STORAGE_KEYS.USER_EMAIL, cleanEmail);
+      if (userPhone) await Storage.setItem('flyora_user_phone', userPhone);
+      if (userAvatar) {
+        await Storage.setItem(STORAGE_KEYS.USER_AVATAR, userAvatar);
+      } else {
+        await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
+      }
       await Storage.setItem(STORAGE_KEYS.USER_ROLE, userRole);
       await Storage.setItem(STORAGE_KEYS.KYC_STATUS, userKyc);
 
@@ -116,19 +165,31 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         id: userId,
         fullName,
         email: cleanEmail,
+        phone: userPhone,
+        avatarUrl: userAvatar || undefined,
         role: userRole,
         kycStatus: userKyc,
         trustScore: 4.95,
         completedDeliveries: 14,
         completedTrips: 9,
-      });
+      } as any);
       setCurrentRole(userRole === 'traveler' ? 'traveler' : 'sender');
       setKycStatus(userKyc);
 
-      setIsLoading(false);
+      if (!userAvatar) {
+        apiFetch('/api/profiles/me')
+          .then(async (profRes) => {
+            const resolved = resolveMediaUrl(profRes?.data?.avatar || profRes?.data?.avatar_url) || '';
+            if (resolved) {
+              await Storage.setItem(STORAGE_KEYS.USER_AVATAR, resolved);
+              setUser((prev: any) => (prev ? { ...prev, avatarUrl: resolved } : prev));
+            }
+          })
+          .catch(() => {});
+      }
+
       return { success: true };
     } catch (err: any) {
-      setIsLoading(false);
       return { success: false, message: err.message || 'An unexpected error occurred.' };
     }
   };
@@ -137,7 +198,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!credential) {
       return { success: false, message: 'Google ID token is required. Please sign in with Google.' };
     }
-    setIsLoading(true);
     try {
       const res = await apiFetch('/api/auth/google/', {
         method: 'POST',
@@ -145,35 +205,47 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
 
       if (!res.success || !res.data) {
-        setIsLoading(false);
         return { success: false, message: res.message || 'Google authentication failed on server.' };
       }
 
       const resData = res.data;
       const accessToken = resData?.tokens?.access || resData?.accessToken;
       if (!accessToken) {
-        setIsLoading(false);
         return { success: false, message: 'No access token returned by server.' };
       }
+      const refreshToken = resData?.tokens?.refresh || resData?.refreshToken || '';
 
       const userId = String(resData?.userId || resData?.user?.id || '');
       const fullName = resData?.fullName || resData?.user?.fullName || 'FlyoraGo User';
       const email = resData?.email || resData?.user?.email || '';
       const role: 'sender' | 'traveler' = (resData?.role || resData?.user?.role || 'sender') as any;
       const kycStat = (resData?.kycStatus || resData?.user?.kycStatus || 'NOT_SUBMITTED') as any;
+      const avatar = resolveMediaUrl(resData?.avatar || resData?.avatar_url || resData?.user?.avatar) || '';
 
+      clearApiCache();
       await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
+      if (refreshToken) {
+        await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
+      } else {
+        await Storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+      }
       await Storage.setItem(STORAGE_KEYS.USER_ID, userId);
       await Storage.setItem(STORAGE_KEYS.USER_NAME, fullName);
       await Storage.setItem(STORAGE_KEYS.USER_EMAIL, email);
       await Storage.setItem(STORAGE_KEYS.USER_ROLE, role);
       await Storage.setItem(STORAGE_KEYS.KYC_STATUS, kycStat);
+      if (avatar) {
+        await Storage.setItem(STORAGE_KEYS.USER_AVATAR, avatar);
+      } else {
+        await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
+      }
 
       setToken(accessToken);
       setUser({
         id: userId,
         fullName,
         email,
+        avatarUrl: avatar || undefined,
         role,
         kycStatus: kycStat,
         trustScore: Number(resData?.trustScore || 4.9),
@@ -182,10 +254,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
       setCurrentRole(role);
       setKycStatus(kycStat);
-      setIsLoading(false);
       return { success: true };
     } catch (err: any) {
-      setIsLoading(false);
       return { success: false, message: err.message || 'Google authentication failed.' };
     }
   };
@@ -202,6 +272,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (cleanPhone && cleanPhone.length > 4) {
         bodyPayload.phone_number = cleanPhone;
+        await Storage.setItem('flyora_user_phone', cleanPhone);
       }
 
       const res = await apiFetch('/api/auth/signup/', {
@@ -249,13 +320,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const resData = res.data;
       if (resData?.tokens?.access) {
         const accessToken = resData.tokens.access;
+        const refreshToken = resData.tokens.refresh || '';
         const userId = String(resData.userId || 'usr-reg');
         const fullName = resData.fullName || 'Verified Member';
+        const phone = resData.phone_number || resData.phone || (await Storage.getItem('flyora_user_phone')) || '';
 
+        clearApiCache();
         await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken);
+        if (refreshToken) {
+          await Storage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
+        } else {
+          await Storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+        }
         await Storage.setItem(STORAGE_KEYS.USER_ID, userId);
         await Storage.setItem(STORAGE_KEYS.USER_NAME, fullName);
         await Storage.setItem(STORAGE_KEYS.USER_EMAIL, email);
+        if (phone) await Storage.setItem('flyora_user_phone', phone);
+        await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
         await Storage.setItem(STORAGE_KEYS.KYC_STATUS, 'NOT_SUBMITTED');
 
         setToken(accessToken);
@@ -263,9 +344,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           id: userId,
           fullName,
           email,
+          phone,
           role: 'sender',
           kycStatus: 'NOT_SUBMITTED',
-        });
+        } as any);
         setKycStatus('NOT_SUBMITTED');
       }
 
@@ -290,7 +372,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
 
     const dummyToken = 'flyora_demo_authenticated_session';
+    clearApiCache();
     await Storage.setItem(STORAGE_KEYS.ACCESS_TOKEN, dummyToken);
+    await Storage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
     await Storage.setItem(STORAGE_KEYS.USER_ID, demoUser.id);
     await Storage.setItem(STORAGE_KEYS.USER_NAME, demoUser.fullName);
     await Storage.setItem(STORAGE_KEYS.USER_EMAIL, demoUser.email);
@@ -312,6 +397,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  const updateUserAvatar = async (avatarUrl: string) => {
+    const clean = (avatarUrl || '').trim();
+    if (clean) {
+      await Storage.setItem(STORAGE_KEYS.USER_AVATAR, clean);
+    } else {
+      await Storage.removeItem(STORAGE_KEYS.USER_AVATAR);
+    }
+    setUser((prev: any) => (prev ? { ...prev, avatarUrl: clean || undefined } : prev));
+  };
+
   const switchRole = () => {
     const nextRole = currentRole === 'sender' ? 'traveler' : 'sender';
     setCurrentRole(nextRole);
@@ -319,7 +414,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = async () => {
+    clearApiCache();
     await Storage.clearAuthSession();
+    await Storage.removeItem('flyora_user_phone');
+    await Storage.removeItem('flyora_user_currency');
     setToken(null);
     setUser(null);
     setKycStatus('NOT_SUBMITTED');
@@ -341,6 +439,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         logout,
         quickDemoLogin,
         updateKycStatus,
+        updateUserAvatar,
         switchRole,
       }}
     >

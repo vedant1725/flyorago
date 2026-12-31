@@ -35,6 +35,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch, resolveMediaUrl } from '../../services/api';
+import { COUNTRY_CODES } from '../../constants/countryCodes';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { ProfileShareModal } from '../../components/ProfileShareModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -54,11 +55,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
   const [activeSubScreen, setActiveSubScreen] = useState<SubScreenType>(null);
 
   // Profile Form States
-  const defaultNames = (user?.fullName || 'Akash Patel').trim().split(/\s+/);
-  const [firstName, setFirstName] = useState(defaultNames[0] || 'Akash');
-  const [lastName, setLastName] = useState(defaultNames.slice(1).join(' ') || 'Patel');
-  const [email, setEmail] = useState(user?.email || 'akashbppatel001@gmail.com');
-  const [phone, setPhone] = useState('+91 94277 00297');
+  const defaultNames = (user?.fullName || '').trim().split(/\s+/).filter(Boolean);
+  const [firstName, setFirstName] = useState(defaultNames[0] || '');
+  const [lastName, setLastName] = useState(defaultNames.slice(1).join(' ') || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState((user as any)?.phone || '');
+  const { lockedCountry, localPhoneDigits } = React.useMemo(() => {
+    const raw = (phone || '').trim();
+    const sorted = [...COUNTRY_CODES].sort((a, b) => b.dialCode.length - a.dialCode.length);
+    const matched = raw.startsWith('+')
+      ? sorted.find((c) => raw.startsWith(c.dialCode))
+      : undefined;
+    const country = matched || COUNTRY_CODES.find((c) => c.code === 'IN') || COUNTRY_CODES[0];
+    const rest = matched ? raw.slice(matched.dialCode.length).replace(/\D/g, '') : raw.replace(/\D/g, '');
+    return { lockedCountry: country, localPhoneDigits: rest };
+  }, [phone]);
   const [avatarUri, setAvatarUri] = useState<string>(user?.avatarUrl || '');
   const [pendingAvatarPayload, setPendingAvatarPayload] = useState<string>('');
   const [avatarLoadError, setAvatarLoadError] = useState(false);
@@ -85,7 +96,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
 
   // Invite & Referral (Web Settings Image 3)
   const [copiedLink, setCopiedLink] = useState(false);
-  const referralLink = `https://flyorago.me/signup?ref=${firstName.toLowerCase() || 'akash'}`;
+  const referralLink = `https://flyorago.me/signup?ref=${firstName.toLowerCase() || 'member'}`;
   const inviteFloatAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -1163,17 +1174,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigateTab }) =
                       </View>
                     </View>
 
-                    {/* Phone */}
+                    {/* Phone (Country code locked, only local number editable) */}
                     <View style={styles.waterInputGroup}>
-                      <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>PHONE NUMBER</Text>
+                      <Text style={[styles.waterInputLabel, { fontSize: fontScale(10) }]}>PHONE NUMBER (COUNTRY CODE LOCKED)</Text>
                       <View style={styles.waterInputWrap}>
-                        <Ionicons name="call-outline" size={scale(18)} color="#0D9488" style={{ marginRight: 10 }} />
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            backgroundColor: '#F1F5F9',
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: '#CBD5E1',
+                            marginRight: 10,
+                          }}
+                        >
+                          <Text style={{ fontSize: fontScale(13) }}>{lockedCountry.flag}</Text>
+                          <Text style={{ fontSize: fontScale(12.5), fontWeight: '700', color: '#475569' }}>
+                            {lockedCountry.dialCode}
+                          </Text>
+                          <Ionicons name="lock-closed" size={scale(11)} color="#64748B" />
+                        </View>
                         <TextInput
                           style={[styles.waterTextInput, { fontSize: fontScale(13) }]}
-                          value={phone}
-                          onChangeText={setPhone}
+                          value={localPhoneDigits}
+                          maxLength={lockedCountry.maxLen}
+                          onChangeText={(text) => {
+                            const digitsOnly = text.replace(/\D/g, '').slice(0, lockedCountry.maxLen);
+                            setPhone(`${lockedCountry.dialCode}${digitsOnly}`);
+                          }}
                           keyboardType="phone-pad"
-                          placeholder="+91 94277 00297"
+                          placeholder={lockedCountry.sample}
                           placeholderTextColor="#94A3B8"
                         />
                       </View>

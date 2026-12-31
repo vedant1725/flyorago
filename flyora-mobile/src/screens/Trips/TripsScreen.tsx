@@ -14,6 +14,7 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { showAppToast } from '../../components/TopToast';
 import { SkeletonList } from '../../components/SkeletonShimmer';
@@ -21,6 +22,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { FlyoraColors, Shadows, BorderRadius } from '../../constants/theme';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { TripDetailsScreen } from './TripDetailsScreen';
 import { CreateTripScreen } from './CreateTripScreen';
 import { AllTravelerTripsScreen } from './AllTravelerTripsScreen';
@@ -56,6 +58,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
   onReturnHome,
 }) => {
   const { user, kycStatus } = useAuth();
+  const { symbol: currencySymbol, convertAmount, formatPrice } = useCurrency();
   const insets = useSafeAreaInsets();
   const [trips, setTrips] = useState<any[]>(cachedTravelerData?.trips || []);
   const [loading, setLoading] = useState(!cachedTravelerData?.trips?.length);
@@ -382,7 +385,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                 Trip & Earn
               </Text>
               <Text style={[styles.compactSubText, { fontSize: fontScale(11) }]} numberOfLines={1}>
-                ₹{Math.floor(totalEarnings).toLocaleString()} Earned • {trips.length} Routes • {deliveredCount} Delivered
+                {formatPrice(totalEarnings, 'INR', 0)} Earned • {trips.length} Routes • {deliveredCount} Delivered
               </Text>
             </View>
           </Animated.View>
@@ -459,51 +462,52 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                   locations={[0, 0.45, 1]}
                   style={[styles.headerGradient, { paddingTop: scale(8) }]}
                 >
-                {/* Total Earnings Highlight in Header (Signature Mobile Theme) */}
+                {/* Dark Emerald Glass Earnings Card with Transparent 3D Airplane */}
                 <View style={styles.earningsBanner}>
                   <View style={styles.earningsLeft}>
-                    <Text style={styles.earningsLabel}>TOTAL TRAVELER EARNINGS</Text>
+                    <View style={styles.earningsLabelRow}>
+                      <View style={styles.earningsLiveDot} />
+                      <Text style={styles.earningsLabel}>Total Traveler Earnings</Text>
+                    </View>
                     <View style={styles.earningsAmountRow}>
-                      <Text style={styles.currencySymbol}>₹</Text>
-                      <Text style={styles.earningsMain}>{Math.floor(totalEarnings).toLocaleString()}</Text>
-                      <Text style={styles.earningsDecimal}>.{(totalEarnings % 1).toFixed(2).substring(2)}</Text>
+                      <Text style={styles.currencySymbol}>{currencySymbol}</Text>
+                      <Text style={styles.earningsMain}>{Math.floor(convertAmount(totalEarnings)).toLocaleString()}</Text>
+                      <Text style={styles.earningsDecimal}>.{(convertAmount(totalEarnings) % 1).toFixed(2).substring(2)}</Text>
                     </View>
                   </View>
 
-                  <View style={styles.statusPills}>
-                    <View style={styles.activePill}>
-                      <Ionicons name="flash" size={12} color="#2DD4BF" />
-                      <Text style={styles.activePillText}>Live Rates</Text>
-                    </View>
+                  <View style={styles.hero3dWrap}>
+                    <ExpoImage
+                      source={require('../../../assets/images/flight-3d-transparent.png')}
+                      style={styles.hero3dImage}
+                      contentFit="contain"
+                    />
                   </View>
                 </View>
 
-                {/* 3 Glassmorphism Stat Cards */}
+                {/* 3 Sleek Dark Glass Stat Cards */}
                 <View style={styles.statsGrid}>
-                  {/* Stat 1: Listed Trips */}
                   <View style={[styles.statCard, { minWidth: 0 }]}>
-                    <View style={styles.statIconBox}>
-                      <Ionicons name="airplane" size={17} color="#FFFFFF" />
+                    <View style={styles.statTopRow}>
+                      <Ionicons name="navigate" size={14} color="#5EEAD4" />
+                      <Text style={styles.statValue} numberOfLines={1}>{String(trips.length).padStart(2, '0')}</Text>
                     </View>
-                    <Text style={styles.statValue} numberOfLines={1}>{String(trips.length).padStart(2, '0')}</Text>
                     <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Active Routes</Text>
                   </View>
 
-                  {/* Stat 2: Delivered Packages */}
                   <View style={[styles.statCard, { minWidth: 0 }]}>
-                    <View style={styles.statIconBox}>
-                      <Ionicons name="cube-outline" size={17} color="#FFFFFF" />
+                    <View style={styles.statTopRow}>
+                      <Ionicons name="checkmark-done" size={14} color="#5EEAD4" />
+                      <Text style={styles.statValue} numberOfLines={1}>{String(deliveredCount).padStart(2, '0')}</Text>
                     </View>
-                    <Text style={styles.statValue} numberOfLines={1}>{String(deliveredCount).padStart(2, '0')}</Text>
                     <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Delivered</Text>
                   </View>
 
-                  {/* Stat 3: Completed Deliveries */}
                   <View style={[styles.statCard, { minWidth: 0 }]}>
-                    <View style={styles.statIconBox}>
-                      <Ionicons name="checkmark-done-circle-outline" size={17} color="#FFFFFF" />
+                    <View style={styles.statTopRow}>
+                      <Ionicons name="ribbon" size={14} color="#5EEAD4" />
+                      <Text style={styles.statValue} numberOfLines={1}>{String(completedCount).padStart(2, '0')}</Text>
                     </View>
-                    <Text style={styles.statValue} numberOfLines={1}>{String(completedCount).padStart(2, '0')}</Text>
                     <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Completed</Text>
                   </View>
                 </View>
@@ -745,7 +749,7 @@ export const TripsScreen: React.FC<TripsScreenProps> = ({
                 </View>
                 <View style={[styles.metricItem, { alignItems: 'flex-end' }]}>
                   <Text style={styles.metricLabel}>EARNING RATE</Text>
-                  <Text style={[styles.metricValue, { color: '#089A8D' }]}>₹{rate}/kg</Text>
+                  <Text style={[styles.metricValue, { color: '#089A8D' }]}>{formatPrice(Number(rate || 0), 'INR', 0)}/kg</Text>
                 </View>
               </View>
 
@@ -866,7 +870,7 @@ const styles = StyleSheet.create({
   headerGradient: {
     paddingTop: Platform.OS === 'ios' ? 52 : 40,
     paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingBottom: 16,
   },
   topBar: {
     flexDirection: 'row',
@@ -960,26 +964,60 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderRadius: 18,
-    padding: 14,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    marginBottom: 16,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    marginBottom: 10,
+  },
+  earningsLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  earningsLiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#2DD4BF',
+  },
+  hero3dWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 15,
+    backgroundColor: 'rgba(45, 212, 191, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(94, 234, 212, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+  hero3dImage: {
+    width: 46,
+    height: 46,
+  },
+  statTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
   },
   earningsLeft: {
     flex: 1,
+    minWidth: 0,
   },
   earningsLabel: {
-    fontSize: fontScale(9),
-    fontWeight: '800',
-    color: '#99F6E4',
-    letterSpacing: 0.8,
+    fontSize: fontScale(11),
+    fontWeight: '700',
+    color: 'rgba(204, 251, 241, 0.9)',
+    letterSpacing: 0.2,
   },
   earningsAmountRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginTop: 2,
+    marginTop: 3,
   },
   currencySymbol: {
     fontSize: fontScale(18),
@@ -988,13 +1026,13 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   earningsMain: {
-    fontSize: fontScale(28),
+    fontSize: fontScale(27),
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
   earningsDecimal: {
-    fontSize: fontScale(16),
+    fontSize: fontScale(15),
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.7)',
   },
@@ -1023,32 +1061,23 @@ const styles = StyleSheet.create({
   statCard: {
     flex: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 16,
+    borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
   },
-  statIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
   statValue: {
-    fontSize: fontScale(16),
+    fontSize: fontScale(18),
     fontWeight: '900',
     color: '#FFFFFF',
   },
   statSub: {
-    fontSize: fontScale(10),
-    fontWeight: '600',
+    fontSize: fontScale(10.5),
+    fontWeight: '700',
     color: '#CCFBF1',
-    marginTop: 2,
+    marginTop: 3,
     textAlign: 'center',
   },
   searchSection: {

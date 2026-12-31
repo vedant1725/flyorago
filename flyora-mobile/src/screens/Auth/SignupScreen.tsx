@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,8 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
+  Modal,
+  FlatList,
   Dimensions,
   Alert,
 } from 'react-native';
@@ -19,9 +20,11 @@ import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { showAppToast } from '../../components/TopToast';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { promptGoogleAuth } from '../../services/googleAuth';
 import { apiFetch } from '../../services/api';
 import { LegalScreen, LegalDocType } from '../Legal/LegalScreen';
+import { COUNTRY_CODES, CountryCodeItem } from '../../constants/countryCodes';
 import {
   scale,
   verticalScale,
@@ -42,12 +45,28 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
   autoOpenOtp = false,
 }) => {
   const { signup, verifyOtp, loginWithGoogle } = useAuth();
+  const { setCurrencyFromDialCode } = useCurrency();
   const insets = useSafeAreaInsets();
 
   // Form states
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(initialEmail);
-  const [dialCode, setDialCode] = useState('+91');
+  const [selectedCountry, setSelectedCountry] = useState<CountryCodeItem>(
+    () => COUNTRY_CODES.find((c) => c.code === 'IN') || COUNTRY_CODES[0]
+  );
+  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
+  const [countrySearch, setCountrySearch] = useState('');
+  const dialCode = selectedCountry.dialCode;
+  const filteredCountries = useMemo(() => {
+    const q = countrySearch.trim().toLowerCase();
+    if (!q) return COUNTRY_CODES;
+    return COUNTRY_CODES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.dialCode.includes(q) ||
+        c.code.toLowerCase().includes(q)
+    );
+  }, [countrySearch]);
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -114,6 +133,15 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
       setErrorMessage('Please enter a valid email address.');
       return;
     }
+    const cleanDigits = mobileNumber.replace(/\D/g, '');
+    if (cleanDigits.length < selectedCountry.minLen || cleanDigits.length > selectedCountry.maxLen) {
+      const rangeLabel =
+        selectedCountry.minLen === selectedCountry.maxLen
+          ? `${selectedCountry.minLen}-digit`
+          : `${selectedCountry.minLen}-${selectedCountry.maxLen} digit`;
+      setErrorMessage(`Please enter a valid ${rangeLabel} mobile number for ${selectedCountry.name}.`);
+      return;
+    }
     if (!password || password.length < 6) {
       setErrorMessage('Password must be at least 6 characters long.');
       return;
@@ -130,8 +158,9 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
     const firstName = nameParts[0] || 'Member';
     const lastName = nameParts.slice(1).join(' ') || '';
 
-    const cleanDigits = mobileNumber.replace(/\D/g, '');
-    const formattedPhone = cleanDigits.length >= 10 ? `${dialCode}${cleanDigits}` : '';
+    const formattedPhone = `${dialCode}${cleanDigits}`;
+
+    await setCurrencyFromDialCode(dialCode);
 
     const res = await signup({
       firstName,
@@ -234,27 +263,21 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardContainer}
       >
-        <ScrollView
-          contentContainerStyle={[
+        <View
+          style={[
             styles.scrollContent,
             { paddingTop: getSafeHeaderPaddingTop(insets.top) + 2 },
           ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
         >
           <View style={styles.innerContentWrap}>
-            {/* Top Bar with Back Button */}
-            <View style={styles.topBar}>
-              <TouchableOpacity
-                style={styles.backBtn}
-                onPress={onNavigateToLogin}
-                hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
-              >
-                <Ionicons name="chevron-back" size={moderateScale(20)} color="#0D9488" />
-              </TouchableOpacity>
-              <View style={{ width: moderateScale(38) }} />
-            </View>
+            {/* Floating Back Button */}
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={onNavigateToLogin}
+              hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+            >
+              <Ionicons name="chevron-back" size={moderateScale(20)} color="#0D9488" />
+            </TouchableOpacity>
 
             {/* Original Official Flyorago 3D Box & Flight Logo */}
             <View style={styles.logoBlock}>
@@ -267,18 +290,13 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
               <Text style={styles.brandTitleText}>
                 FLYORA<Text style={styles.brandTitleAccent}>GO</Text>
               </Text>
-            </View>
-
-            {/* Heading Greeting */}
-            <View style={styles.headingBlock}>
-              <View style={styles.pillBadge}>
-                <Ionicons name="globe-outline" size={moderateScale(12)} color="#0D9488" />
-                <Text style={styles.pillBadgeText}>Global Community</Text>
+              <View style={styles.taglineRow}>
+                <Text style={styles.taglineText}>Travel</Text>
+                <View style={styles.taglineDivider} />
+                <Text style={styles.taglineText}>Ship</Text>
+                <View style={styles.taglineDivider} />
+                <Text style={styles.taglineText}>Earn</Text>
               </View>
-              <Text style={styles.welcomeTitle}>Create Account</Text>
-              <Text style={styles.welcomeSub}>
-                Earn money while traveling & send parcels globally with escrow security
-              </Text>
             </View>
 
             {/* Error Banner */}
@@ -384,6 +402,8 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
             ) : (
               /* Registration Form Fields in Seamless Aqua-White Layout */
               <View style={styles.formContainer}>
+                <Text style={styles.welcomeTitle}>Create Account</Text>
+
                 {/* Full Name */}
                 <View style={styles.fieldWrapper}>
                   <Text style={styles.fieldLabel}>FULL NAME</Text>
@@ -393,7 +413,7 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                     </View>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. Akash Patel"
+                      placeholder="Enter your full name"
                       placeholderTextColor="#94A3B8"
                       value={fullName}
                       onChangeText={(text) => {
@@ -428,19 +448,33 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Phone Number */}
+                {/* Phone Number (Mandatory with Country Code) */}
                 <View style={styles.fieldWrapper}>
-                  <Text style={styles.fieldLabel}>MOBILE PHONE (OPTIONAL)</Text>
+                  <Text style={styles.fieldLabel}>MOBILE PHONE *</Text>
                   <View style={styles.inputAquaGlass}>
-                    <View style={styles.dialCodeBox}>
+                    <TouchableOpacity
+                      style={styles.dialCodeBox}
+                      onPress={() => {
+                        setCountrySearch('');
+                        setCountryPickerVisible(true);
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.dialCodeFlag}>{selectedCountry.flag}</Text>
                       <Text style={styles.dialCodeText}>{dialCode}</Text>
-                    </View>
+                      <Ionicons name="chevron-down" size={moderateScale(13)} color="#0D9488" />
+                    </TouchableOpacity>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="98765 43210"
+                      placeholder={selectedCountry.sample}
                       placeholderTextColor="#94A3B8"
                       value={mobileNumber}
-                      onChangeText={setMobileNumber}
+                      maxLength={selectedCountry.maxLen}
+                      onChangeText={(text) => {
+                        const digitsOnly = text.replace(/\D/g, '').slice(0, selectedCountry.maxLen);
+                        setMobileNumber(digitsOnly);
+                        if (errorMessage) setErrorMessage('');
+                      }}
                       keyboardType="phone-pad"
                     />
                   </View>
@@ -569,8 +603,64 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
               </View>
             )}
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
+
+      {/* Global Country Code Picker Modal */}
+      <Modal
+        visible={countryPickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setCountryPickerVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Country Code</Text>
+              <TouchableOpacity
+                onPress={() => setCountryPickerVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={moderateScale(22)} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalSearchBox}>
+              <Ionicons name="search" size={moderateScale(16)} color="#64748B" />
+              <TextInput
+                style={styles.modalSearchInput}
+                placeholder="Search country or code (e.g. +1, UK, India)"
+                placeholderTextColor="#94A3B8"
+                value={countrySearch}
+                onChangeText={setCountrySearch}
+                autoCorrect={false}
+              />
+            </View>
+            <FlatList
+              data={filteredCountries}
+              keyExtractor={(item) => `${item.code}-${item.dialCode}`}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
+                const isSelected = item.code === selectedCountry.code;
+                return (
+                  <TouchableOpacity
+                    style={[styles.countryRow, isSelected && styles.countryRowActive]}
+                    onPress={() => {
+                      setSelectedCountry(item);
+                      setCountryPickerVisible(false);
+                    }}
+                  >
+                    <Text style={styles.countryFlag}>{item.flag}</Text>
+                    <Text style={styles.countryName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.countryDial}>{item.dialCode}</Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -584,13 +674,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    flex: 1,
     paddingHorizontal: moderateScale(20),
-    paddingBottom: verticalScale(40),
+    paddingBottom: verticalScale(10),
     alignItems: 'center',
   },
   innerContentWrap: {
+    flex: 1,
     width: '100%',
     maxWidth: 480, // responsive max-width on tablets and large foldables
+    justifyContent: 'space-evenly',
   },
   waterGlowCircle: {
     position: 'absolute',
@@ -615,17 +708,13 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: verticalScale(6),
-    zIndex: 2,
-  },
   backBtn: {
-    width: moderateScale(38),
-    height: moderateScale(38),
-    borderRadius: moderateScale(12),
+    position: 'absolute',
+    top: verticalScale(2),
+    left: 0,
+    width: moderateScale(36),
+    height: moderateScale(36),
+    borderRadius: moderateScale(11),
     backgroundColor: '#FFFFFF',
     borderWidth: 1.2,
     borderColor: '#CCFBF1',
@@ -636,19 +725,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 4,
     elevation: 2,
+    zIndex: 10,
   },
   logoBlock: {
     alignItems: 'center',
-    marginBottom: verticalScale(8),
+    marginTop: verticalScale(4),
+    marginBottom: verticalScale(2),
     zIndex: 2,
   },
   originalLogo: {
-    width: moderateScale(80),
-    height: moderateScale(80),
-    marginBottom: verticalScale(4),
+    width: moderateScale(74),
+    height: moderateScale(74),
+    marginBottom: verticalScale(2),
   },
   brandTitleText: {
-    fontSize: fontScale(21),
+    fontSize: fontScale(20),
     fontWeight: '900',
     color: '#0A1628',
     letterSpacing: 1.2,
@@ -656,48 +747,31 @@ const styles = StyleSheet.create({
   brandTitleAccent: {
     color: '#0D9488',
   },
-  headingBlock: {
-    alignItems: 'center',
-    marginBottom: verticalScale(14),
-    zIndex: 2,
-  },
-  pillBadge: {
+  taglineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: moderateScale(11),
-    paddingVertical: verticalScale(4),
-    borderRadius: moderateScale(16),
-    marginBottom: verticalScale(6),
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 1,
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: verticalScale(3),
   },
-  pillBadgeText: {
-    fontSize: fontScale(11),
-    fontWeight: '800',
+  taglineText: {
+    fontSize: fontScale(12),
+    fontWeight: '700',
     color: '#0F766E',
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
+  },
+  taglineDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: '#94A3B8',
   },
   welcomeTitle: {
-    fontSize: fontScale(24),
+    fontSize: fontScale(23),
     fontWeight: '900',
     color: '#062738',
     letterSpacing: -0.5,
-  },
-  welcomeSub: {
-    fontSize: fontScale(12.5),
-    color: '#475569',
-    marginTop: verticalScale(3),
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: fontScale(17),
-    maxWidth: 300,
+    alignSelf: 'flex-start',
+    marginBottom: verticalScale(8),
   },
   errorBox: {
     flexDirection: 'row',
@@ -723,14 +797,14 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   fieldWrapper: {
-    marginBottom: verticalScale(12),
+    marginBottom: verticalScale(7),
   },
   fieldLabel: {
-    fontSize: fontScale(10.5),
+    fontSize: fontScale(10),
     fontWeight: '800',
     color: '#0F766E',
     letterSpacing: 0.8,
-    marginBottom: verticalScale(5),
+    marginBottom: verticalScale(3),
   },
   inputAquaGlass: {
     flexDirection: 'row',
@@ -738,10 +812,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderWidth: 1.4,
     borderColor: '#CCFBF1',
-    borderRadius: moderateScale(15),
-    height: verticalScale(50),
-    minHeight: 48,
-    maxHeight: 56,
+    borderRadius: moderateScale(14),
+    height: verticalScale(43),
+    minHeight: 41,
+    maxHeight: 48,
     paddingHorizontal: moderateScale(12),
     shadowColor: '#0D9488',
     shadowOffset: { width: 0, height: 2 },
@@ -750,22 +824,28 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   inputIconCircle: {
-    width: moderateScale(30),
-    height: moderateScale(30),
-    borderRadius: moderateScale(15),
+    width: moderateScale(28),
+    height: moderateScale(28),
+    borderRadius: moderateScale(14),
     backgroundColor: '#E6FAF6',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: moderateScale(10),
   },
   dialCodeBox: {
-    paddingHorizontal: moderateScale(9),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: moderateScale(8),
     paddingVertical: verticalScale(4),
     backgroundColor: '#F0FDFA',
     borderRadius: moderateScale(8),
     marginRight: moderateScale(10),
     borderWidth: 1,
     borderColor: '#CCFBF1',
+  },
+  dialCodeFlag: {
+    fontSize: fontScale(14),
   },
   dialCodeText: {
     fontSize: fontScale(13),
@@ -784,9 +864,9 @@ const styles = StyleSheet.create({
   termsRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginTop: verticalScale(3),
-    marginBottom: verticalScale(16),
-    gap: moderateScale(9),
+    marginTop: verticalScale(2),
+    marginBottom: verticalScale(10),
+    gap: moderateScale(8),
   },
   checkbox: {
     width: moderateScale(19),
@@ -815,17 +895,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   loginBtn: {
-    height: verticalScale(50),
-    minHeight: 48,
-    maxHeight: 56,
-    borderRadius: moderateScale(15),
+    height: verticalScale(45),
+    minHeight: 43,
+    maxHeight: 50,
+    borderRadius: moderateScale(14),
     overflow: 'hidden',
     shadowColor: '#0D9488',
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.25,
     shadowRadius: 12,
     elevation: 3,
-    marginBottom: verticalScale(16),
+    marginBottom: verticalScale(10),
   },
   btnGradient: {
     width: '100%',
@@ -847,7 +927,7 @@ const styles = StyleSheet.create({
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: verticalScale(14),
+    marginBottom: verticalScale(10),
     gap: 12,
   },
   dividerLine: {
@@ -861,16 +941,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   googleAquaBtn: {
-    height: verticalScale(48),
-    minHeight: 46,
-    maxHeight: 54,
+    height: verticalScale(44),
+    minHeight: 42,
+    maxHeight: 48,
     backgroundColor: '#FFFFFF',
-    borderRadius: moderateScale(15),
+    borderRadius: moderateScale(14),
     borderWidth: 1.2,
     borderColor: '#CCFBF1',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: verticalScale(18),
+    marginBottom: verticalScale(10),
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -904,6 +984,72 @@ const styles = StyleSheet.create({
   footerLink: {
     fontSize: fontScale(13.2),
     fontWeight: '900',
+    color: '#0D9488',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: moderateScale(22),
+    borderTopRightRadius: moderateScale(22),
+    maxHeight: '72%',
+    paddingHorizontal: moderateScale(18),
+    paddingTop: verticalScale(16),
+    paddingBottom: verticalScale(24),
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: verticalScale(12),
+  },
+  modalTitle: {
+    fontSize: fontScale(16),
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: moderateScale(12),
+    paddingHorizontal: moderateScale(12),
+    height: verticalScale(42),
+    gap: 8,
+    marginBottom: verticalScale(10),
+  },
+  modalSearchInput: {
+    flex: 1,
+    fontSize: fontScale(13.5),
+    color: '#0F172A',
+    fontWeight: '600',
+  },
+  countryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: verticalScale(11),
+    paddingHorizontal: moderateScale(10),
+    borderRadius: moderateScale(10),
+    gap: 10,
+  },
+  countryRowActive: {
+    backgroundColor: '#F0FDFA',
+  },
+  countryFlag: {
+    fontSize: fontScale(18),
+  },
+  countryName: {
+    flex: 1,
+    fontSize: fontScale(14),
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  countryDial: {
+    fontSize: fontScale(13.5),
+    fontWeight: '700',
     color: '#0D9488',
   },
   otpHeaderBox: {

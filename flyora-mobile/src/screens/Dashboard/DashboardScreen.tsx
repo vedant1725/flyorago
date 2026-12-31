@@ -19,6 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { SkeletonBox } from '../../components/SkeletonShimmer';
 import { apiFetch, Trip, Shipment } from '../../services/api';
 import { getSafeHeaderPaddingTop, scale, verticalScale, fontScale } from '../../constants/responsive';
@@ -125,6 +126,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   unreadMessagesCount = 0,
 }) => {
   const { user, kycStatus } = useAuth();
+  const { formatPrice } = useCurrency();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(() => !cachedDashboardData);
@@ -262,7 +264,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Akash';
+  const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Traveler';
 
   const loadData = useCallback(async () => {
     try {
@@ -433,25 +435,46 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return loc.replace(/\s*\([A-Z]{3}\)/, '').split(',')[0].trim();
   };
 
+  const formatTripDate = (raw?: string) => {
+    if (!raw) return 'UPCOMING';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'flexible') return trimmed || 'UPCOMING';
+    // Format ISO or YYYY-MM-DD strings cleanly (e.g. "30 Dec 2026")
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      const parsed = new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    return trimmed;
+  };
+
+  const formatWeightLabel = (raw: any, fallback = '0') => {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return String(raw || fallback);
+    return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, '');
+  };
+
   const displayFromCode = activeTrip ? getAirportCode(activeTrip.from_location, 'AMD') : '';
   const displayFromCity = activeTrip ? getCityName(activeTrip.from_location, '') : '';
   const displayToCode = activeTrip ? getAirportCode(activeTrip.to_location, 'STV') : '';
   const displayToCity = activeTrip ? getCityName(activeTrip.to_location, '') : '';
-  const availableCapacity = activeTrip?.available_weight || activeTrip?.capacity_weight || '0';
+  const availableCapacity = formatWeightLabel(activeTrip?.available_weight ?? activeTrip?.capacity_weight, '0');
   const tripRate = activeTrip?.price_per_kg || '10';
-  const journeyDate = activeTrip?.departure_date || '';
+  const journeyDate = activeTrip ? formatTripDate(activeTrip.departure_date) : '';
 
   const senderFromCode = activeSenderRequest ? getAirportCode(activeSenderRequest.from_location, 'AMD') : '';
   const senderFromCity = activeSenderRequest ? getCityName(activeSenderRequest.from_location, '') : '';
   const senderToCode = activeSenderRequest ? getAirportCode(activeSenderRequest.to_location, 'STV') : '';
   const senderToCity = activeSenderRequest ? getCityName(activeSenderRequest.to_location, '') : '';
-  const senderWeight = activeSenderRequest?.capacity_weight || '1.0';
-  const senderDate = activeSenderRequest?.departure_date || 'Flexible';
+  const senderWeight = formatWeightLabel(activeSenderRequest?.capacity_weight, '1');
+  const senderDate = activeSenderRequest?.departure_date ? formatTripDate(activeSenderRequest.departure_date) : 'Flexible';
 
   const formatMoney = (val: number) =>
     hideBalance
       ? '••••••'
-      : `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      : formatPrice(val);
 
   const latestTx = recentTxs[0];
 
@@ -492,37 +515,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </View>
             </TouchableOpacity>
 
-            <View style={styles.headerIconsRow}>
-              <TouchableOpacity
-                style={styles.headerIconButton}
-                onPress={onOpenNotifications || (() => onNavigateTab('notifications'))}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="notifications-outline" size={19} color="#FFFFFF" />
-                {unreadNotificationsCount > 0 && (
-                  <View style={styles.notifBadge}>
-                    <Text style={styles.notifBadgeText}>
-                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.headerIconButton}
-                onPress={onOpenChat || (() => onNavigateTab('chat'))}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="chatbubble-ellipses-outline" size={19} color="#FFFFFF" />
-                {unreadMessagesCount > 0 && (
-                  <View style={styles.messengerBadge}>
-                    <Text style={styles.messengerBadgeText}>
-                      {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.notifOnlyButton}
+              onPress={onOpenNotifications || (() => onNavigateTab('notifications'))}
+              activeOpacity={0.78}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={20} color="#F0FDFA" />
+              {unreadNotificationsCount > 0 && (
+                <View style={styles.notifBadge}>
+                  <Text style={styles.notifBadgeText}>
+                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
           </View>
 
           {/* Unified 3-Metric Hairline KPI Bar */}
@@ -819,11 +827,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           ) : activeTrip ? (
             <SpringButton onPress={() => (onOpenTripDetails ? onOpenTripDetails(activeTrip) : (onViewAllTrips || (() => onNavigateTab('trips')))())}>
               <View style={styles.routeCard}>
-                <LinearGradient
-                  colors={['#FFFFFF', '#FFFFFF']}
-                  style={StyleSheet.absoluteFill}
-                />
-
                 <View style={styles.journeyTopBadgeRow}>
                   <View style={styles.journeyStatusBadge}>
                     <Animated.View
@@ -833,57 +836,92 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       ]}
                     />
                     <Text style={styles.journeyBadgeText} numberOfLines={1} ellipsizeMode="tail">
-                      {journeyDate || 'UPCOMING'}
+                      {journeyDate}
                     </Text>
                   </View>
 
                   <View style={styles.availableSpacePill}>
                     <Text style={styles.spaceValue} numberOfLines={1}>
-                      {availableCapacity} KG
+                      ACTIVE
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.routeContentRow}>
-                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0 }]}>
+                  <View style={styles.routeStationCol}>
                     <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                       {displayFromCode}
                     </Text>
-                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16 }]} numberOfLines={2} ellipsizeMode="tail">
-                      {displayFromCity}
+                    <Text style={styles.cityNameText} numberOfLines={1} ellipsizeMode="tail">
+                      {displayFromCity || 'Origin'}
                     </Text>
                   </View>
 
                   <View style={styles.flightGraphicCenter}>
-                    <Text style={styles.dottedPath}>• • •</Text>
+                    <View style={styles.routeLineSegment} />
                     <Animated.View
                       style={[
                         styles.planeCircleBadge,
-                        { backgroundColor: '#F1F5F9', transform: [{ translateX: planeGlideAnim }] },
+                        { transform: [{ translateX: planeGlideAnim }] },
                       ]}
                     >
-                      <Ionicons name="airplane" size={16} color="#0F172A" />
+                      <Ionicons name="airplane" size={14} color="#0D9488" />
                     </Animated.View>
-                    <Text style={styles.dottedPath}>• • •</Text>
+                    <View style={styles.routeLineSegment} />
                   </View>
 
-                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0, alignItems: 'flex-end' }]}>
+                  <View style={[styles.routeStationCol, { alignItems: 'flex-end' }]}>
                     <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                       {displayToCode}
                     </Text>
-                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16, textAlign: 'right' }]} numberOfLines={2} ellipsizeMode="tail">
-                      {displayToCity}
+                    <Text style={[styles.cityNameText, { textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
+                      {displayToCity || 'Destination'}
                     </Text>
+                  </View>
+                </View>
+
+                <View style={styles.tripMetricsStrip}>
+                  <View style={styles.tripMetricItem}>
+                    <View style={styles.tripMetricIconBox}>
+                      <Ionicons name="briefcase-outline" size={13} color="#0D9488" />
+                    </View>
+                    <View style={styles.tripMetricTextCol}>
+                      <Text style={styles.tripMetricLabel} numberOfLines={1}>
+                        Available Space
+                      </Text>
+                      <Text style={styles.tripMetricValue} numberOfLines={1}>
+                        {availableCapacity} kg
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.tripMetricDivider} />
+
+                  <View style={styles.tripMetricItem}>
+                    <View style={styles.tripMetricIconBox}>
+                      <Ionicons name="pricetag-outline" size={13} color="#0D9488" />
+                    </View>
+                    <View style={styles.tripMetricTextCol}>
+                      <Text style={styles.tripMetricLabel} numberOfLines={1}>
+                        Price per kg
+                      </Text>
+                      <Text style={[styles.tripMetricValue, { color: '#089A8D' }]} numberOfLines={1}>
+                        {formatPrice(Number(tripRate || 0), 'INR', 0)}/kg
+                      </Text>
+                    </View>
                   </View>
                 </View>
 
                 <View style={styles.cardFooterStrip}>
                   <Text style={styles.cardFooterRate} numberOfLines={1}>
-                    Rate: ₹{tripRate}/kg • {deliveredCount} Delivered
+                    {deliveredCount} Delivered
                   </Text>
-                  <Text style={styles.cardFooterAction} numberOfLines={1}>
-                    All Trips &gt;
-                  </Text>
+                  <View style={styles.cardFooterActionRow}>
+                    <Text style={styles.cardFooterAction} numberOfLines={1}>
+                      View Trip
+                    </Text>
+                    <Ionicons name="chevron-forward" size={13} color="#089A8D" />
+                  </View>
                 </View>
               </View>
             </SpringButton>
@@ -955,11 +993,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           ) : activeSenderRequest ? (
             <SpringButton onPress={() => (onOpenRequestDetails ? onOpenRequestDetails(activeSenderRequest) : (onViewAllShipments || (() => onNavigateTab('shipments')))())}>
               <View style={styles.routeCard}>
-                <LinearGradient
-                  colors={['#FFFFFF', '#FFFFFF']}
-                  style={StyleSheet.absoluteFill}
-                />
-
                 <View style={styles.journeyTopBadgeRow}>
                   <View style={[styles.journeyStatusBadge, { backgroundColor: '#F1F5F9' }]}>
                     <Animated.View
@@ -985,29 +1018,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </View>
 
                 <View style={styles.routeContentRow}>
-                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0 }]}>
+                  <View style={styles.routeStationCol}>
                     <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                       {senderFromCode}
                     </Text>
-                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16 }]} numberOfLines={2} ellipsizeMode="tail">
-                      {senderFromCity}
+                    <Text style={styles.cityNameText} numberOfLines={1} ellipsizeMode="tail">
+                      {senderFromCity || 'Origin'}
                     </Text>
                   </View>
 
                   <View style={styles.flightGraphicCenter}>
-                    <Text style={styles.dottedPath}>• • •</Text>
+                    <View style={styles.routeLineSegment} />
                     <View style={[styles.planeCircleBadge, { backgroundColor: '#F1F5F9' }]}>
-                      <Ionicons name="cube" size={16} color="#0F172A" />
+                      <Ionicons name="cube" size={14} color="#0F172A" />
                     </View>
-                    <Text style={styles.dottedPath}>• • •</Text>
+                    <View style={styles.routeLineSegment} />
                   </View>
 
-                  <View style={[styles.routeStationCol, { flex: 1, minWidth: 0, alignItems: 'flex-end' }]}>
+                  <View style={[styles.routeStationCol, { alignItems: 'flex-end' }]}>
                     <Text style={styles.airportCodeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                       {senderToCode}
                     </Text>
-                    <Text style={[styles.cityNameText, { fontSize: 12, lineHeight: 16, textAlign: 'right' }]} numberOfLines={2} ellipsizeMode="tail">
-                      {senderToCity}
+                    <Text style={[styles.cityNameText, { textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
+                      {senderToCity || 'Destination'}
                     </Text>
                   </View>
                 </View>
@@ -1016,9 +1049,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <Text style={[styles.cardFooterRate, { color: '#B45309' }]} numberOfLines={1}>
                     Escrow Protected Match
                   </Text>
-                  <Text style={[styles.cardFooterAction, { color: '#D97706' }]} numberOfLines={1}>
-                    Find Traveler &gt;
-                  </Text>
+                  <View style={styles.cardFooterActionRow}>
+                    <Text style={[styles.cardFooterAction, { color: '#D97706' }]} numberOfLines={1}>
+                      Find Traveler
+                    </Text>
+                    <Ionicons name="chevron-forward" size={13} color="#D97706" />
+                  </View>
                 </View>
               </View>
             </SpringButton>
@@ -1118,59 +1154,36 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     letterSpacing: -0.5,
   },
-  headerIconsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: scale(8),
-    flexShrink: 0,
-  },
-  headerIconButton: {
-    width: scale(38),
-    height: scale(38),
-    borderRadius: scale(19),
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+  notifOnlyButton: {
+    width: scale(40),
+    height: scale(40),
+    borderRadius: scale(20),
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+    flexShrink: 0,
   },
   notifBadge: {
     position: 'absolute',
-    top: -2,
-    right: -2,
+    top: 3,
+    right: 3,
     backgroundColor: '#EF4444',
-    minWidth: scale(16),
-    height: scale(16),
-    borderRadius: scale(8),
+    minWidth: scale(15),
+    height: scale(15),
+    borderRadius: scale(7.5),
     paddingHorizontal: 3,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#022C28',
+    borderColor: '#053B34',
   },
   notifBadgeText: {
-    fontSize: fontScale(8.5),
+    fontSize: fontScale(8),
     fontWeight: '900',
     color: '#FFFFFF',
-  },
-  messengerBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#2DD4BF',
-    width: scale(16),
-    height: scale(16),
-    borderRadius: scale(8),
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#022C28',
-  },
-  messengerBadgeText: {
-    fontSize: fontScale(8.5),
-    fontWeight: '900',
-    color: '#022C28',
   },
   statusBadgesRow: {
     flexDirection: 'row',
@@ -1421,10 +1434,11 @@ const styles = StyleSheet.create({
   },
   routeCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: scale(18),
-    borderWidth: 1.2,
+    borderRadius: scale(16),
+    borderWidth: 1,
     borderColor: '#D8F3ED',
-    padding: scale(14),
+    paddingHorizontal: scale(14),
+    paddingVertical: verticalScale(11),
     position: 'relative',
     overflow: 'hidden',
     ...Shadows.card,
@@ -1480,8 +1494,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: scale(8),
-    marginBottom: verticalScale(10),
-    paddingBottom: verticalScale(8),
+    marginBottom: verticalScale(8),
+    paddingBottom: verticalScale(7),
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
@@ -1534,20 +1548,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: scale(6),
+    gap: scale(10),
+    paddingVertical: verticalScale(2),
   },
   routeStationCol: {
     flex: 1,
     minWidth: 0,
   },
   airportCodeText: {
-    fontSize: fontScale(19),
+    fontSize: fontScale(18),
     fontWeight: '900',
     color: '#062738',
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    lineHeight: fontScale(22),
   },
   cityNameText: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(11.5),
+    lineHeight: fontScale(15),
     color: '#64748B',
     fontWeight: '600',
     marginTop: verticalScale(1),
@@ -1555,44 +1572,101 @@ const styles = StyleSheet.create({
   flightGraphicCenter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: scale(5),
-    flex: 1,
     justifyContent: 'center',
+    gap: scale(6),
+    width: scale(78),
+    flexShrink: 0,
   },
-  dottedPath: {
-    color: '#CBD5E1',
-    letterSpacing: 1.5,
-    fontSize: fontScale(9),
+  routeLineSegment: {
+    flex: 1,
+    height: 1.5,
+    backgroundColor: '#CBD5E1',
+    borderRadius: 1,
   },
   planeCircleBadge: {
-    width: scale(30),
-    height: scale(30),
-    borderRadius: scale(15),
-    backgroundColor: '#CCF5EF',
+    width: scale(28),
+    height: scale(28),
+    borderRadius: scale(14),
+    backgroundColor: '#E6FAF6',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  tripMetricsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: scale(11),
+    paddingVertical: verticalScale(7),
+    paddingHorizontal: scale(10),
+    marginTop: verticalScale(9),
+  },
+  tripMetricItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(7),
+    minWidth: 0,
+  },
+  tripMetricIconBox: {
+    width: scale(26),
+    height: scale(26),
+    borderRadius: scale(8),
+    backgroundColor: '#E6FAF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  tripMetricTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  tripMetricLabel: {
+    fontSize: fontScale(9.5),
+    fontWeight: '600',
+    color: '#64748B',
+    lineHeight: fontScale(12),
+  },
+  tripMetricValue: {
+    fontSize: fontScale(13),
+    fontWeight: '800',
+    color: '#062738',
+    lineHeight: fontScale(16),
+    marginTop: verticalScale(1),
+  },
+  tripMetricDivider: {
+    width: 1,
+    height: verticalScale(24),
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: scale(10),
   },
   cardFooterStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: scale(8),
-    marginTop: verticalScale(10),
-    paddingTop: verticalScale(8),
+    marginTop: verticalScale(8),
+    paddingTop: verticalScale(7),
     borderTopWidth: 1,
-    borderTopColor: 'rgba(15, 23, 42, 0.06)',
+    borderTopColor: '#F1F5F9',
   },
   cardFooterRate: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(11.5),
     fontWeight: '700',
     color: '#0F766E',
     flexShrink: 1,
   },
+  cardFooterActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(2),
+    flexShrink: 0,
+  },
   cardFooterAction: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(11.5),
     fontWeight: '800',
     color: '#089A8D',
-    flexShrink: 0,
   },
 
   // Compact Last-Section Wallet Pill Bar

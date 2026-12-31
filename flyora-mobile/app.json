@@ -15,7 +15,7 @@
       "package": "flyorago.me",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#1ca78f",
+        "backgroundColor": "#F2FDFA",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },

@@ -23,7 +23,7 @@ interface LocationAutocompleteProps {
 export const LocationAutocompleteInput: React.FC<LocationAutocompleteProps> = ({
   value,
   onChange,
-  placeholder = 'Type city, area or pincode (e.g. Idar, 383430, Surat)...',
+  placeholder = 'Search any city, area, airport or postal code...',
   label,
   iconName = 'location-outline',
 }) => {
@@ -37,7 +37,7 @@ export const LocationAutocompleteInput: React.FC<LocationAutocompleteProps> = ({
     setInputValue(value);
   }, [value]);
 
-  // Live Geocoding API Query to connected Backend (/api/locations/search/?q=...)
+  // Live Global Geocoding: Backend + Free OpenStreetMap Photon API (covers every corner worldwide)
   useEffect(() => {
     const trimmed = (inputValue || '').trim();
     if (trimmed.length < 2) {
@@ -50,23 +50,77 @@ export const LocationAutocompleteInput: React.FC<LocationAutocompleteProps> = ({
       clearTimeout(debounceTimerRef.current);
     }
 
+    const controller = new AbortController();
+
     debounceTimerRef.current = setTimeout(async () => {
       setLoadingLive(true);
       try {
-        const res = await apiFetch(`/api/locations/search/?q=${encodeURIComponent(trimmed)}`);
-        if (res.success && Array.isArray(res.data)) {
-          setLiveLocations(res.data);
-        } else {
-          setLiveLocations([]);
+        const [backendRes, photonRes] = await Promise.allSettled([
+          apiFetch(`/api/locations/search/?q=${encodeURIComponent(trimmed)}`),
+          fetch(
+            `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&limit=8&lang=en`,
+            { signal: controller.signal }
+          ).then((r) => (r.ok ? r.json() : null)),
+        ]);
+
+        const combined: any[] = [];
+
+        if (
+          backendRes.status === 'fulfilled' &&
+          backendRes.value?.success &&
+          Array.isArray(backendRes.value.data)
+        ) {
+          combined.push(...backendRes.value.data);
+        }
+
+        if (photonRes.status === 'fulfilled' && Array.isArray(photonRes.value?.features)) {
+          for (const feat of photonRes.value.features) {
+            const p = feat?.properties || {};
+            const name = p.name || p.city || p.town || p.village || p.suburb || p.state;
+            if (!name) continue;
+            const city = p.city || p.town || p.village || p.county || '';
+            const state = p.state || '';
+            const country = p.country || '';
+            const postcode = p.postcode || '';
+
+            const parts = [name];
+            if (city && city !== name) parts.push(city);
+            if (state && state !== name && state !== city) parts.push(state);
+            if (country && country !== name) parts.push(country);
+
+            const formatted = parts.join(', ');
+            const secondaryParts = [city && city !== name ? city : null, state, country, postcode]
+              .filter(Boolean);
+
+            combined.push({
+              id: `photon-${p.osm_type || 'n'}-${p.osm_id || formatted}`,
+              name,
+              city: city || name,
+              state,
+              pincode: postcode,
+              secondary: secondaryParts.join(' · '),
+              formatted,
+              type: p.osm_value === 'aerodrome' ? 'airport' : p.type || 'place',
+            });
+          }
+        }
+
+        if (!controller.signal.aborted) {
+          setLiveLocations(combined);
         }
       } catch {
-        setLiveLocations([]);
+        if (!controller.signal.aborted) {
+          setLiveLocations([]);
+        }
       } finally {
-        setLoadingLive(false);
+        if (!controller.signal.aborted) {
+          setLoadingLive(false);
+        }
       }
-    }, 250);
+    }, 280);
 
     return () => {
+      controller.abort();
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
   }, [inputValue]);
@@ -211,7 +265,7 @@ export const LocationAutocompleteInput: React.FC<LocationAutocompleteProps> = ({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
               <Ionicons name="location" size={12} color="#089A8D" />
               <Text style={styles.dropdownHeaderText} numberOfLines={1}>
-                {loadingLive ? 'SEARCHING ALL INDIA LOCATIONS...' : 'ALL INDIA LIVE LOCATIONS & PINCODES'}
+                {loadingLive ? 'SEARCHING GLOBAL LOCATIONS...' : 'GLOBAL LIVE LOCATIONS & POSTAL CODES'}
               </Text>
             </View>
             <TouchableOpacity

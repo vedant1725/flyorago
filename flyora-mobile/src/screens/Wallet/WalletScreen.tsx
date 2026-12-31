@@ -25,9 +25,14 @@ import {
 } from '../../constants/responsive';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
+
+WebBrowser.maybeCompleteAuthSession();
+import * as Linking from 'expo-linking';
 import { SkeletonWalletList } from '../../components/SkeletonShimmer';
 import { FlyoraColors, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { RazorpayCheckoutModal } from '../../components/RazorpayCheckoutModal';
 import { KycValidationModal } from '../../components/KycValidationModal';
@@ -57,6 +62,7 @@ interface TransactionItem {
 export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenProfile, onNavigateToKyc }) => {
   const insets = useSafeAreaInsets();
   const { user, kycStatus } = useAuth();
+  const { formatPrice, symbol: currencySymbol, currency } = useCurrency();
 
   // Balance and Stats (matching Web WalletPage exactly)
   const [walletStats, setWalletStats] = useState({
@@ -410,6 +416,99 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
     }
   };
 
+  const handleStripeDeposit = async () => {
+    const val = parseFloat(depositAmount);
+    if (!val || val <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid deposit amount.');
+      return;
+    }
+    setSubmittingAction(true);
+    try {
+      const redirectUrl = Linking.createURL('stripe-success');
+      const cancelUrl = Linking.createURL('stripe-cancel');
+      const res = await apiFetch('/api/wallet/stripe/create-checkout', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: val,
+          currency: (currency || 'USD').toLowerCase(),
+          success_url: `${redirectUrl}?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: cancelUrl,
+        }),
+      });
+      if (!res?.success || !res?.data?.checkout_url) {
+        Alert.alert('Stripe Checkout', res?.message || 'Could not start Stripe checkout.');
+        return;
+      }
+
+      const authRes = await WebBrowser.openAuthSessionAsync(res.data.checkout_url, redirectUrl);
+      if (authRes.type === 'success' && authRes.url) {
+        const match = authRes.url.match(/[?&]session_id=([^&]+)/);
+        const sessionId = match ? decodeURIComponent(match[1]) : res.data.session_id;
+        const verifyRes = await apiFetch('/api/wallet/stripe/verify', {
+          method: 'POST',
+          body: JSON.stringify({ session_id: sessionId }),
+        });
+        if (verifyRes?.success) {
+          showAppToast('success', 'Deposit Successful', verifyRes.message || 'Wallet topped up via Stripe.');
+          setIsDepositOpen(false);
+          setDepositAmount('');
+          fetchWalletData();
+        } else {
+          Alert.alert('Verification', verifyRes?.message || 'Could not verify Stripe payment.');
+        }
+      }
+    } catch (err: any) {
+      Alert.alert('Stripe Error', err?.message || 'Could not process Stripe payment.');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleSangamPayDeposit = async () => {
+    const val = parseFloat(depositAmount);
+    if (!val || val <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid deposit amount.');
+      return;
+    }
+    setSubmittingAction(true);
+    try {
+      const redirectUrl = Linking.createURL('sangampay-return');
+      const res = await apiFetch('/api/wallet/sangampay/create', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: val,
+          currency: (currency || 'USD').toUpperCase(),
+          return_url: redirectUrl,
+        }),
+      });
+      if (!res?.success || !res?.data?.checkout_url) {
+        Alert.alert('SangamPay Checkout', res?.message || 'Could not start SangamPay checkout.');
+        return;
+      }
+
+      const intentId = res.data.intent_id;
+      await WebBrowser.openAuthSessionAsync(res.data.checkout_url, redirectUrl);
+
+      // Verify payment intent status on backend (works on both redirect and manual close)
+      const verifyRes = await apiFetch('/api/wallet/sangampay/verify', {
+        method: 'POST',
+        body: JSON.stringify({ intent_id: intentId }),
+      });
+      if (verifyRes?.success) {
+        showAppToast('success', 'Deposit Successful', verifyRes.message || 'Wallet topped up via SangamPay.');
+        setIsDepositOpen(false);
+        setDepositAmount('');
+        fetchWalletData();
+      } else {
+        Alert.alert('SangamPay Payment', verifyRes?.message || 'Payment not completed.');
+      }
+    } catch (err: any) {
+      Alert.alert('SangamPay Error', err?.message || 'Could not process SangamPay payment.');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       {/* Fixed Top Navbar (iOS WhatsApp / Meta style: 0% overlap, smooth compact transition) */}
@@ -470,7 +569,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                 FlyoraGo Wallet
               </Text>
               <Text style={[styles.compactSubText, { fontSize: fontScale(11) }]} numberOfLines={1}>
-                ₹{walletStats.walletBalance.toFixed(2)} • Escrow ₹{walletStats.escrowBalance.toFixed(2)}
+                {formatPrice(walletStats.walletBalance)} • Escrow {formatPrice(walletStats.escrowBalance)}
               </Text>
             </View>
           </Animated.View>
@@ -525,18 +624,18 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
               <View style={styles.mainBalanceCard}>
                 <Text style={styles.mainBalanceLabel}>Available Balance</Text>
                 <Text style={styles.mainBalanceValue}>
-                  ₹{walletStats.walletBalance.toFixed(2)}
+                  {formatPrice(walletStats.walletBalance)}
                 </Text>
 
                 <View style={styles.dualBalances}>
                   <View style={styles.dualCol}>
                     <Text style={styles.dualLabel}>In Escrow (Locked)</Text>
-                    <Text style={styles.dualValTeal}>₹{walletStats.escrowBalance.toFixed(2)}</Text>
+                    <Text style={styles.dualValTeal}>{formatPrice(walletStats.escrowBalance)}</Text>
                   </View>
                   <View style={styles.dualDivider} />
                   <View style={styles.dualCol}>
                     <Text style={styles.dualLabel}>Total Earnings</Text>
-                    <Text style={styles.dualVal}>₹{walletStats.totalEarnings.toFixed(2)}</Text>
+                    <Text style={styles.dualVal}>{formatPrice(walletStats.totalEarnings)}</Text>
                   </View>
                 </View>
               </View>
@@ -715,7 +814,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
 
                 <View style={styles.txRight}>
                   <Text style={[styles.txAmount, { color: getTxColor(tx.type) }]}>
-                    {isCredit ? '+' : '-'}₹{tx.amount.toFixed(2)}
+                    {isCredit ? '+' : '-'}{formatPrice(tx.amount)}
                   </Text>
                   <View style={styles.statusBadge}>
                     <View
@@ -771,7 +870,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                 {isDepositOpen ? 'Add Funds' : 'Withdraw Payout'}
               </Text>
               <Text style={[styles.fullPaySub, { fontSize: fontScale(12) }]} numberOfLines={1}>
-                Available: ₹{walletStats.walletBalance.toFixed(2)}
+                Available: {formatPrice(walletStats.walletBalance)}
               </Text>
             </View>
           </LinearGradient>
@@ -795,7 +894,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                 </Text>
 
                 <View style={styles.nativeAmountRow}>
-                  <Text style={[styles.nativeCurrencySymbol, { fontSize: fontScale(30) }]}>₹</Text>
+                  <Text style={[styles.nativeCurrencySymbol, { fontSize: fontScale(30) }]}>{currencySymbol}</Text>
                   <TextInput
                     style={[styles.nativeAmountInput, { fontSize: fontScale(36) }]}
                     keyboardType="decimal-pad"
@@ -832,7 +931,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                               activeVal === amt && styles.payQuickChipTextActive,
                             ]}
                           >
-                            +₹{amt}
+                            +{currencySymbol}{amt}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -936,7 +1035,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                         style={[styles.bankTextInput, { fontSize: fontScale(13.5) }]}
                         value={bankHolderName}
                         onChangeText={setBankHolderName}
-                        placeholder="e.g. Akash Patel"
+                        placeholder="Enter account holder name"
                         placeholderTextColor="#94A3B8"
                       />
 
@@ -1014,13 +1113,67 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                       <Ionicons name="shield-checkmark" size={scale(18)} color="#FFFFFF" />
                       <Text style={styles.dossierButtonText}>
                         {isDepositOpen
-                          ? `Proceed with Razorpay (₹${depositAmount || '0'})`
-                          : `Withdraw ₹${withdrawAmount || '0'} via Razorpay`}
+                          ? `Proceed with Razorpay (${currencySymbol}${depositAmount || '0'})`
+                          : `Withdraw ${currencySymbol}${withdrawAmount || '0'} via Razorpay`}
                       </Text>
                     </>
                   )}
                 </LinearGradient>
               </TouchableOpacity>
+
+              {isDepositOpen && (
+                <TouchableOpacity
+                  style={[styles.payProceedBtn, { marginTop: 10 }]}
+                  onPress={handleSangamPayDeposit}
+                  disabled={submittingAction}
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={['#0F172A', '#1E293B']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.dossierButton}
+                  >
+                    {submittingAction ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="globe-outline" size={scale(18)} color="#2DD4BF" />
+                        <Text style={styles.dossierButtonText}>
+                          {`Pay with SangamPay (${currencySymbol}${depositAmount || '0'})`}
+                        </Text>
+                      </>
+                    )}
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
+
+              {isDepositOpen && (
+                <TouchableOpacity
+                  style={[styles.payProceedBtn, { marginTop: 10 }]}
+                  onPress={handleStripeDeposit}
+                  disabled={submittingAction}
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={['#635BFF', '#4F46E5']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.dossierButton}
+                  >
+                    {submittingAction ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="card-outline" size={scale(18)} color="#FFFFFF" />
+                        <Text style={styles.dossierButtonText}>
+                          {`Pay Globally with Stripe (${currencySymbol}${depositAmount || '0'})`}
+                        </Text>
+                      </>
+                    )}
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
             </ScrollView>
           </KeyboardAvoidingView>
         </View>
@@ -1071,8 +1224,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({ onOpenChat, onOpenPr
                       },
                     ]}
                   >
-                    {selectedTxForDetail?.type === 'credit' ? '+' : '-'}₹
-                    {selectedTxForDetail?.amount.toFixed(2)}
+                    {selectedTxForDetail?.type === 'credit' ? '+' : '-'}{formatPrice(Number(selectedTxForDetail?.amount || 0))}
                   </Text>
                   <View
                     style={[

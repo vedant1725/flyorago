@@ -32,6 +32,7 @@ import { LocationAutocompleteInput } from '../../components/LocationAutocomplete
 import { DatePickerModal } from '../../components/DatePickerModal';
 import { KycValidationModal } from '../../components/KycValidationModal';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { AppAlert as Alert } from '../../components/AppAlertModal';
 import { getSafeHeaderPaddingTop, scale, fontScale } from '../../constants/responsive';
 
@@ -53,6 +54,7 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
   onReturnHome,
 }) => {
   const { user, kycStatus } = useAuth();
+  const { symbol: currencySymbol, convertAmount } = useCurrency();
   const insets = useSafeAreaInsets();
   const [requests, setRequests] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -477,6 +479,15 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
     }).length;
   }, [requests, bookings]);
 
+  const totalSenderSpent = useMemo(() => {
+    return bookings.reduce((sum: number, b: any) => {
+      const st = String(b?.status || '').toUpperCase();
+      if (st === 'CANCELLED' || st === 'REJECTED') return sum;
+      const amt = Number(b?.total_price ?? b?.amount ?? b?.price ?? 0);
+      return sum + (Number.isFinite(amt) ? amt : 0);
+    }, 0);
+  }, [bookings]);
+
   // Filtered requests list
   const filteredRequests = useMemo(() => {
     return requests.filter((r: any) => {
@@ -741,90 +752,71 @@ export const ShipmentsScreen: React.FC<ShipmentsScreenProps> = ({
               locations={[0, 0.45, 1]}
               style={[styles.headerGradient, { paddingTop: scale(8) }]}
             >
-              {/* Background Airplane & Globe Art matching Home Screen */}
-              <View style={styles.headerPlaneArtWrap} pointerEvents="none">
-                <ExpoImage
-                  source={require('../../../assets/images/home-header-plane.png')}
-                  style={styles.headerPlaneArt}
-                  contentFit="contain"
-                  priority="high"
-                  cachePolicy="memory-disk"
-                />
+          {/* Dark Emerald Glass Spend Card with Transparent 3D Parcel */}
+          <View style={styles.earningsBanner}>
+            <View style={styles.earningsLeft}>
+              <View style={styles.earningsLabelRow}>
+                <View style={styles.earningsLiveDot} />
+                <Text style={styles.earningsLabel}>Total Sender Spend</Text>
               </View>
-
-          {/* Trust and Escrow Protection Badges */}
-          <View style={styles.statusBadgesRow}>
-            <View style={styles.kycVerifiedPill}>
-              <Ionicons name="shield-checkmark" size={13} color="#2DD4BF" />
-              <Text style={styles.kycVerifiedText}>100% Escrow Secured</Text>
+              <View style={styles.earningsAmountRow}>
+                <Text style={styles.currencySymbol}>{currencySymbol}</Text>
+                <Text style={styles.earningsMain}>{Math.floor(convertAmount(totalSenderSpent)).toLocaleString()}</Text>
+                <Text style={styles.earningsDecimal}>.{(convertAmount(totalSenderSpent) % 1).toFixed(2).substring(2)}</Text>
+              </View>
             </View>
 
-            <View style={styles.ratingPill}>
-              <Ionicons name="airplane" size={13} color="#FBBF24" />
-              <Text style={styles.ratingText}>Verified Travelers</Text>
+            <View style={styles.hero3dWrap}>
+              <ExpoImage
+                source={require('../../../assets/images/parcel-3d-transparent.png')}
+                style={styles.hero3dImage}
+                contentFit="contain"
+              />
             </View>
           </View>
 
-          {/* 4 Responsive Glassmorphism Stat Cards matching Home Page Design */}
+          {/* 3 Sleek Dark Glass Stat Cards */}
           <View style={styles.statsGrid}>
-            {/* Stat 1: Total */}
             <TouchableOpacity
-              style={[styles.statCard, selectedFilter === 'ALL' && styles.statCardActive]}
+              style={[styles.statCard, { minWidth: 0 }, selectedFilter === 'ALL' && styles.statCardActive]}
               onPress={() => setSelectedFilter('ALL')}
               activeOpacity={0.85}
             >
-              <View style={styles.statIconBox}>
-                <Ionicons name="albums-outline" size={16} color="#FFFFFF" />
+              <View style={styles.statTopRow}>
+                <Ionicons name="cube" size={14} color="#5EEAD4" />
+                <Text style={styles.statValue} numberOfLines={1}>
+                  {String(requests.length).padStart(2, '0')}
+                </Text>
               </View>
-              <Text style={styles.statValue} numberOfLines={1}>
-                {String(requests.length).padStart(2, '0')}
-              </Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Total</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Total Parcels</Text>
             </TouchableOpacity>
 
-            {/* Stat 2: In Transit */}
             <TouchableOpacity
-              style={[styles.statCard, selectedFilter === 'IN_TRANSIT' && styles.statCardActive]}
+              style={[styles.statCard, { minWidth: 0 }, selectedFilter === 'IN_TRANSIT' && styles.statCardActive]}
               onPress={() => setSelectedFilter('IN_TRANSIT')}
               activeOpacity={0.85}
             >
-              <View style={[styles.statIconBox, { backgroundColor: 'rgba(251, 191, 36, 0.25)' }]}>
-                <Ionicons name="airplane" size={16} color="#FBBF24" />
+              <View style={styles.statTopRow}>
+                <Ionicons name="airplane" size={14} color="#5EEAD4" />
+                <Text style={styles.statValue} numberOfLines={1}>
+                  {String(inTransitCount).padStart(2, '0')}
+                </Text>
               </View>
-              <Text style={[styles.statValue, { color: '#FCD34D' }]} numberOfLines={1}>
-                {String(inTransitCount).padStart(2, '0')}
-              </Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>In Transit</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>In Transit</Text>
             </TouchableOpacity>
 
-            {/* Stat 3: Delivered */}
             <TouchableOpacity
-              style={[styles.statCard, selectedFilter === 'DELIVERED' && styles.statCardActive]}
+              style={[styles.statCard, { minWidth: 0 }, selectedFilter === 'DELIVERED' && styles.statCardActive]}
               onPress={() => setSelectedFilter('DELIVERED')}
               activeOpacity={0.85}
             >
-              <View style={[styles.statIconBox, { backgroundColor: 'rgba(52, 211, 153, 0.25)' }]}>
-                <Ionicons name="checkmark-done" size={16} color="#34D399" />
+              <View style={styles.statTopRow}>
+                <Ionicons name="checkmark-circle" size={14} color="#5EEAD4" />
+                <Text style={styles.statValue} numberOfLines={1}>
+                  {String(deliveredCount).padStart(2, '0')}
+                </Text>
               </View>
-              <Text style={[styles.statValue, { color: '#34D399' }]} numberOfLines={1}>
-                {String(deliveredCount).padStart(2, '0')}
-              </Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Delivered</Text>
-            </TouchableOpacity>
-
-            {/* Stat 4: Pending */}
-            <TouchableOpacity
-              style={[styles.statCard, selectedFilter === 'ACTIVE' && styles.statCardActive]}
-              onPress={() => setSelectedFilter('ACTIVE')}
-              activeOpacity={0.85}
-            >
-              <View style={[styles.statIconBox, { backgroundColor: 'rgba(45, 212, 191, 0.25)' }]}>
-                <Ionicons name="time-outline" size={16} color="#2DD4BF" />
-              </View>
-              <Text style={[styles.statValue, { color: '#6EE7B7' }]} numberOfLines={1}>
-                {String(pendingCount).padStart(2, '0')}
-              </Text>
-              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Pending</Text>
+              <Text style={styles.statSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Delivered</Text>
             </TouchableOpacity>
           </View>
         </LinearGradient>
@@ -1403,9 +1395,9 @@ const styles = StyleSheet.create({
     ...Shadows.cardHover,
   },
   headerGradient: {
-    paddingTop: Platform.OS === 'ios' ? 56 : 46,
-    paddingHorizontal: 20,
-    paddingBottom: 24,
+    paddingTop: Platform.OS === 'ios' ? 52 : 40,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
     position: 'relative',
   },
   headerPlaneArtWrap: {
@@ -1508,43 +1500,118 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 18,
+    gap: 10,
+    marginBottom: 16,
     zIndex: 2,
   },
-  kycVerifiedPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(45, 212, 191, 0.45)',
-    paddingVertical: 5,
-    paddingHorizontal: 11,
-    borderRadius: BorderRadius.full,
-    gap: 6,
+  badgeDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.38)',
   },
   kycVerifiedText: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(12),
     fontWeight: '700',
     color: '#2DD4BF',
   },
-  ratingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.45)',
-    paddingVertical: 5,
-    paddingHorizontal: 11,
-    borderRadius: BorderRadius.full,
-    gap: 6,
-  },
   ratingText: {
-    fontSize: fontScale(11),
+    fontSize: fontScale(12),
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  earningsBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    marginBottom: 10,
+    zIndex: 2,
+  },
+  earningsLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  earningsLiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#2DD4BF',
+  },
+  hero3dWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 15,
+    backgroundColor: 'rgba(45, 212, 191, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(94, 234, 212, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+  hero3dImage: {
+    width: 46,
+    height: 46,
+  },
+  statTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  earningsLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
+  earningsLabel: {
+    fontSize: fontScale(11),
+    fontWeight: '700',
+    color: 'rgba(204, 251, 241, 0.9)',
+    letterSpacing: 0.2,
+  },
+  earningsAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginTop: 3,
+  },
+  currencySymbol: {
+    fontSize: fontScale(18),
+    fontWeight: '800',
+    color: '#2DD4BF',
+    marginRight: 2,
+  },
+  earningsMain: {
+    fontSize: fontScale(27),
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.6,
+  },
+  earningsDecimal: {
+    fontSize: fontScale(15),
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+  statusPills: {
+    alignItems: 'flex-end',
+  },
+  activePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(45, 212, 191, 0.18)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  activePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#2DD4BF',
   },
   statsGrid: {
     flexDirection: 'row',
@@ -1553,37 +1620,29 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 16,
-    borderWidth: 1.2,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 14,
+    borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.18)',
-    paddingVertical: 12,
-    paddingHorizontal: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
   },
   statCardActive: {
-    backgroundColor: 'rgba(45, 212, 191, 0.25)',
+    backgroundColor: 'rgba(45, 212, 191, 0.24)',
     borderColor: '#2DD4BF',
-  },
-  statIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
+    borderWidth: 1.5,
   },
   statValue: {
-    fontSize: fontScale(17),
+    fontSize: fontScale(18),
     fontWeight: '900',
     color: '#FFFFFF',
   },
   statSub: {
-    fontSize: fontScale(9.5),
-    color: '#A7D9D3',
-    fontWeight: '600',
-    marginTop: 2,
+    fontSize: fontScale(10.5),
+    color: '#CCFBF1',
+    fontWeight: '700',
+    marginTop: 3,
     textAlign: 'center',
   },
   sectionContainer: {
