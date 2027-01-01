@@ -180,6 +180,19 @@ const Hero: React.FC = () => {
                   />
                 </Link>
               </div>
+
+              {/* 1-Click Direct Android APK Download */}
+              <div className="mt-4 flex justify-center lg:justify-start">
+                <a
+                  href="/FlyoraGo.apk"
+                  download="FlyoraGo.apk"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-teal-50/90 hover:bg-teal-100 text-flyora-navy border border-teal-200 text-xs font-bold shadow-xs transition-all duration-200"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Download Android App (Direct APK)</span>
+                  <ArrowRight size={13} className="text-flyora-teal" />
+                </a>
+              </div>
             </div>
 
             <div className="hidden lg:block pointer-events-none" />

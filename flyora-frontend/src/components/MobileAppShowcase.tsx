@@ -258,8 +258,12 @@ const MobileAppShowcase: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Google Play Store */}
-                  <div className="group flex items-center gap-2.5 sm:gap-4 px-3.5 sm:px-6 py-3 sm:py-4 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5">
+                  {/* Direct Android APK 1-Click Download */}
+                  <a
+                    href="/FlyoraGo.apk"
+                    download="FlyoraGo.apk"
+                    className="group flex items-center gap-2.5 sm:gap-4 px-3.5 sm:px-6 py-3 sm:py-4 rounded-2xl bg-gradient-to-r from-teal-700 to-teal-900 hover:from-teal-600 hover:to-teal-800 text-white border border-teal-500/40 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-0.5"
+                  >
                     <svg className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 group-hover:scale-105 transition-transform" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M3.61 1.81L13.88 12 3.61 22.19c-.36-.36-.61-.92-.61-1.61V3.42c0-.69.25-1.25.61-1.61z"/>
                       <path fill="#34A853" d="M17.44 8.44l-3.56 3.56 3.56 3.56 4.02-2.32c.73-.42.73-1.1 0-1.52l-4.02-3.28z"/>
@@ -267,10 +271,10 @@ const MobileAppShowcase: React.FC = () => {
                       <path fill="#EA4335" d="M13.88 12l3.56 3.56-11.68 6.69c-.69.4-1.61.48-2.15-.06L13.88 12z"/>
                     </svg>
                     <div className="flex flex-col text-left leading-tight min-w-0">
-                      <span className="text-[9px] sm:text-[11px] text-slate-400 font-medium uppercase tracking-wider truncate">Get it on</span>
-                      <span className="text-xs sm:text-lg font-bold tracking-tight text-white truncate">Google Play</span>
+                      <span className="text-[9px] sm:text-[11px] text-teal-200 font-semibold uppercase tracking-wider truncate">Direct 1-Click APK</span>
+                      <span className="text-xs sm:text-lg font-bold tracking-tight text-white truncate">Download Android</span>
                     </div>
-                  </div>
+                  </a>
                 </div>
               </div>
 
