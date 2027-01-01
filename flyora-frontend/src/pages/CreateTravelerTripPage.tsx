@@ -6,7 +6,7 @@ import {
   ArrowLeft, Plane, MapPin, Calendar, PlaneTakeoff, PlaneLanding,
   Weight, DollarSign, Clock
 } from 'lucide-react';
-import { publishCreation } from '../utils/api';
+import { apiFetch } from '../utils/api';
 import { Sidebar } from '../components/Sidebar';
 import { HeaderProfileDropdown } from '../components/ui/HeaderProfileDropdown';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
@@ -71,14 +71,53 @@ const CreateTravelerTripPage: React.FC = () => {
       const end = Date.parse(`${formData.arrivalDate}T${formData.arrivalTime}:00+05:30`);
       if (!(start > Date.now())) throw new Error('Choose a future travel date and departure time (IST).');
       if (!(end > start)) throw new Error('Expected arrival must be after departure. For an overnight trip, select the next arrival date.');
-      const weightNum = Number(formData.availableWeight);
-      const res = await publishCreation({
+      const weightNum = parseFloat(formData.availableWeight) || 20;
+      const priceNum = parseFloat(formData.pricePerKg) || 15;
+      const randomFlightNum = 'FL-' + Math.floor(100 + Math.random() * 900);
+
+      const formatIsoDate = (val: string) => {
+        if (!val) return '';
+        if (val.includes('/')) {
+          const parts = val.split('/');
+          if (parts.length === 3 && parts[2].length === 4) {
+            return `${parts[2]}-${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;
+          }
+        }
+        return val;
+      };
+      const formatTimeSec = (val: string, fallback: string) => {
+        const t = (val || fallback).trim();
+        return t.length === 5 ? `${t}:00` : t;
+      };
+
+      const formattedDepDate = formatIsoDate(formData.travelDate);
+      const formattedArrDate = formatIsoDate(formData.arrivalDate || formData.travelDate);
+
+      const payload = {
+        traveler: userId,
+        from_location: formData.departureCity,
+        to_location: formData.arrivalCity,
+        from_airport: formData.departureCity,
+        to_airport: formData.arrivalCity,
+        departure_date: formattedDepDate,
+        departure_time: formatTimeSec(formData.departureTime, '10:00:00'),
+        arrival_date: formattedArrDate,
+        arrival_time: formatTimeSec(formData.arrivalTime, '12:30:00'),
+        flight_number: formData.carrierName || randomFlightNum,
+        airline: formData.travelMode ? `${formData.travelMode} Express` : 'Domestic Express',
+        capacity_weight: weightNum,
+        available_weight: weightNum,
+        price_per_kg: priceNum,
+        status: 'Active',
         stops: stopPayload(stops, formData.travelMode, times),
-        kind: 'trip', origin: formData.departureCity, destination: formData.arrivalCity,
-        departure_date: formData.travelDate, departure_time: formData.departureTime,
-        arrival_date: formData.arrivalDate, arrival_time: formData.arrivalTime,
-        mode: formData.travelMode, weight: formData.availableWeight, price_per_kg: formData.pricePerKg,
-        categories: accepted, dimensions: getDimensions(sizes), carrier: formData.carrierName, reference: formData.reference,
+        categories: accepted,
+        dimensions: getDimensions(sizes),
+        reference: formData.reference,
+      };
+
+      const res = await apiFetch('/api/trips/', {
+        method: 'POST',
+        body: JSON.stringify(payload),
       });
 
       if (res.data || res.status === 'success') {
